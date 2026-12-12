@@ -19,7 +19,8 @@ deliberation agent reconcile their analyses into a single report.
 - **Subdomain enumeration** — resolve a wordlist of subdomains against a domain.
 - **JWT analysis** — decode a token and surface likely attacks and endpoints to test.
 - **PCAP analysis** — inspect a capture for traffic, ARP/MAC spoofing, and cleartext credentials.
-- **GeoIP lookup** — geolocate an IP via ipgeolocation.io, or [InternetData](https://internetdata.io) without a key.
+- **GeoIP lookup** — geolocate an IP via ipgeolocation.io, or [InternetData](https://internetdata.io) without a key,
+  or [IP2Location.io](https://www.ip2location.io) with `GEOIP_PROVIDER=ip2location`.
 - **Password cracking** — wordlist and brute-force cracking with common hash algorithms.
 - **Multi-provider AI** — validated structured output via [Pydantic AI](https://ai.pydantic.dev/),
   with concurrent analysis and a deliberation step across models.
@@ -33,7 +34,10 @@ deliberation agent reconcile their analyses into a single report.
 - Wireshark / `tshark` on `PATH` for the pcap attack
 - An [ipgeolocation.io](https://ipgeolocation.io/) key for the geo attack, optional: without one it uses
   [InternetData](https://internetdata.io), which needs no key ([terms](https://internetdata.io/terms#no-key),
-  [privacy](https://internetdata.io/privacy))
+  [privacy](https://internetdata.io/privacy)).
+  To use [IP2Location.io](https://www.ip2location.io) instead, set `GEOIP_PROVIDER=ip2location`. It works without a
+  key (1,000 lookups a day); a free [IP2Location.io key](https://www.ip2location.io/sign-up) in `IP2LOCATION_API_KEY`
+  raises that to 50,000 a month.
 - Docker, only if you use the local Ollama provider
 
 ### nmap notes
@@ -86,6 +90,8 @@ cp .env.example .env
 
 ```dotenv
 GEOIP_API_KEY=
+GEOIP_PROVIDER=
+IP2LOCATION_API_KEY=
 OPENAI_API_KEY=
 ANTHROPIC_API_KEY=
 GEMINI_API_KEY=

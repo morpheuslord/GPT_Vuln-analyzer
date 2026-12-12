@@ -105,7 +105,7 @@ ATTACKS = {
     },
     "geo": {
         "title": "GeoIP Recon",
-        "blurb": "Look up where an IP address is, via ipgeolocation.io, or InternetData without a key.",
+        "blurb": "Look up where an IP address is, via ipgeolocation.io, InternetData without a key, or IP2Location.io.",
         "target": ("IP address", "8.8.8.8"),
         "ai": False,
         "extra": None,
