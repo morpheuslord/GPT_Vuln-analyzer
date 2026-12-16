@@ -169,7 +169,8 @@ class TestsslParser:
         tokens = entry["finding"].split()
         if len(tokens) < 3:
             return
-        bits = next((int(t) for t in tokens[3:] if t.isdigit() and int(t) in (0, 40, 56, 112, 128, 168, 192, 256)), None)
+        # The key size sits just before the IANA name, which is the last column.
+        bits = int(tokens[-2]) if len(tokens) > 4 and tokens[-2].isdigit() else None
         fs = any(t.upper().startswith(("ECDH", "DH")) for t in tokens[3:5])
         proto = _CIPHER_PROTOCOL[match.group(1)]
         obs.ciphers.setdefault(proto, []).append(CipherEntry(name=tokens[2], bits=bits, forward_secrecy=fs))
