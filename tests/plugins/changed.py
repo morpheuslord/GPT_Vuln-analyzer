@@ -107,10 +107,11 @@ class AffectedMap:
             if path.startswith("tests/"):
                 self._add(chosen, [self._test_target(path)])
             elif path.startswith("src/"):
-                tests = next((tests for glob, tests in self._mappings if glob.matches(path)), None)
-                if tests is None:
+                matches = [tests for glob, tests in self._mappings if glob.matches(path)]
+                if not matches:
                     return Selection(run_all=True, reason=f"unmapped: {path}")
-                self._add(chosen, tests)
+                for tests in matches:
+                    self._add(chosen, tests)
         return Selection(run_all=False, reason=f"{len(chosen)} affected test path(s)", test_paths=chosen)
 
     @staticmethod
@@ -170,6 +171,7 @@ class ChangedPlugin:
         self.selection = selection
         self.label = label
         self.nothing_selected = not selection.run_all and not selection.test_paths
+        self.matched_no_tests = False
 
     def pytest_report_header(self) -> str:
         return f"affected tests: {self.selection.reason}"
@@ -188,12 +190,17 @@ class ChangedPlugin:
             items[:] = kept
 
     def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:
-        if self.nothing_selected and exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED:
-            session.exitstatus = pytest.ExitCode.OK
+        if self.selection.run_all or exitstatus != pytest.ExitCode.NO_TESTS_COLLECTED:
+            return
+        # A narrowed selection that finds nothing (deleted tests, a test folder not created yet) is not a failure.
+        self.matched_no_tests = not self.nothing_selected
+        session.exitstatus = pytest.ExitCode.OK
 
     def pytest_terminal_summary(self, terminalreporter: Any) -> None:
         if self.nothing_selected:
             terminalreporter.write_line(f"No tests affected by changes since {self.label}")
+        elif self.matched_no_tests:
+            terminalreporter.write_line(f"Selected paths matched no tests since {self.label}")
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

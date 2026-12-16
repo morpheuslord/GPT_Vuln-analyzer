@@ -281,6 +281,35 @@ def test_changed_files_option_with_nothing_relevant(
     result.stdout.fnmatch_lines(["*No tests affected by changes since*"])
 
 
+def test_deleted_test_file_only_exits_zero_with_message(
+    sandbox: GitSandbox, run: Callable[..., pytest.RunResult]
+) -> None:
+    (sandbox.path / "tests/misc/test_misc.py").unlink()
+    sandbox.commit_all("delete test")
+    result = run("--changed-since", "main")
+    assert result.ret == 0
+    result.stdout.fnmatch_lines(["*Selected paths matched no tests since main*"])
+
+
+def test_mapped_dir_without_tests_yet_exits_zero(sandbox: GitSandbox, run: Callable[..., pytest.RunResult]) -> None:
+    sandbox.write(
+        "tests/affected.toml", AFFECTED_TOML + '\n[[map]]\nsrc = "src/gva/report/**"\ntests = ["tests/report"]\n'
+    )
+    sandbox.commit_all("map")
+    sandbox.write(
+        "tests/affected.toml", AFFECTED_TOML + '\n[[map]]\nsrc = "src/gva/report/**"\ntests = ["tests/report"]\n'
+    )
+    result = run("--changed-files", "src/gva/report/html.py")
+    assert result.ret == 0
+    result.stdout.fnmatch_lines(["*Selected paths matched no tests*"])
+
+
+def test_run_all_with_no_tests_keeps_exit_five(pytester: pytest.Pytester, run: Callable[..., pytest.RunResult]) -> None:
+    (pytester.path / "tests").mkdir()
+    (pytester.path / "tests/affected.toml").write_text(AFFECTED_TOML, encoding="utf-8")
+    assert run("--changed-files", "pyproject.toml").ret == 5
+
+
 def test_without_options_everything_runs(sandbox: GitSandbox, run: Callable[..., pytest.RunResult]) -> None:
     sandbox.write("docs/guide.md", "changed\n")
     result = run()
@@ -325,6 +354,13 @@ class TestAffectedMap:
     def test_duplicates_collapse_and_order_is_stable(self, amap: AffectedMap) -> None:
         selection = amap.select(["src/gva/store/a.py", "src/gva/intel/a.py", "src/gva/store/b.py"])
         assert selection.test_paths == ["tests/store", "tests/intel/test_shared.py", "tests/intel"]
+
+    def test_overlapping_entries_are_unioned(self, tmp_path: Path) -> None:
+        path = tmp_path / "a.toml"
+        path.write_text(
+            '[[map]]\nsrc = "src/**"\ntests = ["tests/a"]\n[[map]]\nsrc = "src/gva/intel/**"\ntests = ["tests/b"]\n'
+        )
+        assert AffectedMap.load(path).select(["src/gva/intel/x.py"]).test_paths == ["tests/a", "tests/b"]
 
     def test_files_outside_src_and_tests_select_nothing(self, amap: AffectedMap) -> None:
         assert amap.select(["README.md", ".github/workflows/ci.yml", "docs/a/b.md", "CONTRIBUTING.md"]).test_paths == []
@@ -399,6 +435,9 @@ class TestRealMap:
             "src/gva/py.typed",
             "pyproject.toml",
             "uv.lock",
+            "pytest.ini",
+            "conftest.py",
+            ".python-version",
             "tests/conftest.py",
             "tests/fakes/llm.py",
             "tests/plugins/changed.py",
