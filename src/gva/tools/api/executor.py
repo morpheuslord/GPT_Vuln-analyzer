@@ -29,6 +29,8 @@ from gva.tools.api.spec import SpecParser
 if TYPE_CHECKING:
     from gva.scope import ScopeGuard
 
+# Re-exported so other modules can type a transport without importing the HTTP client themselves.
+HttpTransport = httpx.AsyncBaseTransport
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 KEPT_HEADERS = {
     "content-type", "allow", "www-authenticate", "location", "server", "x-powered-by", "content-length",

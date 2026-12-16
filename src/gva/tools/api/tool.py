@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
-import httpx
 from pydantic import ValidationError
 
 from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack
@@ -19,8 +18,9 @@ from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.errors import ConfigError
 from gva.scope import SafetyTier
 from gva.tools.api.checks import ApiChecks
-from gva.tools.api.executor import ReplayExecutor, ReplayRefused
+from gva.tools.api.executor import HttpTransport, ReplayExecutor, ReplayRefused
 from gva.tools.api.graph import DependencyGraph
+from gva.tools.api.llm import ReplayBroker, ReplaySession
 from gva.tools.api.models import ApiInputs, ApiObservation, ApiSpec, Identity, ReplayRecord, ReplayRequest
 from gva.tools.api.planner import ProbePlanner
 from gva.tools.api.spec import SpecParser
@@ -47,7 +47,7 @@ class ApiTool(Tool[ApiInputs]):
         input_model=ApiInputs,
     )
 
-    def __init__(self, transport: httpx.AsyncBaseTransport | None = None, env: Mapping[str, str] | None = None) -> None:
+    def __init__(self, transport: HttpTransport | None = None, env: Mapping[str, str] | None = None) -> None:
         # Both are test seams: an in-process transport, and a fake environment for token lookup.
         self._transport = transport
         self._env = os.environ if env is None else env
@@ -104,7 +104,7 @@ class ApiTool(Tool[ApiInputs]):
         finally:
             obs.records, obs.refusals = executor.records, executor.refusals
             await executor.aclose()
-        self.sessions[obs.base_url] = (guard, ctx.resolve, inputs, obs.spec, rps, executor.policy)
+        self.sessions[obs.base_url] = ReplaySession(guard, ctx.resolve, inputs, obs.spec, rps, executor.policy)
 
     async def _fetch_spec(self, inputs: ApiInputs, executor: ReplayExecutor, obs: ApiObservation) -> ApiSpec | None:
         url = urlsplit(str(inputs.spec_url))
@@ -162,8 +162,6 @@ class ApiTool(Tool[ApiInputs]):
         return ApiEvidenceBuilder.INSTRUCTIONS
 
     def llm_tools(self, report: DeterministicReport, raw: RawObservation) -> list[AgentTool[Any]]:
-        from gva.tools.api.llm import ReplayBroker
-
         session = self.sessions.get(raw.subject)
         if session is None:
             return []
