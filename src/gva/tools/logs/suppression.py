@@ -39,16 +39,23 @@ class FalsePositiveList:
     MAX_REGEX_LEN = 200
     NESTED_QUANTIFIER = re.compile(r"\([^)]*[+*][^)]*\)[+*{]")
 
-    def __init__(self, user_file: Path | None = None) -> None:
-        self.rules = self._load(self.DEFAULT) + (self._load(user_file) if user_file else [])
+    def __init__(self, user_file: Path | None = None, user_text: str | None = None) -> None:
+        if user_file is not None:
+            try:
+                user_text = user_file.read_text(encoding="utf-8")
+            except OSError as exc:
+                raise ConfigError(f"cannot read suppression rules {user_file.name}: {exc.strerror or exc}") from exc
+        self.rules = self._load(self.DEFAULT.read_text(encoding="utf-8"), self.DEFAULT.name)
+        if user_text is not None:
+            self.rules += self._load(user_text, user_file.name if user_file else "suppression rules")
         self._regex = {r.id: re.compile(r.signature_regex) for r in self.rules if r.signature_regex}
 
-    def _load(self, path: Path) -> list[_Rule]:
+    def _load(self, text: str, name: str) -> list[_Rule]:
         try:
-            raw = tomllib.loads(path.read_text(encoding="utf-8"))
+            raw = tomllib.loads(text)
             rules = [_Rule(id=r["id"], reason=r.get("reason", ""), expires=r.get("expires"), **r["match"]) for r in raw.get("rule", [])]
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            raise ConfigError(f"cannot read suppression rules {path.name}: {exc}") from exc
+        except (ValueError, KeyError, TypeError) as exc:
+            raise ConfigError(f"cannot read suppression rules {name}: {exc}") from exc
         for rule in rules:
             self._validate(rule)
         return rules

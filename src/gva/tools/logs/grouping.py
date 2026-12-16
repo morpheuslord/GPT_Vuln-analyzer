@@ -36,6 +36,7 @@ class ActionGroup(BaseModel):
     top_sev_hint: int | None = None
     success_after_failure: bool = False
     untimed: bool = False
+    samples: list[str] = Field(default_factory=list)
 
 
 class ActionGrouper:
@@ -44,6 +45,8 @@ class ActionGrouper:
     MAX_GROUPS = 50_000
     MAX_FIRST_LINES = 20
     MAX_LIST = 10
+    MAX_SAMPLES = 5
+    SAMPLE_CHARS = 300
 
     def __init__(self, window_seconds: int) -> None:
         self.window = window_seconds
@@ -63,8 +66,11 @@ class ActionGrouper:
             return "host", record.host or "unknown"
         return "src_dst", f"{record.src_ip or '-'}>{record.dst_ip or '-'}"
 
-    def add(self, record: LogRecord, category: str | None, known: bool = True) -> None:
-        """Add one record. ``category`` is the rule-based label (or None); ``known`` is False for unseen templates."""
+    def add(self, record: LogRecord, category: str | None, known: bool = True, sample: str | None = None) -> None:
+        """Add one record. ``category`` is the rule label (or None), ``known`` False for unseen templates.
+
+        ``sample`` is the already-redacted text kept as an example of what the group saw.
+        """
         kind, key = self.key_for(record)
         group = self._open.get((kind, key))
         if group is not None and record.ts is not None and group.end_ts is not None and record.ts - group.end_ts > self.window:
@@ -78,6 +84,8 @@ class ActionGrouper:
                 group = self._open[(kind, key)] = ActionGroup(key_kind=kind, key=key)
                 self._opened += 1
         self._fold(group, record, category, known)
+        if sample and len(group.samples) < self.MAX_SAMPLES:
+            group.samples.append(sample[: self.SAMPLE_CHARS])
 
     def _fold(self, g: ActionGroup, r: LogRecord, category: str | None, known: bool) -> None:
         g.count += 1

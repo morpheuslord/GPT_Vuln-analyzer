@@ -97,6 +97,14 @@ class TemplateMiner:
         self._clusters.append(fresh)
         return fresh
 
+    def pattern(self, index: int) -> str:
+        """Current pattern of a cluster index (``-1`` is the overflow bucket)."""
+        return OVERFLOW_PATTERN if index < 0 else " ".join(self._clusters[index].tokens)
+
+    @staticmethod
+    def template_id(pattern: str) -> str:
+        return hashlib.sha1(pattern.encode()).hexdigest()[:10]
+
     def templates(self) -> list[Template]:
         """Finished templates in cluster-index order. Ids come from the final pattern, so they are stable."""
         out = [self._finish(c) for c in self._clusters]
@@ -108,7 +116,7 @@ class TemplateMiner:
     def _finish(cluster: _Cluster) -> Template:
         pattern = " ".join(cluster.tokens)
         return Template(
-            template_id=hashlib.sha1(pattern.encode()).hexdigest()[:10],
+            template_id=TemplateMiner.template_id(pattern),
             pattern=pattern, count=cluster.count, first_line=cluster.first_line, examples=list(cluster.examples),
         )  # fmt: skip
 
