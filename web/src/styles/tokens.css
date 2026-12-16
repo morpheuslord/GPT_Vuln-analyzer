@@ -1,0 +1,44 @@
+/*
+ * GVA colour tokens. Deterministic results are "ink"; model output is the editor's
+ * "pencil". Severity colours are always paired with the severity word.
+ * tokens.test.ts checks every text pair here for WCAG AA contrast, so change a value
+ * there first and let the test tell you if it still reads.
+ */
+:root,
+html[data-theme="light"] {
+  color-scheme: light;
+  --paper: #f4f6f3;
+  --sheet: #fbfcfa;
+  --ink: #17201d;
+  --graphite: #56625d;
+  --rule: #d5dbd6;
+  --edge: #7d8883;
+  --pencil: #2c52c4;
+  --pencil-ink: #ffffff;
+  --pencil-wash: #e6ecfa;
+  --sev-info: #5f6b66;
+  --sev-low: #386784;
+  --sev-medium: #8a5f00;
+  --sev-high: #a9440f;
+  --sev-critical: #a11a2a;
+  --shade: rgb(23 32 29 / 0.12);
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #131a17;
+  --sheet: #19211d;
+  --ink: #e3e9e5;
+  --graphite: #9ba7a1;
+  --rule: #2b3530;
+  --edge: #6b7771;
+  --pencil: #97b0ff;
+  --pencil-ink: #131a17;
+  --pencil-wash: #1e2a3d;
+  --sev-info: #a3aea8;
+  --sev-low: #8db8d6;
+  --sev-medium: #e2b55a;
+  --sev-high: #f0935f;
+  --sev-critical: #ff8a93;
+  --shade: rgb(0 0 0 / 0.45);
+}
