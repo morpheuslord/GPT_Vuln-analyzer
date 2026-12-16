@@ -1,0 +1,296 @@
+{
+ "source": "EdOverflay/can-i-take-over-xyz, subset entered by hand; resync against upstream before release",
+ "entries": [
+  {
+   "service": "AWS S3",
+   "cnames": [
+    "s3.amazonaws.com",
+    "s3-website-us-east-1.amazonaws.com"
+   ],
+   "http_body": "The specified bucket does not exist",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "GitHub Pages",
+   "cnames": [
+    "github.io"
+   ],
+   "http_body": "There isn't a GitHub Pages site here.",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Heroku",
+   "cnames": [
+    "herokuapp.com",
+    "herokudns.com"
+   ],
+   "http_body": "No such app",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "edge_case",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Azure App Service",
+   "cnames": [
+    "azurewebsites.net"
+   ],
+   "http_body": null,
+   "http_status": null,
+   "nxdomain": true,
+   "verdict": "vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Azure Cloud Service",
+   "cnames": [
+    "cloudapp.net",
+    "cloudapp.azure.com"
+   ],
+   "http_body": null,
+   "http_status": null,
+   "nxdomain": true,
+   "verdict": "vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Azure Traffic Manager",
+   "cnames": [
+    "trafficmanager.net"
+   ],
+   "http_body": null,
+   "http_status": null,
+   "nxdomain": true,
+   "verdict": "vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Azure Blob Storage",
+   "cnames": [
+    "blob.core.windows.net"
+   ],
+   "http_body": null,
+   "http_status": null,
+   "nxdomain": true,
+   "verdict": "vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Fastly",
+   "cnames": [
+    "fastly.net"
+   ],
+   "http_body": "Fastly error: unknown domain",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "edge_case",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Shopify",
+   "cnames": [
+    "myshopify.com"
+   ],
+   "http_body": "Sorry, this shop is currently unavailable.",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "edge_case",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Zendesk",
+   "cnames": [
+    "zendesk.com"
+   ],
+   "http_body": "Help Center Closed",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "not_vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Bitbucket",
+   "cnames": [
+    "bitbucket.io"
+   ],
+   "http_body": "Repository not found",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Surge.sh",
+   "cnames": [
+    "surge.sh"
+   ],
+   "http_body": "project not found",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Tumblr",
+   "cnames": [
+    "domains.tumblr.com"
+   ],
+   "http_body": "Whatever you were looking for doesn't currently exist at this address",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Ghost",
+   "cnames": [
+    "ghost.io"
+   ],
+   "http_body": "The thing you were looking for is no longer here",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Readme.io",
+   "cnames": [
+    "readme.io"
+   ],
+   "http_body": "Project doesnt exist... yet!",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Pantheon",
+   "cnames": [
+    "pantheonsite.io"
+   ],
+   "http_body": "The gods are wise",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Netlify",
+   "cnames": [
+    "netlify.app",
+    "netlify.com"
+   ],
+   "http_body": "Not Found - Request ID",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "edge_case",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Vercel",
+   "cnames": [
+    "vercel.app",
+    "vercel-dns.com"
+   ],
+   "http_body": "The deployment could not be found",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "not_vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "CloudFront",
+   "cnames": [
+    "cloudfront.net"
+   ],
+   "http_body": "The request could not be satisfied",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "edge_case",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Unbounce",
+   "cnames": [
+    "unbouncepages.com"
+   ],
+   "http_body": "The requested URL was not found on this server",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "edge_case",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Helpjuice",
+   "cnames": [
+    "helpjuice.com"
+   ],
+   "http_body": "We could not find what you're looking for.",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "WordPress.com",
+   "cnames": [
+    "wordpress.com"
+   ],
+   "http_body": "Do you want to register",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Cargo Collective",
+   "cnames": [
+    "cargocollective.com"
+   ],
+   "http_body": "404 Not Found",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Strikingly",
+   "cnames": [
+    "s.strikinglydns.com"
+   ],
+   "http_body": "PAGE NOT FOUND.",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Uberflip",
+   "cnames": [
+    "uberflip.com"
+   ],
+   "http_body": "The URL you've accessed does not provide a hub.",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "vulnerable",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  },
+  {
+   "service": "Webflow",
+   "cnames": [
+    "proxy-ssl.webflow.com"
+   ],
+   "http_body": "The page you are looking for doesn't exist or has been moved.",
+   "http_status": null,
+   "nxdomain": false,
+   "verdict": "edge_case",
+   "source_url": "https://github.com/EdOverflow/can-i-take-over-xyz"
+  }
+ ]
+}
