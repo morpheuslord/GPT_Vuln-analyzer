@@ -19,7 +19,8 @@ def test_special_use_ranges(ip, flag):
 
 
 def test_public_address_unflagged():
-    assert classifier.classify("203.0.113.9") == [] or classifier.classify("93.184.216.34") == []
+    assert classifier.classify("93.184.216.34") == []
+    assert classifier.classify("2a00:1450:4001::1") == []
 
 
 def test_anycast_resolver_and_ipv6():
@@ -57,9 +58,9 @@ def test_empty_optional_inputs_ok():
 def test_custom_ranges_file(tmp_path):
     path = tmp_path / "r.toml"
     path.write_text(
-        '[anycast]\nprefixes=["203.0.113.0/24"]\nasns=[]\nkeywords=[]\n[cloud]\nasns=[]\nkeywords=[]\n[router]\ntokens=[]\n'
+        '[anycast]\nprefixes=["93.184.216.0/24"]\nasns=[]\nkeywords=[]\n[cloud]\nasns=[]\nkeywords=[]\n[router]\ntokens=[]\n'
     )
-    assert RangeClassifier(path).classify("203.0.113.9") == ["anycast"]
+    assert RangeClassifier(path).classify("93.184.216.9") == ["anycast"]
 
 
 def test_missing_ranges_file_errors_clearly(tmp_path):

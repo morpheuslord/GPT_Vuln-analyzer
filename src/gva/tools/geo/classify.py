@@ -52,6 +52,6 @@ class RangeClassifier:
             flags.append("anycast")
         if asn in self.cloud_asns or any(w in text for w in self.cloud_words):
             flags.append("cloud")
-        if rdns and self.router_tokens & set(_LABEL_SPLIT.split(rdns.split(".")[0].casefold() + "." + rdns.casefold())):
+        if rdns and self.router_tokens & set(_LABEL_SPLIT.split(rdns.casefold())):
             flags.append("router_like")
         return flags
