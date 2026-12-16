@@ -63,12 +63,17 @@ class GVAGroup(TyperGroup):
     def invoke(self, ctx: click.Context) -> Any:
         try:
             return super().invoke(ctx)
+        except (click.exceptions.Exit, click.exceptions.Abort, click.ClickException):
+            raise  # click's own control flow: exits, Ctrl-C prompts and usage errors
         except GVAError as exc:
             Console().error(str(exc))
             if isinstance(exc, ToolUnavailable) and exc.install_hint:
                 Console().error(exc.install_hint)
             code = ExitCode.USAGE if isinstance(exc, self.USAGE_ERRORS) else ExitCode.RUNTIME
             ctx.exit(int(code))
+        except Exception as exc:  # anything unexpected is a runtime failure, never exit 1 (findings)
+            Console().error(f"unexpected {exc.__class__.__name__}: {exc}")
+            ctx.exit(int(ExitCode.RUNTIME))
 
 
 app = typer.Typer(
@@ -263,14 +268,20 @@ def main() -> None:
     app()
 
 
-@app.callback()
-def root(
-    version: Annotated[bool, typer.Option("--version", help="Show the version and exit.", is_eager=True)] = False,
-) -> None:
-    """Hybrid deterministic and LLM security triage."""
-    if version:
+def _show_version(value: bool) -> None:
+    """Eager ``--version`` handler: prints and exits before a sub-command is required."""
+    if value:
         typer.echo(f"gva {__version__}")
         raise typer.Exit(int(ExitCode.OK))
+
+
+@app.callback()
+def root(
+    version: Annotated[
+        bool, typer.Option("--version", help="Show the version and exit.", callback=_show_version, is_eager=True)
+    ] = False,
+) -> None:
+    """Hybrid deterministic and LLM security triage."""
 
 
 @app.command("tools")

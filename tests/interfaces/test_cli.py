@@ -24,10 +24,10 @@ from gva.core.findings import (
     VerificationStatus,
 )
 from gva.core.results import Diff, RunResult
+from gva.core.tool import ToolSpec
 from gva.errors import ConfigError, PromptRequired, ProviderError, ScopeViolation, ToolUnavailable
 from gva.interfaces.cli import app as cli
 from gva.interfaces.cli import console as console_module
-from gva.core.tool import ToolSpec
 from gva.scope import SafetyTier
 
 ESC = "\x1b"
@@ -261,7 +261,8 @@ def test_scan_writes_reports_and_exits_ok(env: SimpleNamespace) -> None:
 
 def test_scan_passes_inputs_providers_and_mode(env: SimpleNamespace) -> None:
     result = invoke(
-        "scan", "echo", "-i", "host=a.test", "-i", "note=has=equals", "--providers", "openai, claude", "--llm-mode", "off"
+        "scan", "echo", "-i", "host=a.test", "-i", "note=has=equals",
+        "--providers", "openai, claude", "--llm-mode", "off",
     )
     assert result.exit_code == 0, result.output
     call = env.runner.calls[0]
@@ -379,6 +380,17 @@ def test_failing_provider_does_not_hide_gating_findings(env: SimpleNamespace) ->
     assert invoke("scan", "echo", "--target", "a.test", "--fail-on", "high").exit_code == 1
 
 
+def test_unexpected_exception_is_runtime_error_without_traceback(env: SimpleNamespace) -> None:
+    def bug(call: dict[str, Any]) -> RunResult:
+        raise RuntimeError("kaboom")
+
+    set_script(env, bug)
+    result = invoke("scan", "echo", "--target", "a.test")
+    assert result.exit_code == 3
+    assert "unexpected RuntimeError: kaboom" in result.output
+    assert "Traceback" not in result.output
+
+
 def test_non_tty_prompt_fails_fast(env: SimpleNamespace) -> None:
     def asks(call: dict[str, Any]) -> RunResult:
         if not call["interactive"]:
@@ -392,7 +404,7 @@ def test_non_tty_prompt_fails_fast(env: SimpleNamespace) -> None:
 
 
 def test_interactive_only_with_tty(env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cli.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(cli, "sys", SimpleNamespace(stdin=SimpleNamespace(isatty=lambda: True)))
     invoke("scan", "echo", "--target", "a.test")
     assert env.runner.calls[0]["interactive"] is True
 
