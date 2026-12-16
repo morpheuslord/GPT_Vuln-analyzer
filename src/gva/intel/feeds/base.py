@@ -30,6 +30,10 @@ MAX_TEXT = 4000
 Rows = dict[str, list[Sequence[Any]]]
 
 
+class FeedRateLimited(IntelUnavailable):
+    """The server asked us to slow down (HTTP 429 or 503)."""
+
+
 class FeedSource(BaseModel):
     """Where a feed lives and how much of it we are willing to accept."""
 
@@ -77,6 +81,8 @@ class FeedLoader(ABC):
                             raise IntelUnavailable(f"{name}: redirect without a location")
                         url = urljoin(url, location)
                         continue
+                    if resp.status_code in (429, 503):
+                        raise FeedRateLimited(f"{name}: server answered HTTP {resp.status_code} (rate limited)")
                     if resp.status_code != 200:
                         raise IntelUnavailable(f"{name}: server answered HTTP {resp.status_code}")
                     declared = resp.headers.get("content-length")

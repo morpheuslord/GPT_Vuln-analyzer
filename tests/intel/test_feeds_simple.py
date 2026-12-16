@@ -74,7 +74,7 @@ async def test_epss_loads_score_percentile_and_date(client, store) -> None:  # t
     ]
 
 
-async def test_epss_rejects_scores_outside_0_1_and_skips_bad_rows(client, store) -> None:  # type: ignore[no-untyped-def]
+async def test_epss_skips_out_of_range_and_bad_rows(client, store) -> None:  # type: ignore[no-untyped-def]
     snap = await run(EpssLoader, client, store, gzip.compress(fixture("epss.csv")))
     assert snap.records == 3 and snap.skipped == 3
 

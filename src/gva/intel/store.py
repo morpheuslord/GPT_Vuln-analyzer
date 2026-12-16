@@ -75,6 +75,7 @@ class IntelStore:
             # isolation_level=None: transactions are explicit, see ``transaction``.
             conn = sqlite3.connect(path, isolation_level=None, timeout=30)
             conn.execute("PRAGMA busy_timeout=30000")
+            conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript(SCHEMA)
         except (sqlite3.DatabaseError, OSError) as exc:
             raise IntelUnavailable(f"Intel database {path} is unusable: {exc}") from exc
@@ -102,7 +103,8 @@ class IntelStore:
         if replace_all:
             self.conn.execute(f"DELETE FROM {table}")  # noqa: S608
         marks = ",".join("?" for _ in columns)
-        cur = self.conn.executemany(f"INSERT OR REPLACE INTO {table}({','.join(columns)}) VALUES({marks})", rows)  # noqa: S608
+        sql = f"INSERT OR REPLACE INTO {table}({','.join(columns)}) VALUES({marks})"  # noqa: S608
+        cur = self.conn.executemany(sql, rows)
         return max(cur.rowcount, 0)
 
     def record_snapshot(self, source: str, snap: Snapshot) -> None:

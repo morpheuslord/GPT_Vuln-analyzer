@@ -1,0 +1,15 @@
+{"resultsPerPage":2,"startIndex":0,"totalResults":4,"vulnerabilities":[
+{"cve":{"id":"CVE-2021-44228","published":"2021-12-10T10:15:09.143","lastModified":"2023-11-07T03:39:36.747","vulnStatus":"Analyzed",
+ "descriptions":[{"lang":"es","value":"Apache Log4j2 (es)"},{"lang":"en","value":"Apache Log4j2 JNDI features do not protect against attacker controlled LDAP."}],
+ "metrics":{"cvssMetricV31":[{"type":"Primary","cvssData":{"version":"3.1","vectorString":"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H","baseScore":10.0,"baseSeverity":"CRITICAL"}}]},
+ "weaknesses":[{"description":[{"lang":"en","value":"CWE-502"},{"lang":"en","value":"CWE-20"},{"lang":"en","value":"NVD-CWE-Other"}]}],
+ "configurations":[{"nodes":[{"operator":"OR","cpeMatch":[
+   {"vulnerable":true,"criteria":"cpe:2.3:a:apache:log4j:*:*:*:*:*:*:*:*","versionStartIncluding":"2.0","versionEndExcluding":"2.15.0"},
+   {"vulnerable":false,"criteria":"cpe:2.3:o:debian:debian_linux:10.0:*:*:*:*:*:*:*"}]}]}]}},
+{"cve":{"id":"CVE-2022-0001","published":"2022-03-09T18:15:00.000","lastModified":"2022-03-10T00:00:00.000","vulnStatus":"Analyzed",
+ "descriptions":[{"lang":"en","value":"Example flaw with both v4.0 and v3.1 scores."}],
+ "metrics":{
+  "cvssMetricV31":[{"type":"Primary","cvssData":{"version":"3.1","vectorString":"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H","baseScore":9.8,"baseSeverity":"CRITICAL"}}],
+  "cvssMetricV40":[{"type":"Secondary","cvssData":{"version":"4.0","vectorString":"CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N","baseScore":9.3,"baseSeverity":"CRITICAL"}}]},
+ "weaknesses":[{"description":[{"lang":"en","value":"CWE-79"}]}],
+ "configurations":[{"nodes":[{"operator":"OR","cpeMatch":[{"vulnerable":true,"criteria":"cpe:2.3:a:example:widget:1.2.3:*:*:*:*:*:*:*"}]}]}]}}]}
