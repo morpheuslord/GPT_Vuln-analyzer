@@ -69,7 +69,7 @@ class RunState:
 
     def _run_started(self, event: RunEvent) -> None:
         self.started = True
-        self._row_for(RunEvent(run_id=event.run_id, kind="stage"))
+        self._row_for(event)
 
     def _step_started(self, event: RunEvent) -> None:
         if event.step_id is not None and event.step_id not in self.steps:
