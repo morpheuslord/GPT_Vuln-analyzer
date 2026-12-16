@@ -120,6 +120,9 @@ class ConfigParser(ABC):
 class RuleParser(ConfigParser):
     """Shared plumbing for firewall parsers: rule numbering and warnings."""
 
+    # One codec per parsed file, so interface and state ids mean the same thing in every rule.
+    _codec: FieldCodec
+
     def parse(self, text: str) -> FirewallPolicy:
         raise NotImplementedError
 
@@ -162,6 +165,7 @@ class IptablesParser(RuleParser):
     }  # fmt: skip
 
     def parse(self, text: str) -> FirewallPolicy:
+        self._codec = FieldCodec()
         policy = FirewallPolicy(source="iptables")
         table = "filter"
         for line_no, raw in enumerate(text.splitlines(), start=1):
@@ -195,7 +199,7 @@ class IptablesParser(RuleParser):
         if not chain:
             policy.warnings.append(f"line {line_no}: rule without a chain")
             return
-        codec = FieldCodec()
+        codec = self._codec
         dims: dict[str, IntervalSet] = {}
         opaque = False
         action = "none"
@@ -267,6 +271,7 @@ class NftablesParser(RuleParser):
     L4 = frozenset({"tcp", "udp", "sctp", "udplite"})
 
     def parse(self, text: str) -> FirewallPolicy:
+        self._codec = FieldCodec()
         policy = FirewallPolicy(source="nftables")
         tokens: list[tuple[str, int]] = []
         for line_no, raw in enumerate(text.replace("\x00", "").splitlines(), start=1):
@@ -342,7 +347,7 @@ class NftablesParser(RuleParser):
 
     def _rule(self, policy: FirewallPolicy, table: str, chain: str, statement: list[tuple[str, int]]) -> None:
         words = [w for w, _ in statement]
-        codec = FieldCodec()
+        codec = self._codec
         dims: dict[str, IntervalSet] = {}
         opaque = False
         action = "none"
@@ -434,7 +439,8 @@ def detect_format(text: str) -> str:
     if re.search(r"^\s*(table\s+(inet|ip6?|arp|bridge|netdev)\s+\S+\s*\{|flush ruleset)", head, re.M):
         return "nftables"
     if re.search(
-        r"^\s*(PermitRootLogin|PasswordAuthentication|Port|Protocol|HostKey|UsePAM|Subsystem|Match|AuthorizedKeysFile)\s",
+        r"^\s*(PermitRootLogin|PasswordAuthentication|Port|Protocol|HostKey|UsePAM|Subsystem|Match"
+        r"|AuthorizedKeysFile)\s",
         head, re.M | re.I,
     ):  # fmt: skip
         return "sshd"

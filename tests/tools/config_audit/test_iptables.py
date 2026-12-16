@@ -49,7 +49,10 @@ def test_jump_and_log_not_terminal():
 
 
 def test_bad_cidr_port_lines_become_warnings():
-    policy = parse("*filter\n-A INPUT -s 999.1.1.1 -j DROP\n-A INPUT -p tcp --dport 70000 -j DROP\n-A INPUT -p tcp --dport 80:20 -j DROP\n")
+    policy = parse(
+        "*filter\n-A INPUT -s 999.1.1.1 -j DROP\n-A INPUT -p tcp --dport 70000 -j DROP\n"
+        "-A INPUT -p tcp --dport 80:20 -j DROP\n"
+    )
     assert len(policy.warnings) == 3
     assert all(r.opaque for r in policy.rules())
 
@@ -83,7 +86,8 @@ def test_unbalanced_quotes_and_overlong_line():
 
 
 def test_ipv6_and_ranges_and_service_names():
-    rule = parse("*filter\n-A INPUT -s 2001:db8::/32 -p tcp --dport ssh -j ACCEPT\n").chains[("filter", "INPUT")].rules[0]
+    policy = parse("*filter\n-A INPUT -s 2001:db8::/32 -p tcp --dport ssh -j ACCEPT\n")
+    rule = policy.chains[("filter", "INPUT")].rules[0]
     assert rule.box.dim("dport") == IntervalSet.of((22, 22))
     assert not rule.opaque
 

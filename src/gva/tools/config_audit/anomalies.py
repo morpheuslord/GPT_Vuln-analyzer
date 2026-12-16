@@ -103,12 +103,13 @@ class _ChainRun:
         ids = ", ".join(r.rule_id for r in by)
         kind: AnomalyKind = "redundancy" if verdicts == {rj.verdict} else "shadowing"
         if kind == "redundancy":
-            detail = f"{rj.rule_id} never decides anything: earlier rule(s) {ids} already {rj.verdict} every packet it matches."
+            detail = f"{rj.rule_id} never decides anything: earlier rule(s) {ids} already {rj.verdict} all it matches."
         elif rj.verdict in verdicts:
             detail = f"{rj.rule_id} is hidden by earlier rule(s) {ids}; some of them act differently from it."
         else:
-            detail = f"{rj.rule_id} is never reached: earlier rule(s) {ids} take every packet it matches and do the opposite."
-        self._add(Anomaly(kind=kind, rule_ids=[rj.rule_id, *(r.rule_id for r in by)], detail=detail, multi_rule=len(by) > 1))
+            detail = f"{rj.rule_id} is never reached: earlier rule(s) {ids} take all it matches and do the opposite."
+        rule_ids = [rj.rule_id, *(r.rule_id for r in by)]
+        self._add(Anomaly(kind=kind, rule_ids=rule_ids, detail=detail, multi_rule=len(by) > 1))
 
     def _redundant_earlier_rules(self) -> None:
         """A rule is redundant when what it catches would end the same way without it."""
@@ -165,7 +166,8 @@ class _ChainRun:
                     continue
                 if ri.box.subset_of(rj.box):
                     kind, detail = "generalisation", (
-                        f"{rj.rule_id} is a broader rule placed after the more specific {ri.rule_id} that does the opposite."
+                        f"{rj.rule_id} is a broader rule placed after the more specific {ri.rule_id}, "
+                        "and it does the opposite."
                     )
                 else:
                     kind, detail = "correlation", (

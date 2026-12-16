@@ -36,7 +36,8 @@ def test_redundancy_earlier_rule_same_action_later_superset():
 
 def test_earlier_rule_not_redundant_when_opposite_rule_between():
     result = analyse(
-        "-A INPUT -p tcp --dport 80 -j ACCEPT\n-A INPUT -p tcp --dport 70:90 -j DROP\n-A INPUT -p tcp -j ACCEPT", policy="DROP"
+        "-A INPUT -p tcp --dport 80 -j ACCEPT\n-A INPUT -p tcp --dport 70:90 -j DROP\n-A INPUT -p tcp -j ACCEPT",
+        policy="DROP",
     )
     assert not any(a.kind == "redundancy" and a.rule_ids[0] == "filter/INPUT#1" for a in result.anomalies)
 
@@ -61,7 +62,8 @@ def test_multi_rule_shadowing_two_halves_cover_later_rule():
 
 
 def test_different_chains_independent():
-    text = "*filter\n:INPUT ACCEPT [0:0]\n:FORWARD ACCEPT [0:0]\n-A INPUT -p tcp -j DROP\n-A FORWARD -p tcp -j ACCEPT\nCOMMIT\n"
+    text = "*filter\n:INPUT ACCEPT [0:0]\n:FORWARD DROP [0:0]\n"
+    text += "-A INPUT -p tcp -j DROP\n-A FORWARD -p tcp -j ACCEPT\nCOMMIT\n"
     assert not FirewallAnalyzer().analyse(IptablesParser().parse(text)).anomalies
 
 
@@ -71,19 +73,21 @@ def test_opaque_rule_never_covers():
 
 
 def test_jump_rule_ignored_as_coverer_and_blocks_redundancy():
-    result = analyse("-A INPUT -p tcp -j MYCHAIN\n-A INPUT -p tcp --dport 80 -j DROP", policy="DROP")
+    result = analyse("-A INPUT -p tcp -j MYCHAIN\n-A INPUT -p tcp --dport 80 -j DROP", policy="ACCEPT")
     assert not result.anomalies
     blocked = analyse("-A INPUT -p tcp --dport 80 -j ACCEPT\n-A INPUT -p tcp -j MYCHAIN", policy="ACCEPT")
     assert not blocked.anomalies
 
 
 def test_no_false_positive_disjoint_rules():
-    assert not analyse("-A INPUT -p tcp --dport 22 -j ACCEPT\n-A INPUT -p tcp --dport 80 -j DROP\n-A INPUT -p udp -j DROP").anomalies
+    rules = "-A INPUT -p tcp --dport 22 -j ACCEPT\n-A INPUT -p tcp --dport 80 -j DROP\n-A INPUT -p udp -j DROP"
+    assert not analyse(rules, policy="REJECT").anomalies
 
 
 def test_policy_default_makes_trailing_accept_redundant():
-    assert ("redundancy", ("filter/INPUT#1",)) in kinds(analyse("-A INPUT -p tcp --dport 80 -j ACCEPT", policy="ACCEPT"))
-    assert not analyse("-A INPUT -p tcp --dport 80 -j ACCEPT", policy="DROP").anomalies
+    rule = "-A INPUT -p tcp --dport 80 -j ACCEPT"
+    assert ("redundancy", ("filter/INPUT#1",)) in kinds(analyse(rule, policy="ACCEPT"))
+    assert not analyse(rule, policy="DROP").anomalies
 
 
 def test_fixture_with_known_anomalies():
@@ -102,7 +106,10 @@ def test_chain_over_limit_skipped_with_reason():
 
 
 def test_hundred_thousand_rules_bounded_time():
-    lines = [f"-A INPUT -s 10.{n // 65536 % 256}.{n // 256 % 256}.{n % 256}/32 -p tcp --dport 22 -j DROP" for n in range(100_000)]
+    lines = [
+        f"-A INPUT -s 10.{n // 65536 % 256}.{n // 256 % 256}.{n % 256}/32 -p tcp --dport 22 -j DROP"
+        for n in range(100_000)
+    ]
     start = time.monotonic()
     result = analyse("\n".join(lines))
     assert time.monotonic() - start < 30

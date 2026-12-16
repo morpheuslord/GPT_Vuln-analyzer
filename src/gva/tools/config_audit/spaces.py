@@ -90,6 +90,9 @@ class IntervalSet:
         return self.subtract(other).is_empty
 
 
+_FULL = {d: IntervalSet.full(UNIVERSE[d]) for d in DIMENSIONS}
+
+
 @dataclass(frozen=True)
 class Box:
     """A hyper-rectangle of packets: one ``IntervalSet`` per dimension in ``DIMENSIONS``."""
@@ -98,7 +101,7 @@ class Box:
 
     @classmethod
     def universe(cls) -> Box:
-        return cls(tuple(IntervalSet.full(UNIVERSE[d]) for d in DIMENSIONS))
+        return cls(tuple(_FULL[d] for d in DIMENSIONS))
 
     @classmethod
     def with_dims(cls, **dims: IntervalSet) -> Box:
@@ -106,7 +109,7 @@ class Box:
         unknown = set(dims) - set(DIMENSIONS)
         if unknown:
             raise ValueError(f"unknown dimensions: {sorted(unknown)}")
-        return cls(tuple(dims.get(d, IntervalSet.full(UNIVERSE[d])) for d in DIMENSIONS))
+        return cls(tuple(dims.get(d, _FULL[d]) for d in DIMENSIONS))
 
     def dim(self, name: str) -> IntervalSet:
         return self.sets[DIMENSIONS.index(name)]
