@@ -107,3 +107,5 @@ class GeoVerdict(BaseModel):
     agreeing: list[str] = []
     disagreeing: list[str] = []
     reasons: list[str] = []
+    # True when sources answered but disagreed, so precision was dropped on purpose.
+    lowered: bool = False

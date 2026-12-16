@@ -59,6 +59,7 @@ class GeoConsensus:
         country, top = counts.most_common(1)[0]
         if len(counts) > 1 and not (len(usable) >= 3 and top > len(usable) / 2):
             verdict.disagreeing = [r.source for r in usable]
+            verdict.lowered = True
             verdict.reasons.append("sources disagree on the country, so no location is reported")
             return verdict
 
@@ -67,6 +68,7 @@ class GeoConsensus:
         verdict.agreeing = [r.source for r in group]
         verdict.disagreeing = [r.source for r in usable if r.country_code != country]
         if verdict.disagreeing:
+            verdict.lowered = True
             verdict.reasons.append("a majority agrees on the country; dissenting sources are listed")
 
         for first in group:
@@ -77,5 +79,6 @@ class GeoConsensus:
                 verdict.lat, verdict.lon = first.lat, first.lon
                 verdict.agreeing = [first.source, *(m.source for m in matches)]
                 return verdict
+        verdict.lowered = True
         verdict.reasons.append("no two sources agree on a city, so the location is limited to the country")
         return verdict
