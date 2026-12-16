@@ -148,7 +148,7 @@ class RunContext:
                 answer = await dns.asyncresolver.resolve(name, rdtype)
             except (dns.resolver.NoAnswer, dns.resolver.NXDOMAIN, dns.resolver.NoNameservers, dns.exception.Timeout):
                 continue
-            except (dns.name.NameTooLong, dns.name.LabelTooLong, dns.name.EmptyLabel, dns.name.NameParserError) as err:
+            except (dns.exception.SyntaxError, dns.name.NameTooLong) as err:
                 raise ConfigError(f"Cannot resolve {name!r}: not a valid host name ({type(err).__name__}).") from err
             except dns.exception.DNSException as err:
                 raise ToolUnavailable(f"Could not resolve {name!r}: {type(err).__name__}.") from err
