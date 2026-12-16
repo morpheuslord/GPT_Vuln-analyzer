@@ -11,8 +11,9 @@ from gva.tools.api.tool import ApiTool
 from tests.tools.api.conftest import ENV, FIXTURES, BASE, FakeCtx, FakeGuard, full_inputs, make_inputs
 from vuln_app import VulnApp
 
-ALL_READ_FLAWS = {"bola", "anon_leak", "leak_404", "verb_gap", "excess_fields", "stack_trace", "v1_open",
-                  "hierarchy", "gql_global_id", "gql_introspection"}
+# Flaws that do not mask each other (leak_404 needs a correct authz check, v1_open needs a closed v2).
+ALL_READ_FLAWS = {"anon_leak", "leak_404", "verb_gap", "excess_fields", "stack_trace", "hierarchy",
+                  "gql_global_id", "gql_introspection"}
 
 
 async def scan(flaws, inputs=None, guard=None, transport=None):
@@ -29,9 +30,20 @@ def rules(report: DeterministicReport) -> set[str]:
 
 async def test_end_to_end_finds_each_seeded_flaw():
     _, _, report, _ = await scan(ALL_READ_FLAWS)
-    expected = {"GVA-API-BOLA-001", "GVA-API-AUTH-001", "GVA-API-LEAK-001", "GVA-API-AUTH-002", "GVA-API-DATA-001",
-                "GVA-API-LEAK-002", "GVA-API-VER-001", "GVA-API-LIFE-002", "GVA-API-GQL-001", "GVA-API-GQL-002"}
+    expected = {"GVA-API-AUTH-001", "GVA-API-LEAK-001", "GVA-API-AUTH-002", "GVA-API-DATA-001", "GVA-API-LEAK-002",
+                "GVA-API-LIFE-002", "GVA-API-GQL-001", "GVA-API-GQL-002"}
     assert expected <= rules(report)
+
+
+async def test_bola_through_the_tool_carries_the_pair():
+    _, _, report, _ = await scan({"bola"})
+    high = [f for f in report.findings if f.rule_id == "GVA-API-BOLA-001" and f.severity >= 3]
+    assert high and len([r for r in high[0].fact_refs if r.startswith("rec:")]) == 2
+
+
+async def test_version_diff_through_the_tool():
+    _, _, report, _ = await scan({"v1_open"})
+    assert "GVA-API-VER-001" in rules(report)
 
 
 async def test_fixed_app_yields_no_authz_findings():
