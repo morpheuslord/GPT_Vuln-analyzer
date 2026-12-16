@@ -29,7 +29,7 @@ tests = ["tests/intel"]
 
 [[map]]
 src = "src/gva/data/**"
-tests = ["tests/intel"]
+tests = ["tests/intel", "tests/tools", "tests/ingest"]
 
 [[map]]
 src = "src/gva/store/**"
@@ -43,4 +43,101 @@ tests = ["tests/report"]
 src = "src/gva/interfaces/**"
 tests = ["tests/interfaces"]
 
-# Add one [[map]] entry for each new tool, ingest or workflow directory.
+# Pre-seeded for every planned workstream so parallel branches never conflict here.
+# A workstream adds an entry only for a directory not listed below.
+
+[[map]]
+src = "src/gva/tools/nmap/**"
+tests = ["tests/tools/nmap"]
+
+[[map]]
+src = "src/gva/tools/geo/**"
+tests = ["tests/tools/geo"]
+
+[[map]]
+src = "src/gva/tools/dns/**"
+tests = ["tests/tools/dns"]
+
+[[map]]
+src = "src/gva/tools/subdomains/**"
+tests = ["tests/tools/subdomains"]
+
+[[map]]
+src = "src/gva/tools/tls/**"
+tests = ["tests/tools/tls"]
+
+[[map]]
+src = "src/gva/tools/http/**"
+tests = ["tests/tools/http"]
+
+[[map]]
+src = "src/gva/tools/jwt/**"
+tests = ["tests/tools/jwt"]
+
+[[map]]
+src = "src/gva/tools/pcap/**"
+tests = ["tests/tools/pcap"]
+
+[[map]]
+src = "src/gva/tools/logs/**"
+tests = ["tests/tools/logs"]
+
+[[map]]
+src = "src/gva/tools/config_audit/**"
+tests = ["tests/tools/config_audit"]
+
+[[map]]
+src = "src/gva/tools/hashes/**"
+tests = ["tests/tools/hashes"]
+
+[[map]]
+src = "src/gva/tools/api/**"
+tests = ["tests/tools/api"]
+
+[[map]]
+src = "src/gva/tools/scoring/**"
+tests = ["tests/tools/scoring"]
+
+[[map]]
+src = "src/gva/interfaces/cli/intel.py"
+tests = ["tests/intel"]
+
+[[map]]
+src = "src/gva/ingest/**"
+tests = ["tests/ingest"]
+
+[[map]]
+src = "src/gva/interfaces/cli/ingest.py"
+tests = ["tests/ingest"]
+
+[[map]]
+src = "src/gva/workflow/**"
+tests = ["tests/workflow"]
+
+[[map]]
+src = "src/gva/interfaces/cli/run.py"
+tests = ["tests/workflow"]
+
+[[map]]
+src = "src/gva/interfaces/api/**"
+tests = ["tests/interfaces/api"]
+
+[[map]]
+src = "src/gva/interfaces/cli/serve.py"
+tests = ["tests/interfaces/api"]
+
+[[map]]
+src = "src/gva/interfaces/tui/**"
+tests = ["tests/interfaces/tui"]
+
+[[map]]
+src = "src/gva/interfaces/cli/tui.py"
+tests = ["tests/interfaces/tui"]
+
+[[map]]
+src = "src/gva/interfaces/web/**"
+tests = ["tests/interfaces/web"]
+
+[[map]]
+src = "src/gva/interfaces/cli/gui.py"
+tests = ["tests/interfaces/web"]
