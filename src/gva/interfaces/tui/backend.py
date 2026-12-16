@@ -92,15 +92,13 @@ class LiveBackend(TuiBackend):
             except GVAError as exc:
                 infos.append(ToolInfo(name=name, status=str(exc) or status))
                 continue
-            fields = [
-                FieldInfo(
-                    name=key,
-                    required=field.is_required(),
-                    primary=bool((field.json_schema_extra or {}).get("primary")) if isinstance(field.json_schema_extra, dict) else False,
-                    description=field.description or "",
+            fields: list[FieldInfo] = []
+            for key, field in spec.input_model.model_fields.items():
+                extra = field.json_schema_extra
+                primary = isinstance(extra, dict) and bool(extra.get("primary"))
+                fields.append(
+                    FieldInfo(name=key, required=field.is_required(), primary=primary, description=field.description or "")
                 )
-                for key, field in spec.input_model.model_fields.items()
-            ]
             infos.append(ToolInfo(name=name, summary=spec.summary, tier=str(spec.tier), status=status, fields=fields))
         return infos
 
