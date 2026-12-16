@@ -52,7 +52,7 @@ class ConfigReportBuilder:
         "shadowing": AnomalyRule("GVA-FW-001", "Shadowed firewall rule", Severity.MEDIUM,
                                  "Reorder or remove the rule so it can take effect. Review before applying."),
         "redundancy": AnomalyRule("GVA-FW-002", "Redundant firewall rule", Severity.LOW,
-                                  "Remove the rule if it is not kept on purpose (for example for counters or logging)."),
+                                  "Remove the rule unless it is kept on purpose, for example for counters."),
         "correlation": AnomalyRule("GVA-FW-003", "Order-dependent firewall rules", Severity.MEDIUM,
                                    "Make the intent explicit by splitting the rules or fixing their order."),
         "generalisation": AnomalyRule("GVA-FW-004", "Broad rule after an exception", Severity.LOW,
