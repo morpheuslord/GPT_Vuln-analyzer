@@ -1,0 +1,1266 @@
+{
+  "$defs": {
+    "ApiModel": {
+      "additionalProperties": false,
+      "description": "Base for every API body: unknown fields are refused so typos fail loudly.",
+      "properties": {},
+      "title": "ApiModel",
+      "type": "object"
+    },
+    "Confidence": {
+      "description": "The separate confidence signals kept side by side, never averaged.",
+      "properties": {
+        "calibrated": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Calibrated"
+        },
+        "llm_verbalized": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Llm Verbalized"
+        },
+        "provider_agreement": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Provider Agreement"
+        },
+        "rule": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rule"
+        },
+        "self_consistency": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Self Consistency"
+        }
+      },
+      "required": [
+        "rule",
+        "llm_verbalized",
+        "provider_agreement",
+        "self_consistency"
+      ],
+      "title": "Confidence",
+      "type": "object"
+    },
+    "DetFinding": {
+      "description": "A finding produced by a deterministic rule, always tied to facts.",
+      "properties": {
+        "cves": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Cves",
+          "type": "array"
+        },
+        "cwe": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cwe"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "fact_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fact Refs",
+          "type": "array"
+        },
+        "remediation": {
+          "default": "",
+          "title": "Remediation",
+          "type": "string"
+        },
+        "rule_confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Rule Confidence",
+          "type": "number"
+        },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "rule_source": {
+          "title": "Rule Source",
+          "type": "string"
+        },
+        "rule_version": {
+          "title": "Rule Version",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule_id",
+        "rule_source",
+        "rule_version",
+        "title",
+        "severity",
+        "subject",
+        "fact_refs",
+        "rule_confidence"
+      ],
+      "title": "DetFinding",
+      "type": "object"
+    },
+    "ErrorBody": {
+      "additionalProperties": false,
+      "description": "Body of every 4xx/5xx response.\n\n``code`` is stable and machine-readable: ``config_error``, ``scope_violation``,\n``tool_unavailable``, ``prompt_required``, ``not_found``, ``unauthorized``,\n``validation_error`` or ``internal_error``.",
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "detail"
+      ],
+      "title": "ErrorBody",
+      "type": "object"
+    },
+    "Finding": {
+      "properties": {
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "cves": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Cves",
+          "type": "array"
+        },
+        "cwe": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cwe"
+        },
+        "det_finding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DetFinding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "fact_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fact Refs",
+          "type": "array"
+        },
+        "fingerprint": {
+          "title": "Fingerprint",
+          "type": "string"
+        },
+        "llm_views": {
+          "items": {
+            "$ref": "#/$defs/ProviderView"
+          },
+          "title": "Llm Views",
+          "type": "array"
+        },
+        "needs_review": {
+          "title": "Needs Review",
+          "type": "boolean"
+        },
+        "origin": {
+          "$ref": "#/$defs/Origin"
+        },
+        "rule_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rule Id"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "state": {
+          "$ref": "#/$defs/ReconciliationState"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        },
+        "verification": {
+          "$ref": "#/$defs/VerificationStatus"
+        }
+      },
+      "required": [
+        "fingerprint",
+        "tool",
+        "subject",
+        "title",
+        "severity",
+        "state",
+        "origin",
+        "rule_id",
+        "fact_refs",
+        "evidence_refs",
+        "det_finding",
+        "llm_views",
+        "verification",
+        "confidence",
+        "needs_review",
+        "summary",
+        "cwe",
+        "cves"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "FindingSet": {
+      "description": "Input model for tools that consume findings.",
+      "properties": {
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/Finding"
+          },
+          "title": "Findings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "findings"
+      ],
+      "title": "FindingSet",
+      "type": "object"
+    },
+    "FindingsPage": {
+      "additionalProperties": false,
+      "description": "Body of ``GET /runs/{id}/findings`` and ``GET /findings``: one page of findings.\n\n``diff`` echoes the diff filter that was applied, if any. ``hypotheses`` is filled only\nwhen the request asked for them. ``next_offset`` is None on the last page.",
+      "properties": {
+        "diff": {
+          "anyOf": [
+            {
+              "enum": [
+                "new",
+                "unchanged",
+                "resolved"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diff"
+        },
+        "hypotheses": {
+          "items": {
+            "$ref": "#/$defs/Finding"
+          },
+          "title": "Hypotheses",
+          "type": "array"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/Finding"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "limit": {
+          "maximum": 500,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "min_severity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Severity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "next_offset": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Offset"
+        },
+        "offset": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Offset",
+          "type": "integer"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        },
+        "total": {
+          "minimum": 0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "limit"
+      ],
+      "title": "FindingsPage",
+      "type": "object"
+    },
+    "HealthStatus": {
+      "additionalProperties": false,
+      "description": "Body of ``GET /health``. ``degraded`` means the server runs but something needs attention\n(no usable provider, stale intel, broken tool entry points); ``problems`` says what.\n\nWhen a token is configured and the caller sent none, only ``status``, ``version`` and\n``auth_required`` are filled, so container health checks work without leaking details.",
+      "properties": {
+        "auth_required": {
+          "title": "Auth Required",
+          "type": "boolean"
+        },
+        "intel_age_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Intel Age Days"
+        },
+        "problems": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Problems",
+          "type": "array"
+        },
+        "providers_usable": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Providers Usable",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "degraded"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "tools": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tools",
+          "type": "object"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "version",
+        "auth_required"
+      ],
+      "title": "HealthStatus",
+      "type": "object"
+    },
+    "LLMMode": {
+      "description": "How the LLM takes part in a scan.",
+      "enum": [
+        "blind-reveal",
+        "seeded",
+        "off"
+      ],
+      "title": "LLMMode",
+      "type": "string"
+    },
+    "Limits": {
+      "additionalProperties": false,
+      "description": "Rate and size limits every tool and workflow respects.",
+      "properties": {
+        "max_hosts": {
+          "default": 256,
+          "minimum": 1,
+          "title": "Max Hosts",
+          "type": "integer"
+        },
+        "requests_per_second": {
+          "default": 5,
+          "exclusiveMinimum": 0,
+          "title": "Requests Per Second",
+          "type": "number"
+        }
+      },
+      "title": "Limits",
+      "type": "object"
+    },
+    "Origin": {
+      "enum": [
+        "DETERMINISTIC",
+        "LLM",
+        "BOTH"
+      ],
+      "title": "Origin",
+      "type": "string"
+    },
+    "PortRange": {
+      "additionalProperties": false,
+      "description": "An inclusive port range. Accepts ``443``, ``\"443\"`` or ``\"1-1024\"``.\n\nPorts must sit in 1-65535 and a range must not run backwards. ``Scope.from_file``\nturns the resulting validation error into ``ConfigError``.",
+      "properties": {
+        "end": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "End",
+          "type": "integer"
+        },
+        "start": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Start",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "PortRange",
+      "type": "object"
+    },
+    "ProviderView": {
+      "description": "What one (anonymised) provider said about a finding.",
+      "properties": {
+        "blind_claimed": {
+          "title": "Blind Claimed",
+          "type": "boolean"
+        },
+        "changed_from_blind": {
+          "title": "Changed From Blind",
+          "type": "boolean"
+        },
+        "cited_fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Cited Fact Ids",
+          "type": "array"
+        },
+        "justification": {
+          "title": "Justification",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "possible_sycophancy": {
+          "title": "Possible Sycophancy",
+          "type": "boolean"
+        },
+        "stance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stance"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "label",
+        "blind_claimed",
+        "stance",
+        "changed_from_blind",
+        "justification",
+        "cited_fact_ids",
+        "possible_sycophancy"
+      ],
+      "title": "ProviderView",
+      "type": "object"
+    },
+    "ReconciliationState": {
+      "description": "How the deterministic result and the model claims relate.",
+      "enum": [
+        "AGREE",
+        "DET_ONLY",
+        "DET_DISPUTED",
+        "LLM_ONLY_SUPPORTED",
+        "LLM_ONLY_UNVERIFIED",
+        "CONFLICT"
+      ],
+      "title": "ReconciliationState",
+      "type": "string"
+    },
+    "RunAccepted": {
+      "additionalProperties": false,
+      "description": "202 response to ``POST /scans`` and ``POST /workflows/runs``: where to follow the run.",
+      "properties": {
+        "events_url": {
+          "title": "Events Url",
+          "type": "string"
+        },
+        "findings_url": {
+          "title": "Findings Url",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "status_url": {
+          "title": "Status Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "status_url",
+        "events_url",
+        "findings_url"
+      ],
+      "title": "RunAccepted",
+      "type": "object"
+    },
+    "RunEvent": {
+      "description": "One progress update from a run.\n\n``kind`` says what happened. ``step_id`` is set inside workflows, ``provider`` for\nper-provider LLM events. ``data`` carries the details, for example\n``{\"stage\": \"B\"}`` for a stage event, a serialised ``Finding`` for a finding event,\nor ``{\"exit_code\": 0}`` for ``run_finished``. Never put secrets in ``message`` or ``data``.",
+      "properties": {
+        "data": {
+          "additionalProperties": true,
+          "title": "Data",
+          "type": "object"
+        },
+        "kind": {
+          "enum": [
+            "run_started",
+            "step_started",
+            "stage",
+            "provider_done",
+            "finding",
+            "warning",
+            "error",
+            "run_finished"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "message": {
+          "default": "",
+          "title": "Message",
+          "type": "string"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "step_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step Id"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "kind"
+      ],
+      "title": "RunEvent",
+      "type": "object"
+    },
+    "RunOptions": {
+      "additionalProperties": false,
+      "description": "Options shared by tool scans and workflow runs.\n\n``providers`` and ``llm_mode`` default to the server's settings. ``mfa_token`` answers a\ncloud MFA prompt up front, since the API never prompts; a run that needs one and has none\nfails with ``prompt_required``.",
+      "properties": {
+        "allow_intrusive": {
+          "default": false,
+          "title": "Allow Intrusive",
+          "type": "boolean"
+        },
+        "llm_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LLMMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "mfa_token": {
+          "anyOf": [
+            {
+              "format": "password",
+              "type": "string",
+              "writeOnly": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mfa Token"
+        },
+        "providers": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Providers"
+        }
+      },
+      "title": "RunOptions",
+      "type": "object"
+    },
+    "RunStatus": {
+      "additionalProperties": false,
+      "description": "Body of ``GET /runs/{id}``.\n\n``finding_counts`` counts findings per reconciliation state; ``hypothesis_count`` counts\nhypotheses separately. ``exit_code`` follows the CLI codes once the run has finished.\n``errors`` maps provider or step ID to its error message.",
+      "properties": {
+        "created": {
+          "format": "date-time",
+          "title": "Created",
+          "type": "string"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorBody"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "errors": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Errors",
+          "type": "object"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exit Code"
+        },
+        "finding_counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/ReconciliationState"
+          },
+          "title": "Finding Counts",
+          "type": "object"
+        },
+        "finished": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finished"
+        },
+        "hypothesis_count": {
+          "default": 0,
+          "title": "Hypothesis Count",
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "tool",
+            "workflow"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "started": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started"
+        },
+        "state": {
+          "enum": [
+            "queued",
+            "running",
+            "succeeded",
+            "failed"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "kind",
+        "name",
+        "state",
+        "created"
+      ],
+      "title": "RunStatus",
+      "type": "object"
+    },
+    "SafetyPolicy": {
+      "additionalProperties": false,
+      "description": "What the scope owner allows beyond safe, benign contact.\n\nIntrusive tools need ``allow_intrusive`` here *and* the ``--allow-intrusive`` flag.\nState-changing API tests need ``allow_state_changing_api`` *and* ``non_production``.",
+      "properties": {
+        "allow_intrusive": {
+          "default": false,
+          "title": "Allow Intrusive",
+          "type": "boolean"
+        },
+        "allow_state_changing_api": {
+          "default": false,
+          "title": "Allow State Changing Api",
+          "type": "boolean"
+        },
+        "non_production": {
+          "default": false,
+          "title": "Non Production",
+          "type": "boolean"
+        }
+      },
+      "title": "SafetyPolicy",
+      "type": "object"
+    },
+    "SafetyTier": {
+      "description": "How much a tool touches its target.\n\n``passive`` sends nothing to the target, ``safe_active`` makes benign contact\n(DNS, TCP connect, TLS handshake, HTTP GET), ``intrusive`` covers root scans,\nNSE vuln scripts and state-changing API tests.",
+      "enum": [
+        "passive",
+        "safe_active",
+        "intrusive"
+      ],
+      "title": "SafetyTier",
+      "type": "string"
+    },
+    "ScanRequest": {
+      "additionalProperties": false,
+      "description": "Body of ``POST /scans``: run one tool.\n\n``inputs`` are validated against the tool's input model. ``target`` fills the tool's\nprimary input, like ``--target``. Give either an inline ``scope`` or, for a single\nexplicit target, none (an implicit one-target scope is built). Tools that consume\nfindings take ``findings`` or ``findings_run_id`` (a recorded run).",
+      "properties": {
+        "allow_intrusive": {
+          "default": false,
+          "title": "Allow Intrusive",
+          "type": "boolean"
+        },
+        "findings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FindingSet"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "findings_run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Findings Run Id"
+        },
+        "inputs": {
+          "additionalProperties": true,
+          "title": "Inputs",
+          "type": "object"
+        },
+        "llm_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LLMMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "mfa_token": {
+          "anyOf": [
+            {
+              "format": "password",
+              "type": "string",
+              "writeOnly": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mfa Token"
+        },
+        "providers": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Providers"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Scope"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        },
+        "tool": {
+          "minLength": 1,
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool"
+      ],
+      "title": "ScanRequest",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "description": "A whole scope file. Deny rules always beat allow rules.",
+      "properties": {
+        "allow": {
+          "$ref": "#/$defs/ScopeRules"
+        },
+        "deny": {
+          "$ref": "#/$defs/ScopeRules"
+        },
+        "limits": {
+          "$ref": "#/$defs/Limits"
+        },
+        "safety": {
+          "$ref": "#/$defs/SafetyPolicy"
+        }
+      },
+      "title": "Scope",
+      "type": "object"
+    },
+    "ScopeRules": {
+      "additionalProperties": false,
+      "description": "One side of a scope file (``allow`` or ``deny``): networks, domains, URLs and ports.\n\nDomain rules: ``\"example.com\"`` matches only the apex, ``\"*.example.com\"`` matches\nsubdomains but not the apex. URL rules match by scheme, host and path prefix.\nTask 3 adds the load-time checks: IDNA and case normalisation of domains, and\nrefusing IPv4 prefixes shorter than /8 or IPv6 shorter than /32 (\"scope too broad\").",
+      "properties": {
+        "cidrs": {
+          "items": {
+            "format": "ipvanynetwork",
+            "type": "string"
+          },
+          "title": "Cidrs",
+          "type": "array"
+        },
+        "domains": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Domains",
+          "type": "array"
+        },
+        "ports": {
+          "items": {
+            "$ref": "#/$defs/PortRange"
+          },
+          "title": "Ports",
+          "type": "array"
+        },
+        "urls": {
+          "items": {
+            "format": "uri",
+            "maxLength": 2083,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Urls",
+          "type": "array"
+        }
+      },
+      "title": "ScopeRules",
+      "type": "object"
+    },
+    "Severity": {
+      "description": "Ordered severity scale, so comparisons like ``sev >= Severity.HIGH`` work.",
+      "enum": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "title": "Severity",
+      "type": "integer"
+    },
+    "Stance": {
+      "enum": [
+        "AGREE",
+        "DISPUTE",
+        "ADD",
+        "REFINE"
+      ],
+      "title": "Stance",
+      "type": "string"
+    },
+    "ToolInfo": {
+      "additionalProperties": false,
+      "description": "One entry of ``GET /tools``. ``status`` is ``\"ok\"`` or the reason the tool cannot run.",
+      "properties": {
+        "consumes_findings": {
+          "default": false,
+          "title": "Consumes Findings",
+          "type": "boolean"
+        },
+        "extra": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Extra"
+        },
+        "input_schema": {
+          "additionalProperties": true,
+          "description": "JSON Schema of the tool's input model.",
+          "title": "Input Schema",
+          "type": "object"
+        },
+        "llm_enabled": {
+          "default": true,
+          "title": "Llm Enabled",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "tier": {
+          "$ref": "#/$defs/SafetyTier"
+        }
+      },
+      "required": [
+        "name",
+        "summary",
+        "tier",
+        "status"
+      ],
+      "title": "ToolInfo",
+      "type": "object"
+    },
+    "VerificationStatus": {
+      "enum": [
+        "VERIFIED",
+        "REFUTED",
+        "UNVERIFIABLE",
+        "NOT_CHECKED"
+      ],
+      "title": "VerificationStatus",
+      "type": "string"
+    },
+    "WorkflowRunRequest": {
+      "additionalProperties": false,
+      "description": "Body of ``POST /workflows/runs``: run a workflow.\n\nExactly one of ``workflow`` (the YAML text) or ``workflow_path`` (a file on the server)\nmust be set. ``inputs`` override the workflow's default inputs.",
+      "properties": {
+        "allow_intrusive": {
+          "default": false,
+          "title": "Allow Intrusive",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": true,
+          "title": "Inputs",
+          "type": "object"
+        },
+        "llm_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LLMMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "mfa_token": {
+          "anyOf": [
+            {
+              "format": "password",
+              "type": "string",
+              "writeOnly": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mfa Token"
+        },
+        "providers": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Providers"
+        },
+        "workflow": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workflow"
+        },
+        "workflow_path": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workflow Path"
+        }
+      },
+      "title": "WorkflowRunRequest",
+      "type": "object"
+    }
+  },
+  "title": "GVA REST API contract"
+}

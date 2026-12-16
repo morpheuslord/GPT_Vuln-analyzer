@@ -141,3 +141,8 @@ tests = ["tests/interfaces/web"]
 [[map]]
 src = "src/gva/interfaces/cli/gui.py"
 tests = ["tests/interfaces/web"]
+
+# The web UI mirrors the API models, so a schema change re-runs its contract check.
+[[map]]
+src = "src/gva/interfaces/api/schemas.py"
+tests = ["tests/interfaces/web"]

@@ -16,7 +16,6 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "gen:types": "node scripts/gen-types.mjs",
     "e2e": "playwright test"
   },
   "dependencies": {
@@ -55,7 +54,6 @@
     "eslint-plugin-jsx-a11y": "6.10.2",
     "eslint-plugin-react-hooks": "5.2.0",
     "globals": "17.15.0",
-    "json-schema-to-typescript": "16.0.0",
     "jsdom": "26.1.0",
     "msw": "2.15.0",
     "tailwindcss": "4.3.5",
