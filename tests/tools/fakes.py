@@ -90,6 +90,7 @@ class FakeGuard:
 
     def __init__(self, allowed: set[str] | None = None) -> None:
         self.allowed = allowed
+        self.scope = SimpleNamespace(limits=SimpleNamespace(requests_per_second=0.0))
         self.checked: list[str] = []
 
     def check_target(self, target: str) -> Target:
