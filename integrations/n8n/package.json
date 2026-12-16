@@ -1,0 +1,48 @@
+{
+  "name": "n8n-nodes-gva",
+  "version": "3.0.0-alpha.1",
+  "description": "n8n community node for GVA (GPT Vuln Analyzer): run triage tools and workflows, fetch findings.",
+  "keywords": [
+    "n8n-community-node-package",
+    "security",
+    "triage",
+    "gva"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/morpheuslord/GPT_Vuln-analyzer",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/morpheuslord/GPT_Vuln-analyzer.git",
+    "directory": "integrations/n8n"
+  },
+  "main": "index.js",
+  "files": [
+    "dist",
+    "workflows"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
+    "test": "vitest run",
+    "lint:workflows": "node scripts/lint-workflows.mjs"
+  },
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/GvaApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/Gva/Gva.node.js"
+    ]
+  },
+  "peerDependencies": {
+    "n8n-workflow": ">=1.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "nock": "^14.0.0",
+    "n8n-workflow": "^1.82.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
+    "yaml": "^2.9.1"
+  }
+}
