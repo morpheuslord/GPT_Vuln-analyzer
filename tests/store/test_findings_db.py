@@ -5,6 +5,7 @@ import sqlite3
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -52,11 +53,12 @@ def make_result(
     hypotheses: list[str] | None = None,
     name: str = "headers",
     summary: str = "",
+    kind: Literal["tool", "workflow"] = "tool",
 ) -> RunResult:
     now = datetime.now(UTC)
     return RunResult(
         run_id=run_id,
-        kind="tool",
+        kind=kind,
         name=name,
         started=now,
         finished=now,
@@ -225,3 +227,15 @@ def test_db_concurrent_writers(tmp_path: Path) -> None:
     for rid in ("a", "b"):
         for i in range(10):
             assert len(other.load(f"{rid}-{i}")) == 30
+
+
+def test_run_name_known_unknown_and_workflow(db: FindingsDB, tmp_path: Path) -> None:
+    db.record(make_result("r1", ["A"]))
+    db.record(make_result("w1", ["A"], name="nightly", kind="workflow"))
+    assert db.run_name("r1") == "headers"
+    assert db.run_name("w1") == "nightly"
+    assert db.run_name("nope") is None
+    assert db.run_name("") is None
+    with sqlite3.connect(tmp_path / "nested" / "dir" / "gva.db") as conn:
+        kinds = dict(conn.execute("SELECT run_id, kind FROM runs"))
+    assert kinds == {"r1": "tool", "w1": "workflow"}

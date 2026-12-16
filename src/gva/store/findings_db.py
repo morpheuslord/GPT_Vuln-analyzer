@@ -121,6 +121,15 @@ class FindingsDB:
             raise ConfigError(f"cannot read findings database {self._path}: {exc}") from exc
         return None if row is None else str(row[0])
 
+    def run_name(self, run_id: str) -> str | None:
+        """The tool or workflow name a run was recorded under, or None for an unknown run."""
+        try:
+            with self._connect() as conn:
+                row = conn.execute("SELECT name FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+        except sqlite3.Error as exc:
+            raise ConfigError(f"cannot read findings database {self._path}: {exc}") from exc
+        return None if row is None else str(row[0])
+
     def load(self, run_id: str) -> list[Finding]:
         """Every finding recorded for a run. An unknown run gives an empty list."""
         try:
