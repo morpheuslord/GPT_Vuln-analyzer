@@ -10,6 +10,7 @@ import asyncio
 from abc import ABC, abstractmethod
 from typing import Literal
 
+import dns.asyncquery
 import dns.asyncresolver
 import dns.exception
 import dns.flags
@@ -55,6 +56,10 @@ class DnsClient(ABC):
     async def axfr(self, server_ip: str, zone: str) -> AxfrResult:
         """Try a full zone transfer from ``server_ip``. Only counts records, never keeps them."""
 
+    @abstractmethod
+    async def is_authoritative(self, server_ip: str, zone: str) -> bool | None:
+        """Ask ``server_ip`` directly for the zone's SOA. ``None`` means it did not answer at all."""
+
 
 class DnspythonClient(DnsClient):
     """dnspython-backed client with a bounded lifetime for every call."""
@@ -92,6 +97,17 @@ class DnspythonClient(DnsClient):
         if strings is not None:
             return b"".join(strings).decode("utf-8", "replace")
         return str(rdata.to_text())  # type: ignore[attr-defined]
+
+    async def is_authoritative(self, server_ip: str, zone: str) -> bool | None:
+        message = dns.message.make_query(zone, "SOA")
+        message.flags &= ~dns.flags.RD
+        try:
+            reply = await dns.asyncquery.udp(message, server_ip, timeout=self.timeout)
+        except (dns.exception.DNSException, OSError, ValueError):
+            return None
+        if reply.rcode() != dns.rcode.NOERROR:
+            return False
+        return bool(reply.flags & dns.flags.AA)
 
     async def axfr(self, server_ip: str, zone: str) -> AxfrResult:
         return await asyncio.to_thread(self._axfr_blocking, server_ip, zone)

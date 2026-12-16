@@ -21,7 +21,9 @@ class FakeDnsClient(DnsClient):
         failures: dict[tuple[str, str], str] | None = None,
         axfr: dict[str, AxfrResult] | None = None,
         authenticated: set[str] | None = None,
+        authoritative: dict[str, bool | None] | None = None,
     ) -> None:
+        self.authoritative = authoritative or {}
         self.zone = {k.lower(): v for k, v in (zone or {}).items()}
         self.failures = failures or {}
         self.axfr_results = axfr or {}
@@ -40,6 +42,9 @@ class FakeDnsClient(DnsClient):
         if rtype not in node:
             return DnsAnswer(status="noanswer")
         return DnsAnswer(status="ok", records=list(node[rtype]), authenticated=name in self.authenticated)
+
+    async def is_authoritative(self, server_ip: str, zone: str) -> bool | None:
+        return self.authoritative.get(server_ip, True)
 
     async def axfr(self, server_ip: str, zone: str) -> AxfrResult:
         self.axfr_calls.append((server_ip, zone))
