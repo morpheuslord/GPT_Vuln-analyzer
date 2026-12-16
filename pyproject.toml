@@ -132,11 +132,6 @@ plugins = ["pydantic.mypy"]
 module = ["gva.core.*", "gva.llm.*", "gva.scope"]
 strict = true
 
-# Remove once the CLI module exists (the lazy import in __main__ points at it).
-[[tool.mypy.overrides]]
-module = ["gva.interfaces.*"]
-ignore_missing_imports = true
-
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
