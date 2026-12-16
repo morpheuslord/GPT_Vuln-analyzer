@@ -57,7 +57,7 @@ def test_weak_secret_finding_never_records_secret() -> None:
     weak = WeakSecretResult(tested=True, found=True, rank=1, secret_length=6, tried=1)
     report = run({"alg": "HS256"}, weak=weak)
     assert "JWT-HMAC-WEAK" in ids(report)
-    assert "secret" not in report.model_dump_json().replace("secret_length", "").replace("weak_secret", "")
+    assert report.fact("jwt.weak_secret").value == {"rank": 1, "secret_length": 6}
 
 
 def test_weak_secret_not_found_has_no_finding() -> None:
