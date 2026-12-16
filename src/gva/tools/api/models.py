@@ -177,6 +177,7 @@ class TrafficEntry(BaseModel):
     identity: str
     object_ids: list[str] = Field(default_factory=list)
     body_json: Any = None
+    body_text: str = ""
 
 
 class ApiObservation(BaseModel):
