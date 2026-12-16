@@ -36,11 +36,16 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from gva.core.findings import Severity
+from gva.errors import ConfigError
 from gva.scope import Scope
 from gva.settings import LLMMode
+
+# A workflow file is a few KiB; refuse anything absurd before parsing it.
+MAX_WORKFLOW_BYTES = 1024 * 1024
 
 # Step IDs are used as JMESPath identifiers (steps.<id>.output), so no hyphens or dots.
 STEP_ID_PATTERN = r"^[A-Za-z_][A-Za-z0-9_]*$"
@@ -148,9 +153,19 @@ class Workflow(BaseModel):
     inputs: dict[str, Any] = Field(default_factory=dict)
     env: list[str] = Field(default_factory=list)
     concurrency: int = Field(default=4, ge=1, le=64)
+    # Optional per-tool caps (tool name -> simultaneous invocations), on top of ``concurrency``.
+    tool_concurrency: dict[str, int] = Field(default_factory=dict)
     steps: list[Step] = Field(min_length=1)
     report: ReportSpec = Field(default_factory=ReportSpec)
     state: Path | None = None
+
+    @field_validator("tool_concurrency")
+    @classmethod
+    def _caps_are_positive(cls, value: dict[str, int]) -> dict[str, int]:
+        bad = sorted(name for name, cap in value.items() if cap < 1)
+        if bad:
+            raise ValueError(f"tool_concurrency must be at least 1 for: {bad}")
+        return value
 
     @model_validator(mode="after")
     def _steps_refer_to_real_steps(self) -> Workflow:
@@ -175,9 +190,31 @@ class Workflow(BaseModel):
         A relative ``scope`` or ``state`` path is resolved against ``base_dir``. Invalid
         YAML or a schema error raises ``ConfigError`` naming the field.
         """
-        raise NotImplementedError("w9-workflow")
+        try:
+            data = yaml.safe_load(text)
+        except yaml.YAMLError as exc:
+            raise ConfigError(f"workflow is not valid YAML: {exc}") from exc
+        if not isinstance(data, dict):
+            raise ConfigError("workflow must be a YAML mapping at the top level")
+        try:
+            workflow = cls.model_validate(data)
+        except ValidationError as exc:
+            problems = "; ".join(f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" for err in exc.errors())
+            raise ConfigError(f"invalid workflow: {problems}") from exc
+        if base_dir is not None:
+            if isinstance(workflow.scope, Path) and not workflow.scope.is_absolute():
+                workflow.scope = base_dir / workflow.scope
+            if workflow.state is not None and not workflow.state.is_absolute():
+                workflow.state = base_dir / workflow.state
+        return workflow
 
     @classmethod
     def from_file(cls, path: Path) -> Workflow:
         """Read and parse a workflow file; paths inside it are relative to its directory."""
-        raise NotImplementedError("w9-workflow")
+        try:
+            if path.stat().st_size > MAX_WORKFLOW_BYTES:
+                raise ConfigError(f"workflow file {path} is larger than {MAX_WORKFLOW_BYTES} bytes")
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise ConfigError(f"cannot read workflow file {path}: {exc}") from exc
+        return cls.from_yaml(text, base_dir=path.resolve().parent)
