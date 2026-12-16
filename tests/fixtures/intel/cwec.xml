@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Weakness_Catalog xmlns="http://cwe.mitre.org/cwe-7" Name="CWE" Version="4.15">
+  <Weaknesses>
+    <Weakness ID="79" Name="Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')" Abstraction="Base"/>
+    <Weakness ID="89" Name="SQL Injection" Abstraction="Base"/>
+    <Weakness ID="xx" Name="broken id"/>
+  </Weaknesses>
+  <Categories><Category ID="16" Name="Configuration"/></Categories>
+</Weakness_Catalog>

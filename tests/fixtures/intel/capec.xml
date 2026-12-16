@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Attack_Pattern_Catalog xmlns="http://capec.mitre.org/capec-3" Name="CAPEC" Version="3.9">
+  <Attack_Patterns>
+    <Attack_Pattern ID="63" Name="Cross-Site Scripting (XSS)" Abstraction="Standard" Status="Stable">
+      <Related_Weaknesses><Related_Weakness CWE_ID="79"/><Related_Weakness CWE_ID="80"/></Related_Weaknesses>
+    </Attack_Pattern>
+    <Attack_Pattern ID="66" Name="SQL Injection" Abstraction="Standard">
+      <Related_Weaknesses><Related_Weakness CWE_ID="89"/></Related_Weaknesses>
+    </Attack_Pattern>
+    <Attack_Pattern ID="abc" Name="bad"/>
+  </Attack_Patterns>
+</Attack_Pattern_Catalog>
