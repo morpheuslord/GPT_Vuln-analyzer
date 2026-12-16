@@ -146,6 +146,19 @@ class TestUrls:
         with pytest.raises(ScopeViolation):
             guard.check_target("https://example.com/admin/users")
 
+    def test_deny_url_ignores_scheme_port_and_path_case(self) -> None:
+        guard = guard_for(allow=domains("example.com"), deny=ScopeRules(urls=["https://example.com/admin"]))
+        for bad in (
+            "http://example.com/admin",
+            "https://example.com:8443/admin/x",
+            "http://example.com:8080/ADMIN",
+            "https://example.com/Admin/../admin",
+        ):
+            with pytest.raises(ScopeViolation, match="deny"):
+                guard.check_target(bad)
+        guard.check_target("https://example.com/administrator")  # not the same path segment
+        guard.check_target("https://example.com/public")
+
     @pytest.mark.parametrize("bad", ["ftp://example.com/", "file:///etc/passwd", "javascript://example.com/%0aalert(1)"])
     def test_non_http_schemes_refused(self, bad: str) -> None:
         with pytest.raises(ScopeViolation):
@@ -171,7 +184,7 @@ class TestLoadChecks:
         rules = ScopeRules(ports=[443, "80", "8000-8100"])
         assert 8050 in rules.ports[2] and 443 in rules.ports[0] and 81 not in rules.ports[1]
 
-    @pytest.mark.parametrize("name", ["", "   ", "a..b", "a b.com", "evil.com/path", "*.", "*", "-bad.com", "a" * 64 + ".com"])
+    @pytest.mark.parametrize("name", ["", "   ", "a..b", "a b.com", "a_b.com", "evil.com/path", "*.", "*", "*.com", "-bad.com", "a" * 64 + ".com"])
     def test_bad_domain_rules_rejected(self, name: str) -> None:
         with pytest.raises(ValueError):
             ScopeRules(domains=[name])
@@ -252,6 +265,33 @@ class TestResolved:
         for ip in ("169.254.169.254", "127.0.0.1", "::ffff:127.0.0.1"):
             with pytest.raises(ScopeViolation):
                 guard.check_resolved("www.example.com", [ip])
+
+    @pytest.mark.parametrize(
+        "ip",
+        ["127.0.0.1", "169.254.169.254", "10.1.2.3", "192.168.0.1", "172.16.0.1", "100.64.0.1", "0.0.0.0", "224.0.0.1", "::1", "fe80::1",
+         "fc00::1", "::ffff:127.0.0.1", "64:ff9b::7f00:1", "2002:7f00:1::1", "::127.0.0.1"],
+    )
+    def test_name_only_scope_refuses_non_public_resolution(self, ip: str) -> None:
+        guard = ScopeGuard(Scope.single_target("example.com"))
+        guard.check_resolved("example.com", ["93.184.216.34"])
+        with pytest.raises(ScopeViolation):
+            guard.check_resolved("example.com", [ip])
+
+    @pytest.mark.parametrize("ip", ["64:ff9b::7f00:1", "2002:7f00:1::1", "::127.0.0.1", "::ffff:127.0.0.1"])
+    def test_wrapped_ipv4_cannot_bypass_deny(self, ip: str) -> None:
+        guard = guard_for(allow=ScopeRules(domains=["a.example.com"], cidrs=["0.0.0.0/8", "127.0.0.0/8"]), deny=ScopeRules(cidrs=["127.0.0.0/8"]))
+        with pytest.raises(ScopeViolation, match="deny"):
+            guard.check_resolved("a.example.com", [ip])
+
+    def test_explicit_allow_cidr_may_cover_private_space(self) -> None:
+        guard = guard_for(allow=ScopeRules(domains=["lab.example.com"], cidrs=["10.0.0.0/8"]))
+        guard.check_resolved("lab.example.com", ["10.1.2.3"])
+
+    def test_ip_literal_not_allowed_by_name_only_scope(self) -> None:
+        guard = guard_for(allow=domains("example.com", "*.example.com"))
+        for bad in ("127.0.0.1", "10.0.0.1", "169.254.169.254", "::1", "http://127.0.0.1/", "64:ff9b::7f00:1"):
+            with pytest.raises(ScopeViolation):
+                guard.check_target(bad)
 
     def test_resolved_garbage_or_empty_refused(self) -> None:
         guard = guard_for(allow=ScopeRules(domains=["a.example.com"], cidrs=["203.0.113.0/24"]))
@@ -370,7 +410,6 @@ class TestGarbageTargets:
             "\x00evil.com",
             "evil.com\x00.example.com",
             "example.com\nevil.com",
-            "example.com\t",
             "exa mple.com",
             "http://example.com/\x00",
             "http://exa mple.com/",

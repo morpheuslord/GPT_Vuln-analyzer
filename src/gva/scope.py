@@ -108,7 +108,7 @@ class ScopeRules(BaseModel):
 
     MIN_PREFIX: ClassVar[dict[int, int]] = {4: 8, 6: 32}
     DEFAULT_PORTS: ClassVar[dict[str, int]] = {"http": 80, "https": 443}
-    _LABEL: ClassVar[re.Pattern[str]] = re.compile(r"^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?$")
+    _LABEL: ClassVar[re.Pattern[str]] = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
     cidrs: list[IPvAnyNetwork] = Field(default_factory=list)
     domains: list[str] = Field(default_factory=list)
@@ -130,6 +130,8 @@ class ScopeRules(BaseModel):
         for name in names:
             wildcard = name.strip().startswith("*.")
             host = cls.normalise_host(name.strip()[2:] if wildcard else name)
+            if wildcard and "." not in host:
+                raise ValueError(f"wildcard {name!r} covers a whole top-level domain")
             normalised.append(f"*.{host}" if wildcard else host)
         return normalised
 
@@ -151,6 +153,20 @@ class ScopeRules(BaseModel):
         return ascii_name
 
     @staticmethod
+    def unwrap_ipv6(ip: ipaddress.IPv6Address) -> IPAddress:
+        """Return the IPv4 address hidden inside an IPv6 one (mapped, NAT64, 6to4 or IPv4-compatible), else the address itself."""
+        bits = int(ip)
+        if ip.ipv4_mapped is not None:
+            return ip.ipv4_mapped
+        if bits >> 32 == 0x0064FF9B << 64:
+            return ipaddress.IPv4Address(bits & 0xFFFFFFFF)
+        if bits >> 112 == 0x2002:
+            return ipaddress.IPv4Address((bits >> 80) & 0xFFFFFFFF)
+        if bits >> 32 == 0 and bits > 1:
+            return ipaddress.IPv4Address(bits & 0xFFFFFFFF)
+        return ip
+
+    @staticmethod
     def parse_ip(text: str) -> IPAddress | None:
         """Parse an address, unwrapping IPv4-mapped IPv6 so ``::ffff:10.0.0.1`` is judged as 10.0.0.1."""
         try:
@@ -159,8 +175,8 @@ class ScopeRules(BaseModel):
             return None
         if "%" in text:  # zone ids make an address spelling ambiguous
             return None
-        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-            return ip.ipv4_mapped
+        if isinstance(ip, ipaddress.IPv6Address):
+            return ScopeRules.unwrap_ipv6(ip)
         return ip
 
     @staticmethod
@@ -193,12 +209,21 @@ class ScopeRules(BaseModel):
                 return str(rule)
         return None
 
-    def url_rule(self, scheme: str, host: str, port: int, path: str) -> str | None:
-        """The URL rule that matches by scheme, host, port and path prefix, or None."""
+    def url_rule(self, scheme: str, host: str, port: int, path: str, *, strict: bool = True) -> str | None:
+        """The URL rule that matches by scheme, host, port and path prefix, or None.
+
+        With ``strict=False`` (used for deny rules) scheme and port are ignored and the
+        path is compared case-insensitively, so a deny cannot be dodged by switching http/https.
+        """
         wanted = self.normalise_path(path)
+        wanted = wanted if strict else wanted.lower()
         for rule in self.urls:
             rule_path = self.normalise_path(rule.path or "/").rstrip("/")
-            same_place = (rule.scheme, (rule.host or "").strip("[]").lower(), rule.port) == (scheme, host, port)
+            rule_path = rule_path if strict else rule_path.lower()
+            rule_host = (rule.host or "").strip("[]").lower()
+            same_place = (
+                (rule.scheme, rule_host, rule.port) == (scheme, host, port) if strict else rule_host == host
+            )
             if same_place and (wanted == rule_path or wanted.startswith(rule_path + "/") or not rule_path):
                 return str(rule)
         return None
@@ -316,7 +341,7 @@ class Scope(BaseModel):
             if not isinstance(data, dict):
                 raise ConfigError(f"scope file {path} must be a mapping of allow/deny/safety/limits")
             return cls.model_validate(data)
-        except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        except (OSError, UnicodeDecodeError, yaml.YAMLError, RecursionError, MemoryError) as exc:
             raise ConfigError(f"cannot read scope file {path}: {exc}") from exc
         except ValidationError as exc:
             raise ConfigError(f"invalid scope file {path}: {exc}") from exc
@@ -377,7 +402,7 @@ class ScopeGuard:
         denied = deny.host_rule(parsed.host)
         allowed = allow.host_rule(parsed.host)
         if url is not None and port is not None:
-            denied = denied or deny.url_rule(url.scheme, parsed.host, port, url.path)
+            denied = denied or deny.url_rule(url.scheme, parsed.host, port, url.path, strict=False)
             allowed = allowed or allow.url_rule(url.scheme, parsed.host, port, url.path)
         if denied:
             raise ScopeViolation(f"{parsed.value} is refused by deny rule {denied}")
@@ -398,9 +423,13 @@ class ScopeGuard:
                 raise ScopeViolation(f"{name} resolved to {raw!r}, which is not an IP address")
             if rule := deny.host_rule(str(ip)):
                 raise ScopeViolation(f"{name} resolved to {ip}, refused by deny rule {rule}")
-            # Without network rules the scope is by name only, so only deny rules can refuse an address.
-            if allow.cidrs and allow.host_rule(str(ip)) is None:
+            if allow.host_rule(str(ip)) is not None:
+                continue  # an allow network explicitly covers it
+            if allow.cidrs:
                 raise ScopeViolation(f"{name} resolved to {ip}, which is outside the allowed networks")
+            # A name-only scope never vouches for private, loopback, link-local or reserved space.
+            if not ip.is_global:
+                raise ScopeViolation(f"{name} resolved to {ip}, a non-public address the scope does not list")
 
     def check_tier(self, tier: SafetyTier) -> None:
         """Refuse a tier the scope does not allow. Intrusive needs both the flag and the policy."""
