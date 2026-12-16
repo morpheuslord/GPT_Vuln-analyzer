@@ -258,6 +258,174 @@ class IptablesParser(RuleParser):
         return codec.named_set(dim, value)
 
 
+class NftablesParser(RuleParser):
+    """Reads ``nft list ruleset`` output (and hand-written nftables files)."""
+
+    TOKEN = re.compile(r'"[^"]*"|\n|[{};]|[^\s{};"]+')
+    VERDICTS = {"accept": "accept", "drop": "drop", "reject": "reject", "return": "return"}
+    OPERATORS = frozenset({"==", "!=", "eq", "ne"})
+    L4 = frozenset({"tcp", "udp", "sctp", "udplite"})
+
+    def parse(self, text: str) -> FirewallPolicy:
+        policy = FirewallPolicy(source="nftables")
+        tokens: list[tuple[str, int]] = []
+        for line_no, raw in enumerate(text.replace("\x00", "").splitlines(), start=1):
+            if len(raw) > MAX_LINE:
+                policy.warnings.append(f"line {line_no}: skipped, longer than {MAX_LINE} bytes")
+                continue
+            body = re.sub(r'^((?:[^"#]|"[^"]*")*)#.*$', r"\1", raw)
+            tokens.extend((t, line_no) for t in self.TOKEN.findall(body))
+            tokens.append(("\n", line_no))
+        pos = 0
+        while pos < len(tokens):
+            word = tokens[pos][0]
+            if word == "table" and pos + 3 < len(tokens) and tokens[pos + 3][0] == "{":
+                pos = self._table(policy, tokens, pos)
+            else:
+                pos += 1
+        return policy
+
+    def _table(self, policy: FirewallPolicy, tokens: list[tuple[str, int]], pos: int) -> int:
+        name = f"{tokens[pos + 1][0]}-{tokens[pos + 2][0]}"
+        pos += 4
+        while pos < len(tokens) and tokens[pos][0] != "}":
+            if tokens[pos][0] == "chain" and pos + 2 < len(tokens) and tokens[pos + 2][0] == "{":
+                pos = self._chain(policy, name, tokens, pos)
+            elif tokens[pos][0] == "{":
+                pos = self._skip_block(tokens, pos)
+            else:
+                pos += 1
+        if pos >= len(tokens):
+            policy.warnings.append(f"table {name}: missing closing brace")
+        return pos + 1
+
+    @staticmethod
+    def _skip_block(tokens: list[tuple[str, int]], pos: int) -> int:
+        depth = 0
+        while pos < len(tokens):
+            depth += {"{": 1, "}": -1}.get(tokens[pos][0], 0)
+            pos += 1
+            if depth == 0:
+                break
+        return pos
+
+    def _chain(self, policy: FirewallPolicy, table: str, tokens: list[tuple[str, int]], pos: int) -> int:
+        chain = policy.chain(table, tokens[pos + 1][0])
+        base = False
+        pos += 3
+        while pos < len(tokens) and tokens[pos][0] != "}":
+            if tokens[pos][0] in ("\n", ";"):
+                pos += 1
+                continue
+            statement: list[tuple[str, int]] = []
+            depth = 0
+            while pos < len(tokens):
+                word = tokens[pos][0]
+                if depth == 0 and (word in ("\n", ";") or word == "}"):
+                    break
+                depth += {"{": 1, "}": -1}.get(word, 0)
+                if word != "\n":
+                    statement.append(tokens[pos])
+                pos += 1
+            words = [w for w, _ in statement]
+            if words[0] == "type":
+                base = True
+            elif words[0] == "policy" and len(words) > 1:
+                chain.policy = words[1].lower()
+            else:
+                self._rule(policy, table, chain.name, statement)
+        if base and chain.policy is None:
+            chain.policy = "accept"
+        if pos >= len(tokens):
+            policy.warnings.append(f"chain {chain.name}: missing closing brace")
+        return pos + 1
+
+    def _rule(self, policy: FirewallPolicy, table: str, chain: str, statement: list[tuple[str, int]]) -> None:
+        words = [w for w, _ in statement]
+        codec = FieldCodec()
+        dims: dict[str, IntervalSet] = {}
+        opaque = False
+        action = "none"
+        i = 0
+
+        def value() -> str:
+            """Read one value: an operator-prefixed word or a braced set joined into a list."""
+            nonlocal i
+            negate = False
+            while i < len(words) and words[i] in self.OPERATORS:
+                negate = negate or words[i] in ("!=", "ne")
+                i += 1
+            if i < len(words) and words[i] == "{":
+                depth, parts = 0, []
+                while i < len(words):
+                    depth += {"{": 1, "}": -1}.get(words[i], 0)
+                    if words[i] not in "{}":
+                        parts.append(words[i])
+                    i += 1
+                    if depth == 0:
+                        break
+                text = "".join(parts)
+            else:
+                text = words[i].strip('"') if i < len(words) else ""
+                i += 1
+            return ("!" if negate else "") + text
+
+        def constrain(dim: str, raw: str, decode: Any) -> None:
+            nonlocal opaque
+            negate = raw.startswith("!")
+            try:
+                values = decode(raw.lstrip("!"))
+                if negate:
+                    values = codec.negate(dim, values)
+                dims[dim] = dims[dim].intersect(values) if dim in dims else values
+            except (ValueError, KeyError):
+                policy.warnings.append(f"line {statement[0][1]}: cannot model {dim} {raw!r}; rule treated as opaque")
+                opaque = True
+
+        while i < len(words):
+            word = words[i]
+            i += 1
+            nxt = words[i] if i < len(words) else ""
+            if word in ("ip", "ip6") and nxt in ("saddr", "daddr"):
+                i += 1
+                constrain("src" if nxt == "saddr" else "dst", value(), codec.ip_set)
+            elif word in ("ip", "ip6") and nxt in ("protocol", "nexthdr"):
+                i += 1
+                constrain("proto", value(), codec.proto_set)
+            elif word == "meta" and nxt == "l4proto":
+                i += 1
+                constrain("proto", value(), codec.proto_set)
+            elif word in self.L4 and nxt in ("dport", "sport"):
+                i += 1
+                constrain("proto", word, codec.proto_set)
+                constrain("dport" if nxt == "dport" else "sport", value(), codec.port_set)
+            elif word in ("iif", "iifname", "oif", "oifname"):
+                dim = "iif" if word.startswith("ii") else "oif"
+                constrain(dim, value(), lambda v, d=dim: codec.named_set(d, v))
+            elif word == "ct" and nxt == "state":
+                i += 1
+                constrain("state", value(), lambda v: codec.named_set("state", v))
+            elif word in self.VERDICTS:
+                action = self.VERDICTS[word]
+                if action == "reject":
+                    i = len(words)  # everything after reject is its "with ..." modifier
+            elif word in ("jump", "goto"):
+                action = "jump"
+                i += 1
+            elif word == "counter":
+                while i + 1 < len(words) and words[i] in ("packets", "bytes"):
+                    i += 2
+            elif word == "log":
+                action = action if action != "none" else "log"
+                while i + 1 < len(words) and words[i] in ("prefix", "level", "group", "snaplen", "queue-threshold"):
+                    i += 2
+            elif word == "comment":
+                i += 1
+            else:
+                opaque = True
+        self._make_rule(policy, table, chain, action, dims, opaque, statement[0][1], " ".join(words))
+
+
 def detect_format(text: str) -> str:
     """Guess the format from content: ``iptables``, ``nftables``, ``sshd`` or ``unknown``."""
     head = text[:200_000]

@@ -1,0 +1,18 @@
+#!/usr/sbin/nft -f
+flush ruleset
+table inet filter {
+    set blocked { type ipv4_addr; elements = { 203.0.113.7 } }
+    chain input {
+        type filter hook input priority 0; policy drop;
+        iif "lo" accept
+        ct state established,related accept   # return traffic
+        tcp dport 22 ip saddr 10.0.0.0/8 accept
+        tcp dport { 80, 443 } counter accept comment "web"
+        ip saddr @blocked drop
+        icmp type echo-request limit rate 5/second accept
+        log prefix "nft-drop " drop
+    }
+    chain forward {
+        type filter hook forward priority 0;
+    }
+}
