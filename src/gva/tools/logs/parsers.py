@@ -70,14 +70,14 @@ class LogParser(ABC):
     def as_int(value: Any) -> int | None:
         try:
             return int(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return None
 
     @staticmethod
     def iso_ts(value: Any) -> float | None:
         try:
             return datetime.fromisoformat(str(value)).timestamp()
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError, OSError):
             return None
 
 
