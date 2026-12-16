@@ -42,6 +42,8 @@ class TlsInput(BaseModel):
             raise ValueError("target must not contain credentials or a non-https scheme")
         port = self.port
         if text.startswith("["):
+            if "]" not in text:
+                raise ValueError("bad IPv6 target")
             host, _, rest = text[1:].partition("]")
             if rest.startswith(":") and rest[1:].isdigit():
                 port = int(rest[1:])
