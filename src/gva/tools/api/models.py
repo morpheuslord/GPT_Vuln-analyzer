@@ -189,3 +189,4 @@ class ApiObservation(BaseModel):
     skipped: list[str] = Field(default_factory=list)
     refusals: list[str] = Field(default_factory=list)
     traffic: list[TrafficEntry] = Field(default_factory=list)
+    inputs: ApiInputs | None = None

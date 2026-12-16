@@ -43,6 +43,9 @@ paths:
     get:
       operationId: getOrderV1
       responses: {"200": {description: ok, content: {application/json: {schema: {$ref: "#/components/schemas/Order"}}}}, "401": {description: no}}
+    delete:
+      operationId: deleteOrderV1
+      responses: {"204": {description: gone}, "401": {description: no}}
   /v2/users/{uid}/orders/{id}:
     parameters:
       - {name: uid, in: path, required: true, schema: {type: integer}}

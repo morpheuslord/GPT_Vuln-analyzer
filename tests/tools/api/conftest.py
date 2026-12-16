@@ -114,3 +114,33 @@ async def probe(flaws=(), inputs=None, planner_method="plan_read_probes", guard=
     reqs, skips = getattr(ProbePlanner(spec, DependencyGraph(spec), inputs), planner_method)()
     records = await run_plan(executor, reqs)
     return records, skips, spec, inputs, app
+
+
+class FakeCtx:
+    """The two RunContext members the tool uses: the guard and DNS resolution."""
+
+    def __init__(self, guard=None):
+        self.guard = guard or FakeGuard()
+        self.run_id = "run-test"
+
+    async def resolve(self, host):
+        return ["10.0.0.5"]
+
+
+def gql_identities(owned=False, extra_alice_ids=()):
+    from vuln_app import VulnApp  # noqa: F401  (keeps the fixture path on sys.path)
+
+    from gva.tools.api.oracles import GlobalIdCodec
+
+    ids = identities(owned)
+    ids[1] = ids[1].model_copy(update={"owns": {**ids[1].owns, "orders": ["1", "2", *extra_alice_ids],
+                                                "graphql": [GlobalIdCodec.encode("Order", "1")]}})
+    ids[2] = ids[2].model_copy(update={"owns": {**ids[2].owns, "graphql": [GlobalIdCodec.encode("Order", "3")]}})
+    return ids
+
+
+def full_inputs(**kw):
+    owned = kw.pop("owned", False)
+    extra = kw.pop("extra_alice_ids", ())
+    return ApiInputs(base_url=BASE, spec_path=FIXTURES / "vuln_spec.yaml", graphql_path="/graphql",
+                     version_prefixes=["/v1", "/v2"], identities=gql_identities(owned, extra), **kw)

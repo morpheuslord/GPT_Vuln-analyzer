@@ -181,8 +181,10 @@ class ReplayExecutor:
         transport: httpx.AsyncBaseTransport | None = None,
         env: Mapping[str, str] | None = None,
         limiter: RateLimiter | None = None,
+        policy: ReplayPolicy | None = None,
     ) -> None:
-        self.policy = ReplayPolicy(guard, inputs, spec)
+        self.policy = policy or ReplayPolicy(guard, inputs, spec)
+        self.last_text = ""
         self.inputs = inputs
         self.records: list[ReplayRecord] = []
         self.refusals: list[str] = []
@@ -259,6 +261,7 @@ class ReplayExecutor:
             return ReplayRecord(request=req, error=type(exc).__name__,
                                 elapsed_ms=(time.perf_counter() - started) * 1000)
         text = self._scrub(raw.decode("utf-8", errors="replace"), secrets)
+        self.last_text = text
         kept = {k.lower(): self._scrub(v, secrets) for k, v in resp_headers.items() if k.lower() in KEPT_HEADERS}
         self._note_redirect(status, kept, url, req)
         return ReplayRecord(
