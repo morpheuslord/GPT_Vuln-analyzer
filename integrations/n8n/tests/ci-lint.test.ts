@@ -53,6 +53,25 @@ describe('action.yml', () => {
 	});
 });
 
+describe('action.yml path checks', () => {
+	// Pull the bash regex out of the action so the test follows whatever it says.
+	const re = new RegExp(read('action.yml').match(/safe_path\(\) \{ \[\[ "\$1" =~ (\S+) &&/)![1]);
+	const ok = (p: string) => re.test(p) && !p.includes('..');
+
+	it.each(['.gva', 'gva-report', 'ci/gva.yaml', './ci/gva.yaml', '.github/gva/workflow.yaml'])('accepts %s', (p) => {
+		expect(ok(p)).toBe(true);
+	});
+
+	it.each(['/etc/passwd', '../x', 'a/../b', '-rf', '', 'a b', 'a;b', '$(id)', 'x\ny'])('rejects %j', (p) => {
+		expect(ok(p)).toBe(false);
+	});
+
+	it('the declared defaults pass', () => {
+		const inputs = parse(read('action.yml')).inputs;
+		for (const k of ['state-dir', 'report-dir']) expect(ok(inputs[k].default), k).toBe(true);
+	});
+});
+
 describe('GitHub Action docs', () => {
 	const path = 'docs/integrations/github-action.md';
 	it('exists and shows SARIF upload that runs even when the gate fails', () => {
@@ -81,7 +100,7 @@ describe('GitLab template', () => {
 
 	it('persists state through a branch-keyed cache even when the job fails', () => {
 		const cache = tpl['.gva-base'].cache;
-		expect(cache.paths).toContain('.gva/');
+		expect(cache.paths).toContain('${GVA_STATE_DIR}/');
 		expect(cache.when).toBe('always');
 		expect(cache.key).toContain('CI_COMMIT_REF_SLUG');
 		expect(cache.fallback_keys.length).toBeGreaterThan(0);

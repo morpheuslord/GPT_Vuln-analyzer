@@ -24,4 +24,4 @@ variables:
 | `GVA_ALLOW_FINDINGS` | `false` | `true` keeps the job green on exit code 1 |
 | `GVA_IMAGE_TAG` | `3.0.0` | Image tag |
 
-State (`.gva/`) is cached per branch with a fallback to the default branch, even when the job fails, so only new findings are reported. SARIF, JSON and Markdown reports are kept as job artifacts for 30 days (`when: always`). Put provider keys in masked, protected CI/CD variables.
+State (`GVA_STATE_DIR`, default `.gva/`) is cached per branch with a fallback to the default branch, even when the job fails, so only new findings are reported. SARIF, JSON and Markdown reports are kept as job artifacts for 30 days (`when: always`). Put provider keys in masked, protected CI/CD variables.

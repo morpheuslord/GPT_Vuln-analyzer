@@ -75,7 +75,7 @@ runs:
         fail() { echo "::error::$1"; echo "exit-code=2" >> "$GITHUB_OUTPUT"; exit 2; }
 
         # Inputs reach this script only through env vars and are checked before use.
-        safe_path() { [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]*$ && "$1" != *..* ]]; }
+        safe_path() { [[ "$1" =~ ^[A-Za-z0-9_.][A-Za-z0-9_./-]*$ && "$1" != *..* ]]; }
         safe_path "$IN_WORKFLOW" || fail "workflow must be a relative path inside the repository"
         [ -f "$IN_WORKFLOW" ] || fail "workflow file not found: $IN_WORKFLOW"
         [ -z "$IN_SCOPE" ] || { safe_path "$IN_SCOPE" && [ -f "$IN_SCOPE" ]; } || fail "scope must be an existing relative file path"
@@ -121,7 +121,7 @@ runs:
         newest() { ls -t "$IN_REPORT_DIR"/gva-*."$1" 2>/dev/null | head -n 1; }
         emit() {
           local key="$1" path="$2"
-          if [[ "$path" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]*$ ]]; then echo "$key=$path" >> "$GITHUB_OUTPUT"; else echo "$key=" >> "$GITHUB_OUTPUT"; fi
+          if [[ "$path" =~ ^[A-Za-z0-9_.][A-Za-z0-9_./-]*$ && "$path" != *..* ]]; then echo "$key=$path" >> "$GITHUB_OUTPUT"; else echo "$key=" >> "$GITHUB_OUTPUT"; fi
         }
         json="$(newest json)"
         emit sarif-path "$(newest sarif)"

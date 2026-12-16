@@ -13,10 +13,45 @@ import type {
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 const MAX_ERROR_TEXT = 300;
 
+/** What a sender hands back: the HTTP status and the body (parsed JSON, or raw text if it was not JSON). */
+export interface HttpReply {
+	status: number;
+	body: unknown;
+}
+
+export interface HttpRequest {
+	method: string;
+	url: string;
+	body?: unknown;
+}
+
+/**
+ * How requests leave the client. Inside n8n this wraps httpRequestWithAuthentication so the
+ * credential, proxy and TLS settings apply; `fetchSender` is the standalone version.
+ */
+export type HttpSender = (req: HttpRequest) => Promise<HttpReply>;
+
 export interface GvaClientOptions {
 	baseUrl: string;
-	token?: string;
-	fetchImpl?: typeof fetch;
+	sender: HttpSender;
+}
+
+/** A sender on global fetch with a bearer token, for use outside n8n and in tests. */
+export function fetchSender(token?: string, fetchImpl: typeof fetch = fetch): HttpSender {
+	return async ({ method, url, body }) => {
+		const headers: Record<string, string> = { Accept: 'application/json' };
+		if (token) headers.Authorization = `Bearer ${token}`;
+		if (body !== undefined) headers['Content-Type'] = 'application/json';
+		const response = await fetchImpl(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+		const text = await response.text();
+		let parsed: unknown = text;
+		try {
+			parsed = text ? JSON.parse(text) : undefined;
+		} catch {
+			// keep the raw text; the client reports it as non-JSON
+		}
+		return { status: response.status, body: parsed };
+	};
 }
 
 export interface WaitOptions {
@@ -30,8 +65,7 @@ export interface WaitOptions {
  */
 export class GvaClient {
 	private readonly base: string;
-	private readonly token?: string;
-	private readonly fetchImpl: typeof fetch;
+	private readonly sender: HttpSender;
 
 	constructor(opts: GvaClientOptions) {
 		let url: URL;
@@ -47,8 +81,7 @@ export class GvaClient {
 			throw new GvaApiError('Base URL must not contain credentials; use the API token field', 0);
 		}
 		this.base = `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
-		this.token = opts.token || undefined;
-		this.fetchImpl = opts.fetchImpl ?? fetch;
+		this.sender = opts.sender;
 	}
 
 	health(): Promise<unknown> {
@@ -119,40 +152,23 @@ export class GvaClient {
 	}
 
 	private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
-		const headers: Record<string, string> = { Accept: 'application/json' };
-		if (this.token) headers.Authorization = `Bearer ${this.token}`;
-		if (body !== undefined) headers['Content-Type'] = 'application/json';
-
-		let response: Response;
+		const label = `GVA API ${method} ${path.split('?')[0]}`;
+		let reply: HttpReply;
 		try {
-			response = await this.fetchImpl(`${this.base}${path}`, {
-				method,
-				headers,
-				body: body === undefined ? undefined : JSON.stringify(body),
-			});
+			reply = await this.sender({ method, url: `${this.base}${path}`, body });
 		} catch {
+			// The underlying error can carry request details, so only the target is reported.
 			throw new GvaApiError(`Could not reach the GVA API at ${this.base}`, 0);
 		}
 
-		const text = await response.text();
-		let parsed: unknown;
-		try {
-			parsed = text ? JSON.parse(text) : undefined;
-		} catch {
-			parsed = undefined;
-		}
-
-		if (!response.ok) {
+		const parsed = typeof reply.body === 'string' ? undefined : reply.body;
+		if (reply.status < 200 || reply.status >= 300) {
 			const err = (parsed ?? {}) as { code?: string; detail?: unknown };
-			const detail = typeof err.detail === 'string' ? err.detail : `HTTP ${response.status}`;
-			throw new GvaApiError(
-				`GVA API ${method} ${path.split('?')[0]} failed (${response.status}): ${detail.slice(0, MAX_ERROR_TEXT)}`,
-				response.status,
-				err.code,
-			);
+			const detail = typeof err.detail === 'string' ? err.detail : `HTTP ${reply.status}`;
+			throw new GvaApiError(`${label} failed (${reply.status}): ${detail.slice(0, MAX_ERROR_TEXT)}`, reply.status, err.code);
 		}
-		if (parsed === undefined) {
-			throw new GvaApiError(`GVA API ${method} ${path.split('?')[0]} returned a non-JSON body`, response.status);
+		if (parsed === undefined || parsed === null) {
+			throw new GvaApiError(`${label} returned a non-JSON body`, reply.status);
 		}
 		return parsed as T;
 	}

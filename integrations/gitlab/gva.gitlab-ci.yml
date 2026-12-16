@@ -31,7 +31,7 @@ variables:
     fallback_keys:
       - gva-state-${CI_PROJECT_ID}-${CI_DEFAULT_BRANCH}
     paths:
-      - .gva/
+      - ${GVA_STATE_DIR}/
     when: always
     policy: pull-push
   script:

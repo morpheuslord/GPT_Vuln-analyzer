@@ -1,11 +1,11 @@
 import nock from 'nock';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GvaApiError, GvaTimeoutError } from '../src/errors';
-import { GvaClient } from '../src/GvaClient';
+import { GvaClient, fetchSender } from '../src/GvaClient';
 
 const BASE = 'http://gva.test:8000';
 const TOKEN = 'sekrit-token-123';
-const client = (base = BASE) => new GvaClient({ baseUrl: base, token: TOKEN });
+const client = (base = BASE) => new GvaClient({ baseUrl: base, sender: fetchSender(TOKEN) });
 const run = (state: string) => ({ run_id: 'r-1', state, finding_counts: {}, errors: {} });
 
 beforeEach(() => nock.disableNetConnect());
@@ -41,7 +41,7 @@ describe('requests', () => {
 
 	it('omits the header when no token is configured', async () => {
 		nock(BASE, { badheaders: ['authorization'] }).get('/health').reply(200, { status: 'ok' });
-		await new GvaClient({ baseUrl: BASE }).health();
+		await new GvaClient({ baseUrl: BASE, sender: fetchSender() }).health();
 	});
 
 	it('posts scans and workflow runs', async () => {
@@ -94,6 +94,26 @@ describe('errors', () => {
 		nock(BASE).get('/runs/r-1').reply(400, { code: 'c', detail: 'x'.repeat(5000) });
 		const b = await client().getRun('r-1').catch((e) => e);
 		expect(b.message.length).toBeLessThan(500);
+	});
+
+	it('uses an injected sender instead of fetch and passes the full URL', async () => {
+		const seen: string[] = [];
+		const c = new GvaClient({
+			baseUrl: BASE,
+			sender: async (req) => {
+				seen.push(`${req.method} ${req.url}`);
+				return { status: 200, body: [] };
+			},
+		});
+		await c.listTools();
+		expect(seen).toEqual([`GET ${BASE}/tools`]);
+	});
+
+	it('hides the sender failure details', async () => {
+		const c = new GvaClient({ baseUrl: BASE, sender: async () => { throw new Error(`secret ${TOKEN}`); } });
+		const err = await c.listTools().catch((e) => e);
+		expect(err.status).toBe(0);
+		expect(err.message).not.toContain(TOKEN);
 	});
 
 	it('rejects a 200 with a non-JSON body', async () => {

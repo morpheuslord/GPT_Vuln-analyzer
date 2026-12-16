@@ -38,7 +38,7 @@
         "resource": "run",
         "operation": "runWorkflow",
         "workflowSource": "path",
-        "workflow": "integrations/workflows/attack-surface-diff.yaml",
+        "workflow": "integrations/workflows/external-attack-surface.yaml",
         "inputs": "={{ {} }}",
         "wait": true,
         "timeoutSeconds": 3600,
@@ -120,7 +120,7 @@
       "parameters": {
         "resource": "message",
         "operation": "post",
-        "text": "=GVA found {{ $input.all().length }} new finding(s). Highest: {{ $input.first().json.severity }} on {{ $input.first().json.subject }}"
+        "text": "=GVA found {{ $input.all().length }} new finding(s). Highest: {{ ($input.all().map(i => i.json).sort((a, b) => ['info','low','medium','high','critical'].indexOf(b.severity) - ['info','low','medium','high','critical'].indexOf(a.severity))[0]).severity }} on {{ ($input.all().map(i => i.json).sort((a, b) => ['info','low','medium','high','critical'].indexOf(b.severity) - ['info','low','medium','high','critical'].indexOf(a.severity))[0]).subject }}"
       }
     },
     {
@@ -148,7 +148,7 @@
         -260
       ],
       "parameters": {
-        "content": "Import, then pick your GVA API credential on both GVA nodes. The workflow reads its scope from the server. Enable one or both notify nodes and configure them.",
+        "content": "Import, then pick your GVA API credential on both GVA nodes. The workflow path is resolved on the GVA server; it reads its scope from the server. Enable one or both notify nodes and configure them.",
         "height": 200,
         "width": 360
       }

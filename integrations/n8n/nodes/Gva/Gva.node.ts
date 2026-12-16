@@ -1,12 +1,14 @@
-import { NodeOperationError } from 'n8n-workflow';
+import { NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 import type {
 	IDataObject,
 	IExecuteFunctions,
+	IHttpRequestMethods,
 	INodeExecutionData,
 	INodeType,
 	INodeTypeDescription,
 } from 'n8n-workflow';
 import { GvaClient } from '../../src/GvaClient';
+import type { HttpSender } from '../../src/GvaClient';
 import type { FindingQuery, Run, RunOptions } from '../../src/types';
 
 type Handler = (ctx: IExecuteFunctions, client: GvaClient, i: number) => Promise<IDataObject[]>;
@@ -32,8 +34,8 @@ export class Gva implements INodeType {
 		subtitle: '={{$parameter["operation"]}}',
 		description: 'Run GVA security triage tools and workflows and read their findings',
 		defaults: { name: 'GVA' },
-		inputs: ['main'],
-		outputs: ['main'],
+		inputs: [NodeConnectionTypes.Main],
+		outputs: [NodeConnectionTypes.Main],
 		credentials: [{ name: 'gvaApi', required: true }],
 		properties: [
 			{
@@ -251,7 +253,7 @@ export class Gva implements INodeType {
 		const creds = await this.getCredentials('gvaApi');
 		let client: GvaClient;
 		try {
-			client = new GvaClient({ baseUrl: String(creds.baseUrl ?? ''), token: String(creds.apiToken ?? '') });
+			client = new GvaClient({ baseUrl: String(creds.baseUrl ?? ''), sender: Gva.sender(this) });
 		} catch (error) {
 			throw new NodeOperationError(this.getNode(), (error as Error).message);
 		}
@@ -273,6 +275,21 @@ export class Gva implements INodeType {
 			}
 		}
 		return [out];
+	}
+
+	/** Sends through n8n so the credential's auth block, proxy and TLS settings apply. */
+	private static sender(ctx: IExecuteFunctions): HttpSender {
+		return async ({ method, url, body }) => {
+			const reply = (await ctx.helpers.httpRequestWithAuthentication.call(ctx, 'gvaApi', {
+				method: method as IHttpRequestMethods,
+				url,
+				body: body as IDataObject | undefined,
+				json: true,
+				returnFullResponse: true,
+				ignoreHttpStatusErrors: true,
+			})) as { statusCode: number; body: unknown };
+			return { status: reply.statusCode, body: reply.body };
+		};
 	}
 
 	private static json(ctx: IExecuteFunctions, i: number): Record<string, unknown> {

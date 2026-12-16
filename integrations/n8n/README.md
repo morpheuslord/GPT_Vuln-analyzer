@@ -34,7 +34,7 @@ Import from `workflows/` (n8n: Workflows, Import from File):
 - `cloudtrail-triage-s3.json`: daily S3 CloudTrail triage, then Slack notification (placeholder, disabled).
 - `attack-surface-diff.json`: weekly attack-surface diff, then Slack and email placeholders (disabled).
 
-Both expect workflow files from `integrations/workflows/` to exist on the GVA server. Set your GVA credential on the GVA nodes and enable the notify node you want.
+Both run `integrations/workflows/cloudtrail-daily-triage.yaml` and `integrations/workflows/external-attack-surface.yaml`. These paths are resolved on the GVA server (relative to its working directory), not in n8n, so the files must exist there; change the path in the node if yours live elsewhere. Set your GVA credential on the GVA nodes and enable the notify node you want.
 
 ## Development
 

@@ -18,6 +18,24 @@ function fakeContext(params: Record<string, unknown>[], opts: { continueOnFail?:
 		getNodeParameter: (name: string, i: number, fallback?: unknown) => (name in params[i] ? params[i][name] : fallback),
 		getNode: () => ({ name: 'GVA', type: 'n8n-nodes-gva.gva', typeVersion: 1, position: [0, 0], parameters: {} }),
 		continueOnFail: () => opts.continueOnFail ?? false,
+		helpers: {
+			// Stand-in for n8n's helper: applies the credential token the way the authenticate block would.
+			httpRequestWithAuthentication: async (_cred: string, o: { method: string; url: string; body?: unknown }) => {
+				const res = await fetch(o.url, {
+					method: o.method,
+					headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+					body: o.body === undefined ? undefined : JSON.stringify(o.body),
+				});
+				const text = await res.text();
+				let body: unknown = text;
+				try {
+					body = text ? JSON.parse(text) : undefined;
+				} catch {
+					// raw text stays as is
+				}
+				return { statusCode: res.status, body };
+			},
+		},
 	} as never;
 }
 
@@ -90,6 +108,13 @@ describe('Run workflow', () => {
 			exec([{ operation: 'runWorkflow', workflowSource: 'path', workflow: 'w', inputs: '{}', wait: true, timeoutSeconds: 0.01 }]),
 		).rejects.toThrow(/did not finish/);
 	}, 10000);
+});
+
+describe('authentication', () => {
+	it('sends requests through the credential helper with the bearer token', async () => {
+		nock(BASE, { reqheaders: { authorization: `Bearer ${TOKEN}` } }).get('/runs/r-1').reply(200, run('succeeded'));
+		await exec([{ operation: 'getRun', runId: 'r-1' }]);
+	});
 });
 
 describe('Get run', () => {
