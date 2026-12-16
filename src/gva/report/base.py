@@ -48,6 +48,6 @@ class ReportWriter(ABC):
         try:
             out_dir.mkdir(parents=True, exist_ok=True)
             path.write_text(self.render(result, diff), encoding="utf-8")
-        except OSError as exc:
+        except (OSError, UnicodeError) as exc:
             raise ConfigError(f"cannot write report to {out_dir}: {exc}") from exc
         return path

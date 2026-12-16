@@ -28,7 +28,9 @@ class SarifWriter(ReportWriter):
     format = "sarif"
     extension = "sarif"
     SCHEMA_URI = "https://json.schemastore.org/sarif-2.1.0.json"
+    INFO_URI = "https://github.com/morpheuslord/GVA"
     LLM_RULE = "GVA-LLM"
+    LLM_RULE_TEXT = "Finding raised by a language model and checked against evidence"
     LEVELS = {
         Severity.CRITICAL: "error",
         Severity.HIGH: "error",
@@ -61,7 +63,7 @@ class SarifWriter(ReportWriter):
             "version": "2.1.0",
             "runs": [
                 {
-                    "tool": {"driver": {"name": "GVA", "informationUri": "https://github.com/morpheuslord/GVA", "rules": rules}},
+                    "tool": {"driver": {"name": "GVA", "informationUri": self.INFO_URI, "rules": rules}},
                     "automationDetails": {"id": f"gva/{result.name}/{result.run_id}"},
                     "results": results,
                     "properties": {
@@ -77,18 +79,22 @@ class SarifWriter(ReportWriter):
     @staticmethod
     def _rule(rule_id: str, finding: Finding) -> dict[str, Any]:
         if finding.rule_id is None:
-            return {"id": rule_id, "shortDescription": {"text": "Finding raised by a language model and checked against evidence"}}
+            return {"id": rule_id, "shortDescription": {"text": SarifWriter.LLM_RULE_TEXT}}
         rule: dict[str, Any] = {"id": rule_id, "shortDescription": {"text": finding.title or rule_id}}
         if finding.cwe:
             rule["properties"] = {"tags": [finding.cwe]}
         return rule
+
+    def _level(self, finding: Finding) -> str:
+        """Severity-based level, but states that may not gate a CI run never rise above note."""
+        return self.LEVELS[finding.severity] if finding.state.gates else "note"
 
     def _result(self, finding: Finding, rule_id: str, index: int, baseline: str | None) -> dict[str, Any]:
         text = finding.title if not finding.summary else f"{finding.title}: {finding.summary}"
         result: dict[str, Any] = {
             "ruleId": rule_id,
             "ruleIndex": index,
-            "level": self.LEVELS[finding.severity],
+            "level": self._level(finding),
             "message": {"text": text},
             "locations": [{"logicalLocations": [{"name": finding.subject, "kind": "resource"}]}],
             "partialFingerprints": {"gvaFingerprint/v1": finding.fingerprint},

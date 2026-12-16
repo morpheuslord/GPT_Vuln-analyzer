@@ -11,6 +11,8 @@ import pytest
 from gva.core.evidence import DetFinding, Severity
 from gva.core.findings import (
     Confidence,
+    ProviderView,
+    Stance,
     Finding,
     Ledger,
     Origin,
@@ -96,7 +98,7 @@ def mixed_result() -> RunResult:
                 severity=Severity.INFO,
                 rule_id=None,
                 origin=Origin.LLM,
-                state=ReconciliationState.LLM_ONLY_UNVERIFIED,
+                state=ReconciliationState.LLM_ONLY_SUPPORTED,
             ),
         ],
         hypotheses=[make_finding("h", title="Maybe SSRF", state=ReconciliationState.LLM_ONLY_UNVERIFIED)],
@@ -184,7 +186,8 @@ def test_markdown_sections_hypotheses_and_diff() -> None:
     result = mixed_result()
     diff = Diff(new=result.ledger.findings[:1], unchanged=[], resolved=[make_finding("gone", title="Old issue")])
     out = get_writer("markdown").render(result, diff)
-    for heading in ("## Summary", "## DET_ONLY", "## LLM_ONLY_UNVERIFIED", "## Hypotheses", "## Changes since last run"):
+    headings = ("## Summary", "## DET_ONLY", "## LLM_ONLY_SUPPORTED", "## Hypotheses", "## Changes since last run")
+    for heading in headings:
         assert heading in out
     assert "Maybe SSRF" in out
     assert "Old issue" in out
@@ -220,7 +223,7 @@ def test_empty_ledger_reports_valid(fmt: str) -> None:
 
 @pytest.mark.parametrize("fmt", ALL_FORMATS)
 def test_all_formats_survive_hostile_text(fmt: str) -> None:
-    text = "[bold red]x[/] \x1b[31m ‮ \u0000 ퟿ 😀 " + "A" * 70_000
+    text = "[bold red]x[/] \x1b[31m \u202e \u0000 \ud7ff \U0001f600 " + "A" * 70_000
     f = make_finding("h", title=text, subject=text)
     out = get_writer(fmt).render(make_result([f]), Diff(new=[f], unchanged=[], resolved=[]))
     assert out
@@ -265,3 +268,57 @@ def test_write_to_unwritable_dir_raises_config_error(tmp_path: Path) -> None:
         get_writer("json").write(make_result(), None, blocker / "sub")
     with pytest.raises(ConfigError):
         get_writer("json").write(make_result(), None, blocker)
+
+
+def test_unverified_llm_finding_never_rises_above_note() -> None:
+    risky = make_finding(
+        "u", severity=Severity.HIGH, origin=Origin.LLM, rule_id=None, state=ReconciliationState.LLM_ONLY_UNVERIFIED
+    )
+    conflict = make_finding("c2", severity=Severity.CRITICAL, state=ReconciliationState.CONFLICT)
+    result = make_result([risky, conflict])
+    diff = Diff(new=[risky], unchanged=[], resolved=[conflict])
+    for d in (None, diff):
+        run = json.loads(get_writer("sarif").render(result, d))["runs"][0]
+        assert {r["level"] for r in run["results"]} == {"note"}
+        assert {r["properties"]["state"] for r in run["results"]} == {"LLM_ONLY_UNVERIFIED", "CONFLICT"}
+
+
+def analysed_finding() -> Finding:
+    view = ProviderView(
+        label="provider-A",
+        blind_claimed=True,
+        stance=Stance.AGREE,
+        changed_from_blind=False,
+        justification="llm says <b>bad</b> | `x`",
+        cited_fact_ids=["f1"],
+        possible_sycophancy=False,
+    )
+    f = make_finding("both", title="Both sides", state=ReconciliationState.AGREE, origin=Origin.BOTH)
+    assert f.det_finding is not None
+    f.det_finding.description = "det says <i>hi</i> | `y`"
+    f.llm_views = [view]
+    f.confidence.llm_verbalized = 0.75
+    f.needs_review = True
+    return f
+
+
+@pytest.mark.parametrize("fmt", ["markdown", "html"])
+def test_both_analyses_are_rendered_and_escaped(fmt: str) -> None:
+    out = get_writer(fmt).render(make_result([analysed_finding()]), None)
+    assert "HDR-001" in out
+    assert "provider-A" in out and "AGREE" in out and "0.75" in out
+    assert "NOT_CHECKED" in out and "needs review: yes" in out
+    assert "<b>" not in out and "<i>" not in out
+    if fmt == "markdown":
+        assert "\\<b\\>bad" in out
+        assert "\\|" in out
+
+
+@pytest.mark.parametrize("fmt", ["json", "sarif", "markdown", "html"])
+def test_lone_surrogate_becomes_config_error_or_writes(fmt: str, tmp_path: Path) -> None:
+    f = make_finding("s", title="bad \ud800 title")
+    try:
+        path = get_writer(fmt).write(make_result([f]), None, tmp_path)
+    except ConfigError:
+        return
+    assert path.exists()

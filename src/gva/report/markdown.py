@@ -53,11 +53,11 @@ class MarkdownWriter(ReportWriter):
         for state in ReconciliationState:
             group = [f for f in findings if f.state is state]
             if group:
-                lines += [f"## {state.value}", "", *self.table(group), ""]
+                lines += [f"## {state.value}", "", *self.table(group), "", *self.analyses(group), ""]
 
         if result.ledger.hypotheses:
             lines += ["## Hypotheses", "", "Unverified model suggestions. They never fail a gate.", ""]
-            lines += [*self.table(result.ledger.hypotheses), ""]
+            lines += [*self.table(result.ledger.hypotheses), "", *self.analyses(result.ledger.hypotheses), ""]
 
         if diff:
             lines += ["## Changes since last run", ""]
@@ -73,6 +73,28 @@ class MarkdownWriter(ReportWriter):
             lines += [f"- {self.escape(key)}: {self.escape(value)}" for key, value in errors.items()]
             lines.append("")
         return "\n".join(lines)
+
+    def analyses(self, findings: list[Finding]) -> list[str]:
+        """Per finding: the deterministic note and each provider view, side by side."""
+        lines: list[str] = []
+        for f in findings:
+            lines.append(f"- **{self.escape(f.title)}** ({f.state.value})")
+            if f.det_finding:
+                det = f.det_finding
+                lines.append(f"  - Deterministic: {self.escape(det.rule_id)}: {self.escape(det.title)}")
+                if det.description:
+                    lines.append(f"    {self.escape(det.description)}")
+            else:
+                lines.append("  - Deterministic: no rule fired")
+            confidence = f.confidence.llm_verbalized
+            for view in f.llm_views:
+                stance = view.stance.value if view.stance else "none"
+                score = "" if confidence is None else f", confidence {confidence:.2f}"
+                lines.append(
+                    f"  - LLM {self.escape(view.label)}: {stance}{score}: {self.escape(view.justification)}"
+                )
+            lines.append(f"  - Verification: {f.verification.value}; needs review: {'yes' if f.needs_review else 'no'}")
+        return lines
 
     def table(self, findings: list[Finding]) -> list[str]:
         rows = [self.TABLE_HEAD]

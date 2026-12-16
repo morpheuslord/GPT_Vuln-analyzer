@@ -28,6 +28,17 @@ th { background: #f6f8fa; }
 {% endfor %}
 </tbody>
 </table>
+{% for f in items %}
+<details><summary>{{ f.title }} ({{ f.state.value }})</summary>
+<ul>
+<li>Deterministic: {% if f.det_finding %}{{ f.det_finding.rule_id }}: {{ f.det_finding.title }}{% if f.det_finding.description %} - {{ f.det_finding.description }}{% endif %}{% else %}no rule fired{% endif %}</li>
+{% for v in f.llm_views %}
+<li>LLM {{ v.label }}: {{ v.stance.value if v.stance else "none" }}{% if f.confidence.llm_verbalized is not none %}, confidence {{ "%.2f"|format(f.confidence.llm_verbalized) }}{% endif %}: {{ v.justification }}</li>
+{% endfor %}
+<li>Verification: {{ f.verification.value }}; needs review: {{ "yes" if f.needs_review else "no" }}</li>
+</ul>
+</details>
+{% endfor %}
 {% endmacro %}
 {% for name, items in groups %}
 <h2>{{ name }}</h2>
