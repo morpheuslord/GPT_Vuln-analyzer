@@ -69,9 +69,3 @@ def test_subset_and_overlap():
     assert not small.overlaps(Box.with_dims(dport=IntervalSet.of((50, 60))))
     with pytest.raises(ValueError):
         Box.with_dims(bogus=IntervalSet.of((1, 1)))
-
-
-def test_subtract_all_budget():
-    covers = [Box.with_dims(dport=IntervalSet.of((i * 2, i * 2))) for i in range(50)]
-    assert Box.subtract_all([Box.universe()], covers, max_pieces=10) is None
-    assert Box.subtract_all([Box.universe()], covers[:2], max_pieces=10) is not None

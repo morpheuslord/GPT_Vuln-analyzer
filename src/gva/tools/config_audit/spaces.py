@@ -7,7 +7,6 @@ find anomalies that involve more than two rules without a BDD library.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from dataclasses import dataclass
 
 DIMENSIONS = ("src", "dst", "proto", "sport", "dport", "iif", "oif", "state")
@@ -138,17 +137,4 @@ class Box:
             if not outside.is_empty:
                 pieces.append(Box(tuple(core[:idx]) + (outside,) + tuple(self.sets[idx + 1 :])))
             core[idx] = mine.intersect(theirs)
-        return pieces
-
-    @staticmethod
-    def subtract_all(start: Iterable[Box], covers: Iterable[Box], max_pieces: int) -> list[Box] | None:
-        """Remove every cover from every piece. ``None`` means the piece budget was exceeded."""
-        pieces = list(start)
-        for cover in covers:
-            nxt: list[Box] = []
-            for piece in pieces:
-                nxt.extend(piece.subtract(cover))
-            pieces = nxt
-            if len(pieces) > max_pieces:
-                return None
         return pieces
