@@ -6,7 +6,6 @@ import type {
 	INodeType,
 	INodeTypeDescription,
 } from 'n8n-workflow';
-import { GvaApiError } from '../../src/errors';
 import { GvaClient } from '../../src/GvaClient';
 import type { FindingQuery, Run, RunOptions } from '../../src/types';
 
@@ -321,5 +320,3 @@ export class Gva implements INodeType {
 		return [run as unknown as IDataObject];
 	}
 }
-
-export { GvaApiError };

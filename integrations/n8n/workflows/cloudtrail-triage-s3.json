@@ -1,0 +1,192 @@
+{
+  "name": "GVA scheduled S3 CloudTrail triage",
+  "nodes": [
+    {
+      "id": "t1",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "g1",
+      "name": "Run CloudTrail triage",
+      "type": "n8n-nodes-gva.gva",
+      "typeVersion": 1,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "resource": "run",
+        "operation": "runWorkflow",
+        "workflowSource": "path",
+        "workflow": "integrations/workflows/cloudtrail-s3.yaml",
+        "inputs": "={{ {} }}",
+        "wait": true,
+        "timeoutSeconds": 3600,
+        "options": {
+          "llmMode": "off"
+        }
+      },
+      "credentials": {
+        "gvaApi": {
+          "id": "REPLACE_ME",
+          "name": "GVA API"
+        }
+      }
+    },
+    {
+      "id": "g2",
+      "name": "List new high findings",
+      "type": "n8n-nodes-gva.gva",
+      "typeVersion": 1,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "resource": "finding",
+        "operation": "listFindings",
+        "runId": "={{ $json.run_id }}",
+        "returnAll": true,
+        "filters": {
+          "minSeverity": "high",
+          "diff": "new"
+        }
+      },
+      "credentials": {
+        "gvaApi": {
+          "id": "REPLACE_ME",
+          "name": "GVA API"
+        }
+      }
+    },
+    {
+      "id": "i1",
+      "name": "Any findings?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $input.all().length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "s1",
+      "name": "Notify Slack (placeholder)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        960,
+        -80
+      ],
+      "disabled": true,
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "text": "=GVA found {{ $input.all().length }} new finding(s). Highest: {{ $input.first().json.severity }} on {{ $input.first().json.subject }}"
+      }
+    },
+    {
+      "id": "n1",
+      "name": "Setup note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ],
+      "parameters": {
+        "content": "Import, then pick your GVA API credential on both GVA nodes. The workflow path is read by the GVA server, so it must exist there. Enable the Slack node and set its channel and credentials. The GVA server needs read-only AWS access to the trail bucket.",
+        "height": 200,
+        "width": 360
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Run CloudTrail triage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run CloudTrail triage": {
+      "main": [
+        [
+          {
+            "node": "List new high findings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List new high findings": {
+      "main": [
+        [
+          {
+            "node": "Any findings?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any findings?": {
+      "main": [
+        [
+          {
+            "node": "Notify Slack (placeholder)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
