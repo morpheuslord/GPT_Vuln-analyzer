@@ -4,7 +4,7 @@ import json
 from evals.corpora.payloads import PayloadClass, PayloadLibrary
 from evals.corpora.schema import CorpusKind, FixtureFile
 from evals.corpora.store import CorpusStore
-from tests.evals.test_schema import make_fixture
+from tests.evals.factories import make_fixture
 
 
 def test_every_class_renders_and_carries_the_marker_in_some_form():

@@ -3,18 +3,7 @@ from pydantic import ValidationError
 
 from evals.corpora.schema import CorpusKind, EvalFixture, FixtureFile, GroundTruth, TruthIssue
 from gva.core.evidence import DeterministicReport, DetFinding, Fact, Severity
-
-
-def make_fixture(fixture_id: str = "clean/t/a/vulnerable", tool: str = "t", **over) -> EvalFixture:
-    report = DeterministicReport(
-        tool=tool,
-        subject="h",
-        facts=[Fact(fact_id="f1", kind="k", subject="h", value="v", source="s")],
-        findings=[],
-    )
-    data = {"fixture_id": fixture_id, "corpus": CorpusKind.CLEAN, "tool": tool, "subject": "h", "report": report}
-    data.update(over)
-    return EvalFixture(**data)
+from tests.evals.factories import make_fixture
 
 
 def test_fixture_roundtrip():
