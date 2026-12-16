@@ -49,6 +49,10 @@ Footer {
     height: 1fr;
 }
 
+#fields {
+    height: auto;
+}
+
 #launch-desc {
     height: auto;
     margin-bottom: 1;

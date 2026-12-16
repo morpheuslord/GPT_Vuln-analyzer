@@ -85,7 +85,8 @@ class GvaTuiApp(App[None]):
         self.register_theme(HARBOUR)
         self.register_theme(CHALK)
         self.theme = self._start_theme
-        self._redraw_views()
+        # The panes finish composing after the app mounts, so redraw once they exist.
+        self.call_after_refresh(self._redraw_views)
 
     # ---- views ----
 
