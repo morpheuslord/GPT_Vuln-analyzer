@@ -113,6 +113,10 @@ target-version = "py311"
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
 
+[tool.ruff.lint.isort]
+# Pin gva as first-party so import order does not change while modules are still arriving.
+known-first-party = ["gva"]
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
 
