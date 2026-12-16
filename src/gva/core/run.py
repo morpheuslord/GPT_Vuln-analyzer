@@ -7,23 +7,31 @@ which the API streams as server-sent events and the TUI and web UI render live.
 ``RunResult`` and ``Diff`` live in ``gva.core.results`` (Task 4).
 
 Owned by Foundation Task 5 (``RunEvent``, ``EventBus``, ``RunContext``) and Task 10b
-(``Runner``). ``RunEvent`` is complete; the rest raises ``NotImplementedError`` until then.
+(``Runner``, which still raises ``NotImplementedError`` until then).
 """
 
 from __future__ import annotations
 
+import getpass
+import inspect
+import ipaddress
+import logging
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
+import dns.asyncresolver
+import dns.exception
+import dns.name
+import dns.resolver
 from pydantic import BaseModel, Field, ValidationError
 
 from gva.core.results import RunResult
 from gva.core.tool import ToolRegistry
 from gva.core.tool import registry as default_registry
-from gva.errors import ConfigError, GVAError
+from gva.errors import ConfigError, GVAError, PromptRequired, ToolUnavailable
 from gva.llm.providers import ProviderRegistry
 from gva.settings import LLMMode
 
@@ -32,6 +40,8 @@ if TYPE_CHECKING:
     from gva.core.pipeline import HybridPipeline
     from gva.scope import ScopeGuard
     from gva.settings import Settings
+
+logger = logging.getLogger(__name__)
 
 EventKind = Literal[
     "run_started",
@@ -74,7 +84,13 @@ class EventBus:
 
     def subscribe(self, cb: Subscriber) -> Callable[[], None]:
         """Add a subscriber and return a function that removes it again."""
-        raise NotImplementedError("Task 5")
+        self._subscribers.append(cb)
+
+        def unsubscribe() -> None:
+            if cb in self._subscribers:
+                self._subscribers.remove(cb)
+
+        return unsubscribe
 
     async def publish(self, event: RunEvent) -> None:
         """Deliver an event to every subscriber.
@@ -82,7 +98,14 @@ class EventBus:
         A subscriber that raises is logged and skipped; it never breaks the run or the
         other subscribers.
         """
-        raise NotImplementedError("Task 5")
+        # Iterate over a copy so a subscriber may unsubscribe while we publish.
+        for cb in list(self._subscribers):
+            try:
+                result = cb(event)
+                if inspect.isawaitable(result):
+                    await result
+            except Exception:
+                logger.exception("Event subscriber failed on %s event", event.kind)
 
 
 @dataclass
@@ -108,7 +131,34 @@ class RunContext:
 
         Returns the addresses; raises ``ScopeViolation`` if any of them is out of scope.
         """
-        raise NotImplementedError("Task 5")
+        name = host.strip()
+        if not name or len(name) > 253 or any(ord(ch) < 32 or ord(ch) == 127 for ch in name):
+            raise ConfigError(f"Cannot resolve {host!r}: not a valid host name.")
+        try:
+            ipaddress.ip_address(name)
+            addresses = [name]
+        except ValueError:
+            addresses = await self._lookup(name)
+        self.guard.check_resolved(name, addresses)
+        return addresses
+
+    @staticmethod
+    async def _lookup(name: str) -> list[str]:
+        """Ask DNS for A and AAAA records. A family with no answer is skipped, no answer at all is an error."""
+        addresses: list[str] = []
+        for rdtype in ("A", "AAAA"):
+            try:
+                answer = await dns.asyncresolver.resolve(name, rdtype)
+            except (dns.resolver.NoAnswer, dns.resolver.NXDOMAIN, dns.resolver.NoNameservers, dns.exception.Timeout):
+                continue
+            except (dns.exception.SyntaxError, dns.name.NameTooLong) as err:
+                raise ConfigError(f"Cannot resolve {name!r}: not a valid host name ({type(err).__name__}).") from err
+            except dns.exception.DNSException as err:
+                raise ToolUnavailable(f"Could not resolve {name!r}: {type(err).__name__}.") from err
+            addresses.extend(record.to_text() for record in answer)
+        if not addresses:
+            raise ToolUnavailable(f"Could not resolve {name!r}: no A or AAAA records.")
+        return addresses
 
     def prompt(self, message: str, secret: bool = False) -> str:
         """Ask the user for input (for example an MFA code).
@@ -116,7 +166,9 @@ class RunContext:
         Raises ``PromptRequired`` straight away when the run is not interactive, so
         unattended runs fail fast instead of hanging.
         """
-        raise NotImplementedError("Task 5")
+        if not self.interactive:
+            raise PromptRequired(f"Input needed ({message!r}) but this run is not interactive.")
+        return getpass.getpass(message) if secret else input(message)
 
 
 class Runner:
