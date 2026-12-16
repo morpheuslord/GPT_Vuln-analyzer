@@ -232,3 +232,60 @@ class TestValidation:
 
     def test_settings_class_is_directly_constructible(self) -> None:
         assert Settings(batch_hosts=3).batch_hosts == 3
+
+
+class TestLegacyNamesInDotenv:
+    """Existing users keep OPENAI_API_KEY and friends in .env, so those must keep working."""
+
+    def test_legacy_names_in_dotenv_are_read(self, clean_cwd: Path) -> None:
+        (clean_cwd / ".env").write_text(
+            "OPENAI_API_KEY=sk-dot\nOPENAI_MODEL=m\nBARD_API_KEY=bard\nOLLAMA_BASE_URL=http://o:1\n"
+        )
+        s = load_settings()
+        assert s.openai.api_key.get_secret_value() == "sk-dot"
+        assert s.openai.model == "m"
+        assert s.gemini.api_key.get_secret_value() == "bard"
+        assert s.ollama.base_url == "http://o:1"
+
+    def test_real_env_legacy_beats_dotenv_legacy(self, clean_cwd: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        (clean_cwd / ".env").write_text("OPENAI_API_KEY=from-file\n")
+        monkeypatch.setenv("OPENAI_API_KEY", "from-env")
+        assert load_settings().openai.api_key.get_secret_value() == "from-env"
+
+    def test_dotenv_gva_beats_dotenv_legacy(self, clean_cwd: Path) -> None:
+        (clean_cwd / ".env").write_text("OPENAI_API_KEY=legacy\nGVA_OPENAI__API_KEY=prefixed\n")
+        assert load_settings().openai.api_key.get_secret_value() == "prefixed"
+
+    def test_real_env_gva_beats_everything(self, clean_cwd: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        (clean_cwd / ".env").write_text("OPENAI_API_KEY=a\nGVA_OPENAI__API_KEY=b\n")
+        (clean_cwd / "gva.toml").write_text('[settings.openai]\napi_key = "c"\n')
+        monkeypatch.setenv("OPENAI_API_KEY", "d")
+        monkeypatch.setenv("GVA_OPENAI__API_KEY", "winner")
+        assert load_settings().openai.api_key.get_secret_value() == "winner"
+
+    def test_real_env_gva_beats_dotenv_gva(self, clean_cwd: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        (clean_cwd / ".env").write_text("GVA_BATCH_HOSTS=12\n")
+        monkeypatch.setenv("GVA_BATCH_HOSTS", "30")
+        assert load_settings().batch_hosts == 30
+
+    def test_dotenv_legacy_beats_toml(self, clean_cwd: Path) -> None:
+        (clean_cwd / ".env").write_text("OPENAI_MODEL=from-dotenv\n")
+        (clean_cwd / "gva.toml").write_text('[settings.openai]\nmodel = "from-toml"\n')
+        assert load_settings().openai.model == "from-dotenv"
+
+    def test_empty_values_in_dotenv_are_ignored(self, clean_cwd: Path) -> None:
+        (clean_cwd / ".env").write_text("OPENAI_API_KEY=\nANTHROPIC_API_KEY=''\nGEMINI_API_KEY\n")
+        s = load_settings()
+        assert s.openai.api_key is None
+        assert s.anthropic.api_key is None
+        assert s.gemini.api_key is None
+
+    def test_dotenv_secret_is_masked(self, clean_cwd: Path) -> None:
+        (clean_cwd / ".env").write_text("OPENAI_API_KEY=sk-dotsecret\n")
+        s = load_settings()
+        assert "sk-dotsecret" not in repr(s)
+        assert "sk-dotsecret" not in s.model_dump_json()
+
+    def test_garbage_dotenv_does_not_crash(self, clean_cwd: Path) -> None:
+        (clean_cwd / ".env").write_text("=====\n\x00\n#only comment\n")
+        assert load_settings().batch_hosts == 25

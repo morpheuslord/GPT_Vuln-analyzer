@@ -1,16 +1,19 @@
 """Typed settings. One place decides where every value comes from.
 
 Precedence, highest first: explicit arguments, GVA_* environment variables,
-legacy environment names (OPENAI_API_KEY and friends), a .env file, then gva.toml.
+legacy environment names (OPENAI_API_KEY and friends), the same two kinds of
+names inside a .env file, then gva.toml. The real environment always beats files.
 """
 
 import os
 import tomllib
+from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, ClassVar
 
 import platformdirs
+from dotenv import dotenv_values
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 from pydantic_settings import (
     BaseSettings,
@@ -41,7 +44,11 @@ class ProviderSettings(BaseModel):
 
 
 class LegacyEnvSource(PydanticBaseSettingsSource):
-    """Reads the environment names GVA 2.x used and maps them onto provider settings."""
+    """Reads the names GVA 2.x used and maps them onto provider settings.
+
+    By default it reads the real environment. With read_dotenv=True it reads the
+    values from the .env file instead, so the two can sit at different precedence levels.
+    """
 
     # (provider, field) -> env names to try, first non-empty one wins
     NAMES: ClassVar[dict[tuple[str, str], tuple[str, ...]]] = {
@@ -55,14 +62,33 @@ class LegacyEnvSource(PydanticBaseSettingsSource):
         ("ollama", "base_url"): ("OLLAMA_BASE_URL",),
     }
 
+    def __init__(self, settings_cls: type[BaseSettings], read_dotenv: bool = False) -> None:
+        super().__init__(settings_cls)
+        self.read_dotenv = read_dotenv
+
     def get_field_value(self, field: Any, field_name: str) -> tuple[Any, str, bool]:
         # Not used: __call__ builds the whole nested dict in one go.
         return None, field_name, False
 
+    def _values(self) -> Mapping[str, str | None]:
+        if not self.read_dotenv:
+            return os.environ
+        files = self.settings_cls.model_config.get("env_file")
+        if files is None:
+            return {}
+        if isinstance(files, (str, os.PathLike)):
+            files = [files]
+        merged: dict[str, str | None] = {}
+        for file in files:
+            if Path(file).is_file():
+                merged.update(dotenv_values(file, encoding="utf-8"))
+        return merged
+
     def __call__(self) -> dict[str, Any]:
+        values = self._values()
         found: dict[str, dict[str, str]] = {}
         for (provider, key), names in self.NAMES.items():
-            value = next((os.environ[n] for n in names if os.environ.get(n)), None)
+            value = next((values[n] for n in names if values.get(n)), None)
             if value is not None:
                 found.setdefault(provider, {})[key] = value
         return found
@@ -121,6 +147,7 @@ class Settings(BaseSettings):
             env_settings,
             LegacyEnvSource(settings_cls),
             dotenv_settings,
+            LegacyEnvSource(settings_cls, read_dotenv=True),
             SettingsTableSource(settings_cls),
         )
 

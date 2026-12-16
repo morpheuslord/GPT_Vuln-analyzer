@@ -1145,7 +1145,7 @@ requires-dist = [
     { name = "platformdirs", specifier = ">=4.3" },
     { name = "pydantic", specifier = ">=2.9" },
     { name = "pydantic-ai-slim", extras = ["anthropic", "google", "openai"], specifier = ">=2.49" },
-    { name = "pydantic-settings", specifier = ">=2.6" },
+    { name = "pydantic-settings", specifier = ">=2.13" },
     { name = "pyjwt", specifier = ">=2.10" },
     { name = "pysigma", marker = "extra == 'all'", specifier = ">=0.11" },
     { name = "pysigma", marker = "extra == 'ingest'", specifier = ">=0.11" },
