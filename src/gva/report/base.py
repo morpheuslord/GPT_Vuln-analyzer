@@ -8,9 +8,12 @@ Owned by Foundation Task 11.
 
 from __future__ import annotations
 
+import re
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
+
+from gva.errors import ConfigError
 
 if TYPE_CHECKING:
     from gva.core.results import Diff, RunResult
@@ -22,6 +25,16 @@ class ReportWriter(ABC):
     format: ClassVar[str]
     extension: ClassVar[str]
 
+    @staticmethod
+    def errors(result: RunResult) -> dict[str, str]:
+        """Run errors and ledger errors in one dict (run errors win on a clash)."""
+        return {**result.ledger.errors, **result.errors}
+
+    @staticmethod
+    def file_stem(run_id: str) -> str:
+        """The run id made safe for a file name, so a hostile id cannot leave the output dir."""
+        return re.sub(r"[^A-Za-z0-9._-]", "_", run_id).lstrip(".") or "run"
+
     @abstractmethod
     def render(self, result: RunResult, diff: Diff | None) -> str:
         """The whole report as text."""
@@ -31,4 +44,10 @@ class ReportWriter(ABC):
 
         Returns the file path. An unwritable directory raises ``ConfigError``.
         """
-        raise NotImplementedError("Task 11")
+        path = out_dir / f"gva-{self.file_stem(result.run_id)}.{self.extension}"
+        try:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            path.write_text(self.render(result, diff), encoding="utf-8")
+        except OSError as exc:
+            raise ConfigError(f"cannot write report to {out_dir}: {exc}") from exc
+        return path
