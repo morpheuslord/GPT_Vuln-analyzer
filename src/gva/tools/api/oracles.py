@@ -308,3 +308,106 @@ class VerbConsistencyOracle(Oracle):
                 hits.append(self.hit(ctx, rec, "Server advertises verbs the spec does not document", Severity.LOW,
                                      "API9:2023", "CWE-16", 0.7, records=[rec], detail={"verbs": extra}))
         return hits
+
+
+class DataExposureOracle(Oracle):
+    """Responses that carry more than the spec declares, or fields whose names say they are secret."""
+
+    rule_id = "GVA-API-DATA-001"
+    oracle_tag = "data"
+
+    def evaluate(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]:
+        from gva.tools.api.lint import SpecLinter
+
+        hits, seen = [], set()
+        for rec in records:
+            if not self.usable(rec) or rec.body_json is None:
+                continue
+            observed = {re.sub(r"\[\]", "", p) for p in FieldDiff.flatten(rec.body_json)}
+            observed = {p for p in observed if p}
+            declared = self._declared(ctx, rec, SpecLinter)
+            undeclared = sorted(observed - declared) if declared else []
+            sensitive = sorted(p for p in observed if SENSITIVE_NAME.search(p.split(".")[-1]))
+            fields = sorted(set(undeclared) | set(sensitive))
+            key = (rec.request.op_id, tuple(fields))
+            if not fields or key in seen:
+                continue
+            seen.add(key)
+            hits.append(self.hit(
+                ctx, rec, "Response exposes more data than the API declares or should return",
+                Severity.MEDIUM if sensitive else Severity.LOW, "API3:2023", "CWE-213", 0.8, records=[rec],
+                detail={"undeclared": undeclared, "sensitive": sensitive}))
+        return hits
+
+    @staticmethod
+    def _declared(ctx: OracleContext, rec: ReplayRecord, linter: Any) -> set[str]:
+        if ctx.spec is None:
+            return set()
+        try:
+            op = ctx.spec.operation(rec.request.op_id)
+        except KeyError:
+            return set()
+        schema = op.response_schemas.get(str(rec.status)) or {}
+        return {name for name, _ in linter.walk_properties(schema)}
+
+
+class LeakageOracle(Oracle):
+    """Stack traces, SQL errors and version banners in any recorded response."""
+
+    rule_id = "GVA-API-LEAK-002"
+    oracle_tag = "leak"
+    BODY_SIGNATURES: ClassVar[dict[str, re.Pattern[str]]] = {
+        "python-traceback": re.compile(r"Traceback \(most recent call last\)"),
+        "java-stack": re.compile(r"\bat (?:com|java|org|javax)\.[\w.$]+\("),
+        "dotnet-exception": re.compile(r"System\.\w+Exception"),
+        "sql-error": re.compile(r"SQLSTATE|ORA-\d{5}|syntax error at or near|SQLite3?::"),
+        "server-path": re.compile(r"/usr/lib/python|site-packages|/var/www/|C:\\\\inetpub"),
+        "thread-exception": re.compile(r"Exception in thread"),
+        "php-fatal": re.compile(r"Fatal error:.{0,80} on line \d+"),
+    }
+    BANNER_HEADERS = ("x-powered-by", "server")
+
+    def evaluate(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]:
+        hits, seen = [], set()
+        for rec in records:
+            found = sorted(name for name, pat in self.BODY_SIGNATURES.items() if pat.search(rec.body_text))
+            found += sorted(f"banner:{h}" for h in self.BANNER_HEADERS if re.search(r"\d", rec.headers.get(h, "")))
+            key = (rec.request.op_id, tuple(found))
+            if not found or key in seen:
+                continue
+            seen.add(key)
+            traced = any(not f.startswith("banner:") for f in found)
+            hits.append(self.hit(ctx, rec, "Response leaks debug or version information",
+                                 Severity.MEDIUM if traced else Severity.LOW, "API8:2023", "CWE-209", 0.9,
+                                 records=[rec], detail={"signatures": found, "status": rec.status}))
+        return hits
+
+
+class MassAssignmentOracle(Oracle):
+    """A readOnly field written through a PATCH/PUT/POST stuck when the object was read back."""
+
+    rule_id = "GVA-API-MASS-001"
+    oracle_tag = "mass"
+
+    def evaluate(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]:
+        hits = []
+        baselines: dict[tuple[str, str | None], ReplayRecord] = {}
+        pending: dict[tuple[str, str | None], ReplayRecord] = {}
+        for rec in records:
+            key = (rec.request.identity, rec.request.object_ref)
+            role = rec.request.purpose
+            if role == Role.BASELINE.value:
+                baselines[key] = rec
+            elif role == Role.MARKER.value and rec.ok:
+                pending[key] = rec
+            elif role == Role.REREAD.value and key in pending and key in baselines:
+                marker, base = pending.pop(key), baselines[key]
+                field, value = next(iter((marker.request.json_body or {"": None}).items()))
+                after = rec.body_json.get(field) if isinstance(rec.body_json, dict) else None
+                before = base.body_json.get(field) if isinstance(base.body_json, dict) else None
+                if field and after == value and before != value:
+                    hits.append(self.hit(ctx, marker, "Read-only field can be written (mass assignment)",
+                                         Severity.HIGH, "API3:2023", "CWE-915", 0.85, records=[base, marker, rec],
+                                         detail={"field": field, "object": rec.request.object_ref}))
+                baselines[key] = rec  # the next field probe starts from what the object looks like now
+        return hits

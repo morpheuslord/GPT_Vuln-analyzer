@@ -131,3 +131,38 @@ class ProbePlanner:
                     reqs.append(self._make(op, f"{new}{tail}", self.anon, "version", Role.VERSION_NEW, oid))
                     reqs.append(self._make(op, f"{old}{tail}", self.anon, "version", Role.VERSION_OLD, oid))
         return reqs, skips
+
+    MARKERS = {"string": "gva-probe", "boolean": True, "integer": 0, "number": 0}
+
+    def plan_mass_assignment(self) -> Plan:
+        """Baseline GET, one readOnly-field write, re-read GET per field. State-changing: needs every gate."""
+        from gva.tools.api.lint import SpecLinter
+
+        if not self.inputs.allow_state_changing:
+            return [], ["mass assignment probes skipped: state_changing_disabled"]
+        owners = [u for u in self.users if u.owned]
+        if not owners:
+            return [], ["mass assignment probes skipped: no operator-owned identity"]
+        reqs: list[ReplayRequest] = []
+        skips: list[str] = []
+        for op in self._flat_object_ops(skips):
+            if op.method not in ("PATCH", "PUT") or not op.request_schema:
+                continue
+            reader = next((o for o in self.spec.operations if o.method == "GET" and o.path == op.path), None)
+            resource = self.graph.resource_of(op) or ""
+            owner = next((u for u in owners if u.owns.get(resource)), None)
+            if reader is None or owner is None:
+                skips.append(f"mass assignment on {op.op_id}: no GET twin or no owned object")
+                continue
+            path = self.fill(op, owner.owns[resource][0])
+            if path is None:
+                continue
+            ref = owner.owns[resource][0]
+            fields = [(n, s) for n, s in SpecLinter.walk_properties(op.request_schema)
+                      if s.get("readOnly") is True and "." not in n and s.get("type") in self.MARKERS][:3]
+            for name, schema in fields:
+                reqs.append(self._make(reader, path, owner, "mass", Role.BASELINE, ref))
+                probe = self._make(op, path, owner, "mass", Role.MARKER, ref)
+                reqs.append(probe.model_copy(update={"json_body": {name: self.MARKERS[schema["type"]]}}))
+                reqs.append(self._make(reader, path, owner, "mass", Role.REREAD, ref))
+        return reqs, skips
