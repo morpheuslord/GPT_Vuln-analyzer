@@ -145,3 +145,15 @@ tests = ["tests/interfaces/web"]
 [[map]]
 src = "src/gva/tools/jwt/**"
 tests = ["tests/tools/jwt", "tests/fixtures/jwt"]
+
+[[map]]
+src = "src/gva/tools/web_report.py"
+tests = ["tests/tools/tls", "tests/tools/http", "tests/tools/jwt"]
+
+[[map]]
+src = "src/gva/tools/tls/**"
+tests = ["tests/tools/tls", "tests/fixtures/tls"]
+
+[[map]]
+src = "src/gva/tools/http/**"
+tests = ["tests/tools/http", "tests/fixtures/http"]

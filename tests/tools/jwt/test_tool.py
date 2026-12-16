@@ -74,7 +74,7 @@ def test_wordlist_edge_cases(tmp_path: Path) -> None:
     assert result.found
     empty = tmp_path / "e.txt"
     empty.write_text("")
-    assert not WeakSecretTester.from_file(empty).test(token, JwtDecoder().decode(token)).found or True
+    assert not WeakSecretTester.from_file(empty).test(token, JwtDecoder().decode(token)).found
 
 
 def test_wordlist_limit_respected() -> None:
