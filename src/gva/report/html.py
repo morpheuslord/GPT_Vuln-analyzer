@@ -7,8 +7,12 @@ Owned by Foundation Task 11.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
+from jinja2 import Environment, FileSystemLoader
+
+from gva.core.findings import ReconciliationState
 from gva.report.base import ReportWriter
 
 if TYPE_CHECKING:
@@ -20,6 +24,24 @@ class HtmlWriter(ReportWriter):
 
     format = "html"
     extension = "html"
+    TEMPLATE = "report.html.j2"
+
+    def __init__(self) -> None:
+        self._env = Environment(
+            loader=FileSystemLoader(Path(__file__).parent / "templates"),
+            autoescape=True,
+            trim_blocks=True,
+            lstrip_blocks=True,
+        )
 
     def render(self, result: RunResult, diff: Diff | None) -> str:
-        raise NotImplementedError("Task 11")
+        findings = result.ledger.findings
+        groups = [(s.value, [f for f in findings if f.state is s]) for s in ReconciliationState]
+        return self._env.get_template(self.TEMPLATE).render(
+            result=result,
+            groups=[(name, items) for name, items in groups if items],
+            hypotheses=result.ledger.hypotheses,
+            diff=diff,
+            errors=self.errors(result),
+            finding_count=len(findings),
+        )
