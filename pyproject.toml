@@ -1,39 +1,132 @@
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
 [project]
 name = "gpt-vuln-analyzer"
-version = "2.0.0"
+dynamic = ["version"]
 description = "Nmap and multi-provider LLM integrated vulnerability scanner"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = [
-    # AI providers
-    "openai>=1.0",
-    "anthropic>=0.30",
-    "google-genai>=1.0",
-    "ollama>=0.1",
-    # Scanning / analysis
-    "python-nmap>=0.7",
-    "scapy>=2.5",
-    "dnspython>=2.3",
-    "requests>=2.28",
-    "pyjwt>=2.6",
-    # CLI / UX
-    "rich>=13.4",
-    "cowsay>=5.0",
-    "customtkinter>=5.2",
-    "python-dotenv>=1.0",
-    "docker>=6.1",
-    "pydantic-ai>=2.49.0",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "pydantic-ai-slim[openai,anthropic,google]>=2.49",
+    "typer>=0.15",
+    "rich>=13.9",
+    "httpx>=0.28",
+    "dnspython>=2.7",
+    "pyjwt>=2.10",
+    "cryptography>=44",
+    "defusedxml>=0.7",
+    "jmespath>=1.0",
+    "pyyaml>=6.0",
+    "platformdirs>=4.3",
+    "jinja2>=3.1",
+    "idna>=3.10",
+    "zxcvbn>=4.5",
+    "packaging>=24",
+]
+
+[project.optional-dependencies]
+pcap = ["scapy>=2.6"]
+aws = ["boto3>=1.35"]
+gcp = ["google-cloud-storage>=2.18", "google-auth>=2.35"]
+azure = ["azure-storage-blob>=12.23", "azure-identity>=1.19"]
+ingest = ["duckdb>=1.1", "pysigma>=0.11"]
+tui = ["textual>=1.0"]
+web = ["fastapi>=0.115", "uvicorn[standard]>=0.32", "sse-starlette>=2.1"]
+all = [
+    "scapy>=2.6",
+    "boto3>=1.35",
+    "google-cloud-storage>=2.18",
+    "google-auth>=2.35",
+    "azure-storage-blob>=12.23",
+    "azure-identity>=1.19",
+    "duckdb>=1.1",
+    "pysigma>=0.11",
+    "textual>=1.0",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "sse-starlette>=2.1",
 ]
 
 [dependency-groups]
 dev = [
-    "ruff>=0.5",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6",
+    "hypothesis>=6.120",
+    "respx>=0.21",
+    "moto[s3]>=5",
+    "jsonschema>=4.23",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pre-commit>=4",
+    "types-PyYAML",
+    "pydantic-evals>=1.0",
+    "mkdocs-material>=9.5",
+    "mkdocstrings[python]>=0.27",
 ]
+
+[project.scripts]
+gva = "gva.interfaces.cli.app:main"
+
+[project.entry-points."gva.tools"]
+nmap = "gva.tools.nmap.tool:NmapTool"
+geo = "gva.tools.geo.tool:GeoTool"
+dns = "gva.tools.dns.tool:DnsTool"
+subdomains = "gva.tools.subdomains.tool:SubdomainsTool"
+tls = "gva.tools.tls.tool:TlsTool"
+http = "gva.tools.http.tool:HttpTool"
+jwt = "gva.tools.jwt.tool:JwtTool"
+pcap = "gva.tools.pcap.tool:PcapTool"
+logs = "gva.tools.logs.tool:LogsTool"
+config = "gva.tools.config_audit.tool:ConfigAuditTool"
+hashes = "gva.tools.hashes.tool:HashesTool"
+api = "gva.tools.api.tool:ApiTool"
+score = "gva.tools.scoring.tool:ScoreTool"
+correlate = "gva.tools.scoring.correlate:CorrelateTool"
+ingest = "gva.ingest.tool:IngestTool"
+
+[project.entry-points."gva.cli"]
+intel = "gva.interfaces.cli.intel:app"
+ingest = "gva.interfaces.cli.ingest:app"
+run = "gva.interfaces.cli.run:register"
+serve = "gva.interfaces.cli.serve:register"
+tui = "gva.interfaces.cli.tui:register"
+gui = "gva.interfaces.cli.gui:register"
+
+[tool.hatch.version]
+source = "vcs"
+fallback-version = "3.0.0.dev0"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gva"]
+artifacts = ["src/gva/interfaces/web/static/**"]
 
 [tool.ruff]
 line-length = 120
-target-version = "py310"
+target-version = "py311"
 
-[tool.uv]
-package = false
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src/gva"]
+strict = true
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+markers = [
+    "network: tests that need real network access",
+    "slow: slow tests",
+]
+addopts = "-m 'not network'"
