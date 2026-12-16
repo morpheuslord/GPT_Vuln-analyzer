@@ -1,0 +1,78 @@
+"""Shared fakes: the scope guard is a stand-in so these tests do not depend on Task 3 landing."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import urlsplit
+
+import httpx
+import pytest
+
+from gva.errors import ScopeViolation
+from gva.tools.api.executor import ReplayExecutor
+from gva.tools.api.models import ApiInputs, Identity
+
+sys.path.insert(0, str(Path(__file__).parents[2] / "fixtures" / "api"))
+
+from vuln_app import VulnApp  # noqa: E402
+
+BASE = "http://api.test"
+
+
+class FakeGuard:
+    """Duck-typed ScopeGuard: allows one host, with switches for the safety gates."""
+
+    def __init__(self, hosts=("api.test",), intrusive=False, state_changing=False):
+        self.hosts, self.intrusive, self.state_changing = set(hosts), intrusive, state_changing
+
+    def check_target(self, target):
+        host = urlsplit(target).hostname or target
+        if host not in self.hosts:
+            raise ScopeViolation(f"{host} is outside the scope")
+        return SimpleNamespace(host=host, value=target)
+
+    def check_resolved(self, name, ips):
+        return None
+
+    def check_tier(self, tier):
+        if tier.value == "intrusive" and not self.intrusive:
+            raise ScopeViolation("intrusive not allowed")
+
+    def check_state_changing(self):
+        if not self.state_changing:
+            raise ScopeViolation("state changing not allowed")
+
+
+async def fake_resolve(host):
+    return ["10.0.0.5"]
+
+
+def identities(owned=False):
+    return [
+        Identity(label="anon", kind="anonymous"),
+        Identity(label="alice", token_env="ALICE_TOKEN", owned=owned, owns={"orders": ["1", "2"], "users": ["1"]}),
+        Identity(label="bob", token_env="BOB_TOKEN", owned=owned, owns={"orders": ["3"], "users": ["2"]}),
+    ]
+
+
+ENV = {"ALICE_TOKEN": "tok-alice-secret", "BOB_TOKEN": "tok-bob-secret"}
+
+
+def make_inputs(**kw):
+    base = dict(base_url=BASE, spec_path="spec.yaml", identities=identities(kw.pop("owned", False)))
+    return ApiInputs(**{**base, **kw})
+
+
+def make_executor(app=None, inputs=None, spec=None, guard=None, transport=None, **kw):
+    transport = transport or httpx.ASGITransport(app=app or VulnApp())
+    return ReplayExecutor(
+        guard or FakeGuard(), inputs or make_inputs(), spec, fake_resolve,
+        transport=transport, env=ENV, rps=1000.0, **kw,
+    )
+
+
+@pytest.fixture
+def factory():
+    return make_executor
