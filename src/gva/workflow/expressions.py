@@ -72,10 +72,10 @@ class ExpressionEvaluator:
             return self.evaluate(text, context)
         return _compile(text).search({**context, "env": self._env})
 
-    def references(self, value: Any) -> set[str]:
+    def references(self, value: Any, bare: bool = False) -> set[str]:
         """Step IDs mentioned as ``steps.<id>`` (``"*"`` when ``steps`` is used without an ID)."""
         found: set[str] = set()
-        for source in self._sources(value):
+        for source in self._sources(value, bare=bare):
             self._collect_steps(_compile(source).parsed, found)
         return found
 
