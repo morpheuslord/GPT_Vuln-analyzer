@@ -1,0 +1,292 @@
+"""The built-in TLS prober: Python's ``ssl`` plus ``cryptography``, used when testssl.sh is not installed.
+
+It is honest about its limits. It can only speak what the local OpenSSL speaks, so anything
+it cannot test goes into ``TlsObservation.skipped`` instead of being reported as passing.
+A rejected TLS 1.0 or 1.1 handshake is never read as "not offered", because a modern local
+OpenSSL refuses those versions itself (the false negative OWASP warns about).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import ipaddress
+import socket
+import ssl
+
+from cryptography import x509
+from cryptography.hazmat.primitives.asymmetric import dsa, ec, ed448, ed25519, rsa
+
+from gva.tools.tls.models import CertInfo, CipherEntry, TlsObservation, VulnResult
+from gva.tools.tls.profiles import MozillaProfile
+
+# Older suites worth knowing about even though no profile allows them.
+LEGACY_SUITES = ("AES128-SHA", "DES-CBC3-SHA", "RC4-SHA", "NULL-SHA")
+VERSIONS = (
+    ("TLSv1.3", ssl.TLSVersion.TLSv1_3),
+    ("TLSv1.2", ssl.TLSVersion.TLSv1_2),
+    ("TLSv1.1", ssl.TLSVersion.TLSv1_1),
+    ("TLSv1.0", ssl.TLSVersion.TLSv1),
+)
+NEEDS_TESTSSL = (
+    "SSLv2", "SSLv3", "OCSP stapling status", "Heartbleed", "ROBOT", "Logjam and DH parameter size", "POODLE", "FREAK",
+    "DROWN", "BEAST", "CRIME and TLS compression", "BREACH", "secure renegotiation", "LUCKY13", "ticketbleed",
+    "CCS injection", "server cipher order", "TLS 1.3 suites other than the negotiated one",
+)  # fmt: skip
+UNTESTED_VULNS = (
+    "HEARTBLEED", "ROBOT", "LOGJAM", "POODLE", "FREAK", "DROWN", "BEAST", "CRIME", "BREACH", "LUCKY13",
+    "INSECURE_RENEGOTIATION", "CLIENT_RENEGOTIATION", "CCS_INJECTION", "TICKETBLEED",
+)  # fmt: skip
+LOCAL_REFUSAL = ("NO_PROTOCOLS_AVAILABLE", "NO_CIPHERS_AVAILABLE")
+
+
+class LocalRefusal(Exception):  # noqa: N818
+    """The local OpenSSL will not build or run this probe, so nothing was learned about the server."""
+
+
+class BuiltinProber:
+    """Probes one endpoint with at most ``MAX_CONNECTIONS`` handshakes."""
+
+    MAX_CONNECTIONS = 40
+    HEADER_LIMIT = 16_384
+
+    def __init__(self, profile: MozillaProfile, timeout: float = 10.0) -> None:
+        self.profile = profile
+        self.timeout = timeout
+        self._connections = 0
+        self._port = 443
+
+    async def probe(self, host: str, port: int, ips: list[str]) -> TlsObservation:
+        """Run the blocking probes in a worker thread. Connects to a vetted IP, never re-resolving ``host``."""
+        return await asyncio.to_thread(self._probe, host, port, ips[0] if ips else host)
+
+    # ------------------------------------------------------------- plumbing
+
+    def _context(self, version: ssl.TLSVersion | None, ciphers: str, verify: bool = False) -> ssl.SSLContext:
+        """Build a client context pinned to one version. Raises ``LocalRefusal`` if OpenSSL will not."""
+        try:
+            ctx = ssl.create_default_context() if verify else ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            ctx.check_hostname = False
+            if not verify:
+                ctx.verify_mode = ssl.CERT_NONE
+            if version is not None:
+                ctx.minimum_version = version
+                ctx.maximum_version = version
+            ctx.set_ciphers(ciphers)
+        except (ValueError, ssl.SSLError) as exc:
+            raise LocalRefusal(str(exc)) from exc
+        return ctx
+
+    def _connect(self, ctx: ssl.SSLContext, host: str, ip: str) -> ssl.SSLSocket:
+        if self._connections >= self.MAX_CONNECTIONS:
+            raise LocalRefusal("connection budget used up")
+        self._connections += 1
+        raw = socket.create_connection((ip, self._port), timeout=self.timeout)
+        try:
+            name = None if self._is_ip(host) else host
+            return ctx.wrap_socket(raw, server_hostname=name)
+        except BaseException:
+            raw.close()
+            raise
+
+    @staticmethod
+    def _is_ip(text: str) -> bool:
+        try:
+            ipaddress.ip_address(text)
+        except ValueError:
+            return False
+        return True
+
+    # ---------------------------------------------------------------- probe
+
+    def _probe(self, host: str, port: int, ip: str) -> TlsObservation:
+        self._port, self._connections = port, 0
+        obs = TlsObservation(engine="builtin", engine_version=f"python-ssl/{ssl.OPENSSL_VERSION}")
+        obs.skipped = [f"{check}: requires testssl.sh" for check in NEEDS_TESTSSL]
+        obs.protocols.update({"SSLv2": None, "SSLv3": None})
+        obs.vulnerabilities = {name: VulnResult() for name in UNTESTED_VULNS}
+        leaf_der: bytes | None = None
+        for name, version in VERSIONS:
+            offered, der = self._protocol(obs, name, version, host, ip)
+            obs.protocols[name] = offered
+            leaf_der = leaf_der or der
+        if all(v is None for v in obs.protocols.values()):
+            obs.skipped.append("connection: nothing could be negotiated with the server")
+            return obs
+        if leaf_der:
+            obs.certificate = self._certificate(leaf_der)
+            self._verify_chain(obs, host, ip)
+        if obs.protocols.get("TLSv1.2"):
+            self._suites(obs, host, ip)
+        self._hsts(obs, host, ip)
+        return obs
+
+    def _protocol(
+        self, obs: TlsObservation, name: str, version: ssl.TLSVersion, host: str, ip: str
+    ) -> tuple[bool | None, bytes | None]:
+        legacy = name in {"TLSv1.0", "TLSv1.1"}
+        try:
+            ctx = self._context(version, "ALL:@SECLEVEL=0" if legacy else "DEFAULT:@SECLEVEL=0")
+            with self._connect(ctx, host, ip) as sock:
+                cipher = sock.cipher()
+                if name == "TLSv1.3" and cipher:
+                    obs.ciphers["TLSv1.3"] = [CipherEntry(name=cipher[0], bits=cipher[2], forward_secrecy=True)]
+                return True, sock.getpeercert(binary_form=True)
+        except LocalRefusal as exc:
+            obs.skipped.append(f"protocol {name}: the local OpenSSL cannot test it ({exc})")
+            return None, None
+        except ssl.SSLError as exc:
+            reason = getattr(exc, "reason", "") or str(exc)
+            if any(tag in reason.upper() for tag in LOCAL_REFUSAL) or legacy:
+                obs.skipped.append(
+                    f"protocol {name}: a failed handshake cannot be told apart from the local OpenSSL refusing it"
+                )
+                return None, None
+            return False, None
+        except ConnectionResetError:
+            # Servers often reset on a version they do not speak; only the old versions are ambiguous.
+            if legacy:
+                obs.skipped.append(f"protocol {name}: the connection was reset, which the local OpenSSL cannot explain")
+                return None, None
+            return False, None
+        except (OSError, TimeoutError) as exc:
+            obs.skipped.append(f"protocol {name}: the connection failed ({type(exc).__name__})")
+            return None, None
+
+    def _suites(self, obs: TlsObservation, host: str, ip: str) -> None:
+        accepted: list[CipherEntry] = []
+        missing: list[str] = []
+        rejected: set[str] = set()
+        for suite in dict.fromkeys((*self.profile.tls12_ciphers, *LEGACY_SUITES)):
+            try:
+                ctx = self._context(ssl.TLSVersion.TLSv1_2, f"{suite}:@SECLEVEL=0")
+                with self._connect(ctx, host, ip) as sock:
+                    cipher = sock.cipher()
+                    accepted.append(
+                        CipherEntry(name=suite, bits=cipher[2] if cipher else None, forward_secrecy="DHE" in suite)
+                    )
+            except LocalRefusal:
+                missing.append(suite)
+            except (ssl.SSLError, OSError, TimeoutError):
+                rejected.add(suite)
+        obs.ciphers["TLSv1.2"] = accepted
+        if missing:
+            obs.skipped.append(f"{len(missing)} suites the local OpenSSL does not provide were not tested: {', '.join(missing)}")
+        obs.skipped.append("TLS 1.2 suites outside the profile and the short legacy list were not enumerated")
+        if any("DES-CBC3" in c.name for c in accepted):
+            obs.vulnerabilities["SWEET32"] = VulnResult(vulnerable=True, detail="a 3DES suite is accepted")
+        elif "DES-CBC3-SHA" in rejected:
+            obs.vulnerabilities["SWEET32"] = VulnResult(vulnerable=False, detail="DES-CBC3-SHA was refused")
+        else:
+            obs.skipped.append("SWEET32: 3DES could not be tested locally")
+        if any("RC4" in c.name for c in accepted):
+            obs.vulnerabilities["RC4"] = VulnResult(vulnerable=True, detail="an RC4 suite is accepted")
+        elif "RC4-SHA" in rejected:
+            obs.vulnerabilities["RC4"] = VulnResult(vulnerable=False, detail="RC4-SHA was refused")
+        else:
+            obs.skipped.append("RC4: could not be tested locally")
+
+    def _verify_chain(self, obs: TlsObservation, host: str, ip: str) -> None:
+        cert = obs.certificate
+        if cert is None:
+            return
+        try:
+            ctx = self._context(None, "DEFAULT", verify=True)
+            with self._connect(ctx, host, ip) as sock:
+                cert.chain_trusted = True
+                getter = getattr(sock, "get_verified_chain", None)
+                if getter is None:
+                    obs.skipped.append("chain details: needs Python 3.13 or testssl.sh")
+                    return
+                for der in getter()[1:-1]:
+                    parsed = x509.load_der_x509_certificate(bytes(der))
+                    text = parsed.signature_algorithm_oid._name.lower()
+                    if "md5" in text or "sha1" in text:
+                        cert.chain_issues.append(f"an intermediate is signed with {text}")
+        except ssl.SSLCertVerificationError as exc:
+            cert.chain_trusted = False
+            cert.chain_issues.append(exc.verify_message[:200])
+        except (LocalRefusal, ssl.SSLError, OSError, TimeoutError, ValueError, TypeError):
+            obs.skipped.append("chain trust: the verifying handshake did not complete")
+
+    # ---------------------------------------------------------- certificate
+
+    @staticmethod
+    def _certificate(der: bytes) -> CertInfo | None:
+        try:
+            cert = x509.load_der_x509_certificate(der)
+        except ValueError:
+            return None
+        info = CertInfo(not_before=cert.not_valid_before_utc, not_after=cert.not_valid_after_utc)
+        cns = cert.subject.get_attributes_for_oid(x509.NameOID.COMMON_NAME)
+        info.subject_cn = str(cns[0].value) if cns else None
+        info.issuer = cert.issuer.rfc4514_string()[:300]
+        with contextlib.suppress(x509.ExtensionNotFound):
+            ext = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+            info.sans = [str(n) for n in ext.get_values_for_type(x509.DNSName)][:200]
+            info.sans += [str(n) for n in ext.get_values_for_type(x509.IPAddress)][:50]
+        key = cert.public_key()
+        if isinstance(key, rsa.RSAPublicKey):
+            info.key_type, info.key_bits = "RSA", key.key_size
+        elif isinstance(key, ec.EllipticCurvePublicKey):
+            info.key_type, info.key_bits = "EC", key.curve.key_size
+        elif isinstance(key, dsa.DSAPublicKey):
+            info.key_type, info.key_bits = "DSA", key.key_size
+        elif isinstance(key, ed25519.Ed25519PublicKey):
+            info.key_type, info.key_bits = "Ed25519", 256
+        elif isinstance(key, ed448.Ed448PublicKey):
+            info.key_type, info.key_bits = "Ed448", 456
+        oid = cert.signature_algorithm_oid
+        info.sig_alg = getattr(oid, "_name", oid.dotted_string)
+        return info
+
+    # ----------------------------------------------------------------- HSTS
+
+    def _hsts(self, obs: TlsObservation, host: str, ip: str) -> None:
+        """One HEAD request over a fresh handshake to the pinned address. HEAD is a safe method."""
+        try:
+            ctx = self._context(None, "DEFAULT:@SECLEVEL=0")
+            with self._connect(ctx, host, ip) as sock:
+                request = f"HEAD / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: gva\r\nConnection: close\r\n\r\n"
+                sock.sendall(request.encode("ascii", "ignore"))
+                data = b""
+                while b"\r\n\r\n" not in data and len(data) < self.HEADER_LIMIT:
+                    chunk = sock.recv(4096)
+                    if not chunk:
+                        break
+                    data += chunk
+        except (LocalRefusal, ssl.SSLError, OSError, TimeoutError):
+            obs.skipped.append("HSTS: the HTTPS request did not complete")
+            return
+        values = [
+            line.split(":", 1)[1].strip()
+            for line in data.decode("latin-1").split("\r\n")[1:]
+            if line.lower().startswith("strict-transport-security:")
+        ]
+        if not values:
+            if data.startswith(b"HTTP/"):
+                obs.hsts_max_age, obs.hsts_include_subdomains, obs.hsts_preload = 0, False, False
+            else:
+                obs.skipped.append("HSTS: the server did not answer HTTP")
+            return
+        obs.hsts_max_age, obs.hsts_include_subdomains, obs.hsts_preload = self.parse_hsts(values[0])
+        if len(values) > 1:
+            obs.skipped.append("HSTS: more than one header was sent; only the first was read")
+
+    @staticmethod
+    def parse_hsts(value: str) -> tuple[int | None, bool, bool]:
+        """Return (max-age, includeSubDomains, preload). max-age is None when missing or not a number."""
+        max_age: int | None = None
+        include = preload = False
+        for part in value[:1000].split(";"):
+            token = part.strip().lower()
+            if token.startswith("max-age="):
+                digits = token.split("=", 1)[1].strip().strip('"')
+                if max_age is None and digits.isdigit() and len(digits) < 12:
+                    max_age = int(digits)
+            elif token == "includesubdomains":
+                include = True
+            elif token == "preload":
+                preload = True
+        return max_age, include, preload
+
