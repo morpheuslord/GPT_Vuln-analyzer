@@ -82,3 +82,8 @@ def test_style_applies_to_text_not_markup():
 
 def test_truncated_escape_at_the_cut_does_not_leak():
     assert "\x1b" not in Safe.clean("a" * 10 + "\x1b[3", limit=10)
+
+
+def test_oneline_flattens_newlines_and_tabs():
+    assert Safe.clean("a\nb\tc", oneline=True) == "a b c"
+    assert Safe.text("a\nb", oneline=True).plain == "a b"

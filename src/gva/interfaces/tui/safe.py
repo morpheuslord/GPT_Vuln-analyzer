@@ -31,8 +31,11 @@ class Safe:
     _INVISIBLES: ClassVar[re.Pattern[str]] = re.compile(r"[​-‏‪-‮⁠-⁩﻿]")
 
     @classmethod
-    def clean(cls, value: Any, limit: int | None = None) -> str:
-        """Return ``value`` as a plain string with escapes, controls and invisibles removed."""
+    def clean(cls, value: Any, limit: int | None = None, oneline: bool = False) -> str:
+        """Return ``value`` as a plain string with escapes, controls and invisibles removed.
+
+        ``oneline`` also turns newlines and tabs into spaces, for table cells and grid labels.
+        """
         cap = cls.DEFAULT_LIMIT if limit is None else limit
         if value is None:
             return ""
@@ -46,6 +49,8 @@ class Safe:
         text = cls._ESCAPES.sub("", text)
         text = cls._CONTROLS.sub("", text)
         text = cls._INVISIBLES.sub("", text)
+        if oneline:
+            text = text.replace("\n", " ").replace("\t", " ")
         # Lone surrogates cannot be encoded by the terminal driver.
         text = text.encode("utf-8", errors="replace").decode("utf-8", errors="replace")
         if len(text) > cap or len(value) > cap * 2:
@@ -54,6 +59,6 @@ class Safe:
         return text
 
     @classmethod
-    def text(cls, value: Any, limit: int | None = None, style: str = "") -> Text:
+    def text(cls, value: Any, limit: int | None = None, style: str = "", oneline: bool = False) -> Text:
         """Return ``value`` as a literal ``Text``; brackets are never read as markup."""
-        return Text(cls.clean(value, limit), style=style)
+        return Text(cls.clean(value, limit, oneline), style=style)
