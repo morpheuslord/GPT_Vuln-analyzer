@@ -204,6 +204,8 @@ class FakeBackend(TuiBackend):
         ]
         try:
             for event in script:
+                if event.run_id == "x":
+                    event = event.model_copy(update={"run_id": run_id})  # noqa: PLW2901
                 await events.publish(event)
                 await asyncio.sleep(0)
             if self.gate is not None:

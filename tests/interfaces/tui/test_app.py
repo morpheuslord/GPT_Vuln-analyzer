@@ -183,7 +183,7 @@ async def test_hostile_tool_names_render_literally():
         plain = app.query_one(LaunchView).description_plain
         assert "[bold red]x[/]" in plain
         assert "[link=http://evil]hi[/link]" in plain
-        assert "\x1b" not in plain and "‮" not in plain and "pwn" not in plain.replace("[link", "")
+        assert "\x1b" not in plain and "‮" not in plain and "pwn" not in plain
 
 
 async def test_no_tools_shows_empty_state():
@@ -249,11 +249,11 @@ async def test_event_flood_stays_bounded_and_finishes():
     async with app.run_test(size=(120, 40)) as pilot:
         await pilot.pause()
         app.query_one("#fld0", Input).value = "example.com"
-        # events carry a run id the state does not know yet, so adopt it first
         await pilot.press("ctrl+r")
         await finish(app, pilot)
         assert app.result is not None
-        assert len(app.run_state.notes) <= 500
+        assert len(app.run_state.notes) == 500
+        assert app.run_state.dropped_notes == 2500
 
 
 async def test_events_for_other_runs_do_not_touch_the_grid():
