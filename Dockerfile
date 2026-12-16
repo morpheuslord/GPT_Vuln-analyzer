@@ -3,7 +3,7 @@
 #
 #   docker build -t gva .
 #   docker run --rm gva --version
-#   docker run --rm -p 8787:8787 -e GVA_API_TOKEN=... gva serve --host 0.0.0.0
+#   docker run --rm -p 8000:8000 -e GVA_API_TOKEN=... gva serve --host 0.0.0.0
 #
 # The container runs as the unprivileged "gva" user, which covers nmap profiles 1-4 (TCP connect).
 # Root-only nmap profiles (SYN scans, OS detection, profiles 5-10) need raw sockets. Opt in per run,
@@ -76,6 +76,6 @@ ENV GVA_DATA_DIR=/data \
     PYTHONUNBUFFERED=1
 WORKDIR /work
 VOLUME ["/data"]
-EXPOSE 8787
+EXPOSE 8000
 ENTRYPOINT ["gva"]
 CMD ["--help"]
