@@ -99,6 +99,13 @@ class LogSource(ABC):
     def open(self, ref: ObjectRef) -> AsyncIterator[bytes]:
         """Yield the object's raw bytes in chunks. Decompression and size caps happen downstream."""
 
+    async def preflight(self) -> str:
+        """Check the credentials before any read and return the identity to show the user.
+
+        Cloud sources override this to call ``GetCallerIdentity`` or its equivalent.
+        """
+        return self.identity()
+
     async def list_children(self, prefix: str) -> list[str]:
         """Child "folders" directly under ``prefix`` (each ending in ``/``), for partition planning.
 

@@ -75,3 +75,22 @@ def test_botocore_event_handler_uses_operation_model() -> None:
 def test_botocore_event_without_model_is_refused() -> None:
     with pytest.raises(ReadOnlyViolation):
         ReadOnlyGuard().on_botocore_event(params={})
+
+
+@pytest.mark.parametrize(
+    ("service", "operation"), [("sso", "GetRoleCredentials"), ("sso-oidc", "CreateToken"), ("sts", "AssumeRoleWithWebIdentity")]
+)
+def test_sdk_credential_calls_allowed_only_for_their_service(service: str, operation: str) -> None:
+    ReadOnlyGuard().check_operation(service, operation)
+    with pytest.raises(ReadOnlyViolation):
+        ReadOnlyGuard().check_operation("s3", operation)
+
+
+def test_before_call_handler_checks_without_double_recording() -> None:
+    guard = ReadOnlyGuard()
+    model = SimpleNamespace(name="GetObject", service_model=SimpleNamespace(service_name="s3"))
+    guard.on_botocore_event(model=model)
+    guard.on_botocore_request(model=model)
+    assert guard.calls == ["s3:GetObject"]
+    with pytest.raises(ReadOnlyViolation):
+        guard.on_botocore_request(model=SimpleNamespace(name="PutObject", service_model=model.service_model))

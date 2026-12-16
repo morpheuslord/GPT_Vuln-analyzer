@@ -36,6 +36,12 @@ class ReadOnlyGuard:
             "AssumeRole",
         }
     )
+    # Calls the SDK's own credential providers make to turn an SSO login or a web identity
+    # token into temporary keys. They read credentials and change nothing, but they go through
+    # the same hooked session, so without them SSO profiles could not work at all.
+    AWS_CREDENTIAL_OPERATIONS: ClassVar[frozenset[str]] = frozenset(
+        {"sso:GetRoleCredentials", "sso-oidc:CreateToken", "sts:AssumeRoleWithWebIdentity"}
+    )
     HTTP_METHODS: ClassVar[frozenset[str]] = frozenset({"GET", "HEAD"})
 
     def __init__(self) -> None:
@@ -43,7 +49,8 @@ class ReadOnlyGuard:
 
     def check_operation(self, service: str, operation: str) -> None:
         """Refuse any AWS operation outside the allowlist. Names are compared exactly."""
-        if operation not in self.AWS_OPERATIONS:
+        allowed = operation in self.AWS_OPERATIONS or f"{service}:{operation}" in self.AWS_CREDENTIAL_OPERATIONS
+        if not allowed:
             raise ReadOnlyViolation(
                 f"refused {service}:{operation or '(unnamed)'}: GVA only reads logs and never changes the account"
             )
@@ -68,3 +75,11 @@ class ReadOnlyGuard:
         if model is None:
             raise ReadOnlyViolation("refused an AWS call without an operation model")
         self.check_operation(model.service_model.service_name, model.name)
+
+    def on_botocore_request(self, model: Any = None, **_: Any) -> None:
+        """botocore ``before-call`` handler: the same check, without recording the call twice."""
+        if model is None:
+            raise ReadOnlyViolation("refused an AWS call without an operation model")
+        calls = len(self.calls)
+        self.check_operation(model.service_model.service_name, model.name)
+        del self.calls[calls:]
