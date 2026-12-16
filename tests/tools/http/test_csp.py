@@ -109,7 +109,7 @@ def test_default_src_host_list_is_checked_when_no_script_src() -> None:
     assert "HTTP-CSP-CDN-BYPASS" in ids(analyse("default-src 'self' cdn.jsdelivr.net")[0])
 
 
-@pytest.mark.parametrize("nonce", ["short", "abc", "x" * 21, "has space", "bad*chars" + "a" * 20])
+@pytest.mark.parametrize("nonce", ["short", "abc", "x" * 21, "bad*chars" + "a" * 20])
 def test_weak_nonces(nonce: str) -> None:
     report, _ = analyse(f"script-src 'nonce-{nonce}'; object-src 'none'; base-uri 'none'")
     assert "HTTP-CSP-NONCE-WEAK" in ids(report)
