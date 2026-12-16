@@ -136,9 +136,9 @@ async def test_redirect_not_followed_and_offsite_location_noted():
     route = respx.get(f"{BASE}/v2/orders/1").mock(
         return_value=httpx.Response(302, headers={"location": "http://evil.example/x"}))
     evil = respx.get("http://evil.example/x").mock(return_value=httpx.Response(200))
-    ex = make_executor(transport=httpx.MockTransport(lambda r: respx.mock.handler(r) if False else httpx.Response(302, headers={"location": "http://evil.example/x"})))
+    ex = make_executor(transport="default")
     rec = await ex.execute(req())
-    assert rec.status == 302 and not evil.called and not route.called
+    assert rec.status == 302 and route.called and not evil.called
     assert any("evil.example" in r for r in ex.refusals)
 
 

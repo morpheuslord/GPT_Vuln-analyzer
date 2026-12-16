@@ -66,7 +66,10 @@ def make_inputs(**kw):
 
 
 def make_executor(app=None, inputs=None, spec=None, guard=None, transport=None, **kw):
-    transport = transport or httpx.ASGITransport(app=app or VulnApp())
+    if transport is None:
+        transport = httpx.ASGITransport(app=app or VulnApp())
+    elif transport == "default":
+        transport = None  # real httpx transport, so respx can intercept it
     return ReplayExecutor(
         guard or FakeGuard(), inputs or make_inputs(), spec, fake_resolve,
         transport=transport, env=ENV, rps=1000.0, **kw,
