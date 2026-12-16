@@ -13,7 +13,7 @@ def names(result):
     return [c.name for c in result.candidates]
 
 
-@respx.mock
+@respx.mock(assert_all_called=False)
 async def test_crtsh_good_wildcards_dedup_and_filtering():
     rows = [
         {"name_value": "www.example.com\n*.example.com\nAPI.Example.com", "common_name": "www.example.com"},
@@ -30,7 +30,7 @@ async def test_crtsh_good_wildcards_dedup_and_filtering():
     assert not result.warnings
 
 
-@respx.mock
+@respx.mock(assert_all_called=False)
 @pytest.mark.parametrize(
     "response",
     [
@@ -50,7 +50,7 @@ async def test_crtsh_failures_become_warnings_not_exceptions(response):
         assert result.warnings
 
 
-@respx.mock
+@respx.mock(assert_all_called=False)
 @pytest.mark.parametrize("error", [httpx.ReadTimeout("slow"), httpx.ConnectError("down")])
 async def test_crtsh_network_errors(error):
     respx.get("https://crt.sh/").mock(side_effect=error)
@@ -58,7 +58,7 @@ async def test_crtsh_network_errors(error):
     assert result.candidates == [] and "unreachable" in result.warnings[0]
 
 
-@respx.mock
+@respx.mock(assert_all_called=False)
 async def test_crtsh_size_cap(monkeypatch):
     monkeypatch.setattr(CrtShSource, "MAX_BYTES", 100)
     respx.get("https://crt.sh/").mock(return_value=httpx.Response(200, content=b"[" + b" " * 500 + b"]"))

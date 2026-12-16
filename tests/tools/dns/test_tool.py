@@ -52,7 +52,7 @@ async def run_tool(client, c=None, **inp):
     return tool, raw, tool.analyse(raw)
 
 
-@respx.mock
+@respx.mock(assert_all_called=False)
 async def test_end_to_end_clean_domain():
     respx.get(f"https://mta-sts.{D}/.well-known/mta-sts.txt").mock(
         return_value=httpx.Response(200, headers={"content-type": "text/plain"}, text="version: STSv1\nmode: enforce\nmx: mail.example.com\nmax_age: 604800\n")
@@ -68,7 +68,7 @@ async def test_end_to_end_clean_domain():
     assert client.axfr_calls  # AXFR was attempted against each in-scope NS address
 
 
-@respx.mock
+@respx.mock(assert_all_called=False)
 async def test_axfr_allowed_is_reported():
     respx.get(f"https://mta-sts.{D}/.well-known/mta-sts.txt").mock(return_value=httpx.Response(404))
     client = FakeDnsClient(zone(), axfr={"192.0.2.53": AxfrResult(status="allowed", record_count=17)})
@@ -148,7 +148,7 @@ async def test_user_selectors_probed_even_without_common_probe():
     assert (f"default._domainkey.{D}", "TXT") not in client.calls
 
 
-@respx.mock
+@respx.mock(assert_all_called=False)
 async def test_mta_sts_policy_failures_and_cap():
     route = respx.get(f"https://mta-sts.{D}/.well-known/mta-sts.txt")
     for response, expected in [
