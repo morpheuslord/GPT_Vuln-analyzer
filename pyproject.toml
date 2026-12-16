@@ -109,8 +109,6 @@ artifacts = ["src/gva/interfaces/web/static/**"]
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-# Old v2 code is still in the repo; this goes away when it is deleted.
-extend-exclude = ["components", "package", "gpt_vuln.py", "GVA_gui.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
