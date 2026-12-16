@@ -1,0 +1,197 @@
+name: Release
+
+# Tag v3.0.0a1 -> TestPyPI, :edge image, GitHub pre-release.
+# Tag v3.0.0   -> PyPI, :3.0.0 / :3.0 / :3 / :latest image, GitHub release.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/morpheuslord/gva
+
+jobs:
+  meta:
+    name: Classify tag
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      final: ${{ steps.v.outputs.final }}
+    steps:
+      - id: v
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          if [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "final=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "final=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  dist:
+    name: Build web assets, sdist and wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # hatch-vcs reads the version from the tag
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build the web UI
+        run: |
+          if [ -f web/package.json ]; then
+            cd web
+            npm ci
+            npm run build   # writes into src/gva/interfaces/web/static
+          else
+            echo "No web/ folder in this tag, building without the web UI."
+          fi
+      - uses: astral-sh/setup-uv@v5
+      - name: Generate THIRD_PARTY_NOTICES
+        run: |
+          uv sync --all-extras --no-dev
+          uv run python scripts/generate_notices.py THIRD_PARTY_NOTICES
+      - run: uv build
+      - name: Check the wheel carries the web assets
+        run: |
+          if [ -f web/package.json ]; then
+            unzip -l dist/*.whl | grep -q "gva/interfaces/web/static/index.html"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: |
+            dist/
+            THIRD_PARTY_NOTICES
+
+  publish-testpypi:
+    name: Publish to TestPyPI
+    needs: [meta, dist]
+    if: needs.meta.outputs.final == 'false'
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write   # trusted publishing, no API token stored
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          packages-dir: dist/
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: [meta, dist]
+    if: needs.meta.outputs.final == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+
+  image:
+    name: Build and push the container image
+    needs: [meta, dist]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: .
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=${{ needs.meta.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ needs.meta.outputs.final }}
+            type=semver,pattern={{major}},enable=${{ needs.meta.outputs.final }}
+            type=raw,value=latest,enable=${{ needs.meta.outputs.final }}
+            type=raw,value=edge,enable=${{ needs.meta.outputs.final == 'false' }}
+      - id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: GVA_VERSION=${{ needs.meta.outputs.version }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  github-release:
+    name: GitHub Release
+    needs: [meta, publish-testpypi, publish-pypi, image]
+    # Run when the image built and whichever publish job applied to this tag succeeded.
+    if: ${{ !cancelled() && needs.image.result == 'success' && (needs.publish-testpypi.result == 'success' || needs.publish-pypi.result == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: artifacts
+      - name: Pull this version's notes out of CHANGELOG.md
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            # Pre-releases usually have no section of their own: fall back to Unreleased.
+            awk '/^## \[Unreleased\]/ { on = 1; next } on && /^## \[/ { exit } on { print }' CHANGELOG.md > notes.md
+          fi
+          if [ ! -s notes.md ]; then
+            echo "No changelog entry found for ${VERSION}" >&2
+            exit 1
+          fi
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FINAL: ${{ needs.meta.outputs.final }}
+        run: |
+          flags=()
+          if [ "$FINAL" != "true" ]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file notes.md \
+            "${flags[@]}" \
+            artifacts/dist/* artifacts/THIRD_PARTY_NOTICES
