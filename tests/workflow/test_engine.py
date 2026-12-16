@@ -262,12 +262,12 @@ async def test_mfa_token_reaches_declaring_tools_only_and_never_leaks(rig: Rig) 
     wf = rig.workflow(
         [
             {"id": "i", "tool": "ingest", "with": {"uri": "s3://b/p"}},
-            {"id": "l", "tool": "lister", "with": {"domain": "${{ inputs.mfa_token }}"}},
+            {"id": "l", "tool": "lister", "with": {"domain": "x${{ inputs.mfa_token }}"}},
         ]
     )
     outcome = await rig.engine().run_detailed(wf, inputs={"mfa_token": token}, events=rig.bus)  # type: ignore[arg-type]
     assert outcome.steps["i"].output["has_mfa"] is True
-    assert ListerTool.tracker.calls[0].domain == ""  # expressions cannot read the token
+    assert ListerTool.tracker.calls[0].domain == "x"  # expressions cannot read the token
     blob = outcome.result.model_dump_json() + "".join(e.model_dump_json() for e in rig.bus.events)
     assert token not in blob
     assert StateStore(rig.tmp / "state.db").get_cursor("s3://b/p") == "cursor-2"
