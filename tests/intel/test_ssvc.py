@@ -125,10 +125,8 @@ def test_proposal_without_evidence_or_for_known_value_is_ignored() -> None:
 
 def test_llm_proposal_cannot_touch_exploitation_or_mission_or_use_junk() -> None:
     base = tree.conservative_inputs(exploitation=Exploitation.NONE)
-    merged = tree.merge_proposal(
-        base, {"exploitation": "active", "mission_wellbeing": "low", "technical_impact": "huge", "automatable": 5},  # type: ignore[dict-item]
-        evidence=True,
-    )
+    proposal: dict = {"exploitation": "active", "mission_wellbeing": "low", "technical_impact": "huge", "automatable": 5}
+    merged = tree.merge_proposal(base, proposal, evidence=True)
     assert merged.exploitation is Exploitation.NONE and merged.mission_wellbeing is MissionWellbeing.MEDIUM
     assert merged.technical_impact is TechnicalImpact.TOTAL and merged.automatable is Automatable.YES
 
