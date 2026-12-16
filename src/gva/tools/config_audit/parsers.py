@@ -1,0 +1,273 @@
+"""Parsers that turn configuration text into the vendor-neutral model."""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+import shlex
+from abc import ABC, abstractmethod
+from typing import Any
+
+from gva.tools.config_audit.model import MAX_RULE_TEXT, FirewallPolicy, FwRule
+from gva.tools.config_audit.spaces import UNIVERSE, Box, IntervalSet
+
+MAX_LINE = 64 * 1024
+V4_BASE = 0xFFFF00000000
+
+PROTOCOLS = {
+    "icmp": 1, "tcp": 6, "udp": 17, "gre": 47, "esp": 50, "ah": 51,
+    "icmpv6": 58, "ipv6-icmp": 58, "sctp": 132, "udplite": 136,
+}  # fmt: skip
+SERVICES = {
+    "ssh": 22, "telnet": 23, "smtp": 25, "domain": 53, "dns": 53, "http": 80, "www": 80, "ntp": 123,
+    "https": 443, "imap": 143, "imaps": 993, "pop3": 110, "pop3s": 995, "ftp": 21, "snmp": 161,
+    "ldap": 389, "ldaps": 636, "mysql": 3306, "postgresql": 5432, "bootps": 67, "bootpc": 68,
+}  # fmt: skip
+
+
+class FieldCodec:
+    """Turns textual match values (addresses, ports, protocols, states) into interval sets.
+
+    Interface and state names are interned to integers, one table per dimension, so the
+    algebra only ever sees numbers. One codec is used per parsed file.
+    """
+
+    def __init__(self) -> None:
+        self._names: dict[str, dict[str, int]] = {"iif": {}, "oif": {}, "state": {}}
+
+    def ip_set(self, text: str) -> IntervalSet:
+        ranges: list[tuple[int, int]] = []
+        for part in text.split(","):
+            part = part.strip()
+            if not part:
+                raise ValueError("empty address")
+            if "-" in part and "/" not in part:
+                lo_text, hi_text = part.split("-", 1)
+                lo, hi = ipaddress.ip_address(lo_text), ipaddress.ip_address(hi_text)
+                if lo.version != hi.version or int(lo) > int(hi):
+                    raise ValueError(f"bad address range {part!r}")
+                base = V4_BASE if lo.version == 4 else 0
+                ranges.append((base + int(lo), base + int(hi)))
+                continue
+            net = ipaddress.ip_network(part, strict=False)
+            if net.prefixlen == 0:
+                return IntervalSet.full(UNIVERSE["src"])
+            base = V4_BASE if net.version == 4 else 0
+            ranges.append((base + int(net.network_address), base + int(net.broadcast_address)))
+        return IntervalSet.of(*ranges)
+
+    def port_set(self, text: str) -> IntervalSet:
+        ranges: list[tuple[int, int]] = []
+        for part in text.strip("{} ").split(","):
+            part = part.strip()
+            if not part:
+                continue
+            sep = ":" if ":" in part else "-" if "-" in part else None
+            if sep:
+                lo_text, hi_text = part.split(sep, 1)
+                lo = self._port(lo_text) if lo_text else 0
+                hi = self._port(hi_text) if hi_text else 65535
+            else:
+                lo = hi = self._port(part)
+            if lo > hi:
+                raise ValueError(f"reversed port range {part!r}")
+            ranges.append((lo, hi))
+        if not ranges:
+            raise ValueError("empty port list")
+        return IntervalSet.of(*ranges)
+
+    @staticmethod
+    def _port(text: str) -> int:
+        text = text.strip().lower()
+        value = int(text) if text.isdigit() else SERVICES[text]
+        if not 0 <= value <= 65535:
+            raise ValueError(f"port out of range: {value}")
+        return value
+
+    @staticmethod
+    def proto_set(text: str) -> IntervalSet:
+        text = text.strip().lower()
+        if text in ("all", "any", "0"):
+            return IntervalSet.full(UNIVERSE["proto"])
+        value = int(text) if text.isdigit() else PROTOCOLS[text]
+        if not 0 <= value <= 255:
+            raise ValueError(f"protocol out of range: {value}")
+        return IntervalSet.of((value, value))
+
+    def named_set(self, dim: str, text: str) -> IntervalSet:
+        """Interface or connection-state names; a trailing ``+`` or ``*`` wildcard is not modelled."""
+        table = self._names[dim]
+        ids = []
+        for name in (n.strip().upper() if dim == "state" else n.strip() for n in text.split(",")):
+            if not name or name.endswith(("+", "*")):
+                raise ValueError(f"unsupported name {name!r}")
+            ids.append(table.setdefault(name, len(table) + 1))
+        return IntervalSet.of(*((i, i) for i in ids))
+
+    @staticmethod
+    def negate(dim: str, values: IntervalSet) -> IntervalSet:
+        return values.complement(UNIVERSE[dim])
+
+
+class ConfigParser(ABC):
+    """A parser for one configuration format."""
+
+    @abstractmethod
+    def parse(self, text: str) -> Any:
+        """Parse ``text``. Bad lines become warnings; the parser itself never raises on content."""
+
+
+class RuleParser(ConfigParser):
+    """Shared plumbing for firewall parsers: rule numbering and warnings."""
+
+    def parse(self, text: str) -> FirewallPolicy:
+        raise NotImplementedError
+
+    @staticmethod
+    def _make_rule(
+        policy: FirewallPolicy, table: str, chain: str, action: str, dims: dict[str, IntervalSet],
+        opaque: bool, line_no: int, text: str,
+    ) -> None:  # fmt: skip
+        target = policy.chain(table, chain)
+        target.rules.append(
+            FwRule(
+                index=policy.rule_count,
+                table=table,
+                chain=chain,
+                position=len(target.rules) + 1,
+                action=action,
+                box=Box.with_dims(**dims),
+                opaque=opaque,
+                line_no=line_no,
+                text=text[:MAX_RULE_TEXT],
+            )
+        )
+
+
+class IptablesParser(RuleParser):
+    """Reads ``iptables-save`` / ``ip6tables-save`` output."""
+
+    # Modules whose options are fully modelled; anything else makes the rule opaque.
+    KNOWN_MODULES = frozenset({"tcp", "udp", "multiport", "state", "conntrack", "comment"})
+    TERMINAL = {"ACCEPT": "accept", "DROP": "drop", "REJECT": "reject"}
+    OPTION_DIMS = {
+        "-s": "src", "--source": "src", "--src": "src",
+        "-d": "dst", "--destination": "dst", "--dst": "dst",
+        "-p": "proto", "--protocol": "proto",
+        "-i": "iif", "--in-interface": "iif",
+        "-o": "oif", "--out-interface": "oif",
+        "--sport": "sport", "--source-port": "sport", "--sports": "sport", "--source-ports": "sport",
+        "--dport": "dport", "--destination-port": "dport", "--dports": "dport", "--destination-ports": "dport",
+        "--state": "state", "--ctstate": "state",
+    }  # fmt: skip
+
+    def parse(self, text: str) -> FirewallPolicy:
+        policy = FirewallPolicy(source="iptables")
+        table = "filter"
+        for line_no, raw in enumerate(text.splitlines(), start=1):
+            line = raw.strip().replace("\x00", "")
+            if not line or line.startswith("#") or line == "COMMIT":
+                continue
+            if len(line) > MAX_LINE:
+                policy.warnings.append(f"line {line_no}: skipped, longer than {MAX_LINE} bytes")
+                continue
+            if line.startswith("*"):
+                table = line[1:].strip() or "filter"
+            elif line.startswith(":"):
+                parts = line[1:].split()
+                if len(parts) >= 2 and parts[1] != "-":
+                    policy.chain(table, parts[0]).policy = parts[1].lower()
+                elif parts:
+                    policy.chain(table, parts[0])
+            elif line.startswith(("-A ", "--append ")):
+                self._parse_rule(policy, table, line, line_no)
+            else:
+                policy.warnings.append(f"line {line_no}: not understood")
+        return policy
+
+    def _parse_rule(self, policy: FirewallPolicy, table: str, line: str, line_no: int) -> None:
+        try:
+            tokens = shlex.split(line)
+        except ValueError:
+            policy.warnings.append(f"line {line_no}: unbalanced quotes")
+            return
+        chain = tokens[1] if len(tokens) > 1 else ""
+        if not chain:
+            policy.warnings.append(f"line {line_no}: rule without a chain")
+            return
+        codec = FieldCodec()
+        dims: dict[str, IntervalSet] = {}
+        opaque = False
+        action = "none"
+        negate = False
+        i = 2
+        while i < len(tokens):
+            tok = tokens[i]
+            i += 1
+            if tok == "!":
+                negate = True
+                continue
+            if tok in ("-j", "--jump", "-g", "--goto"):
+                target = tokens[i] if i < len(tokens) else ""
+                i += 1
+                action = self.TERMINAL.get(target, "return" if target == "RETURN" else "jump")
+                if target == "LOG":
+                    action = "log"
+                continue
+            if tok in ("-m", "--match"):
+                module = tokens[i] if i < len(tokens) else ""
+                i += 1
+                opaque = opaque or module not in self.KNOWN_MODULES
+                continue
+            if tok == "--comment":
+                i += 1
+                continue
+            dim = self.OPTION_DIMS.get(tok)
+            if dim is None:
+                # An option we do not model: skip its values and mark the rule opaque.
+                opaque = opaque or tok not in ("-c", "--set-counters")
+                while i < len(tokens) and not tokens[i].startswith("-"):
+                    i += 1
+                negate = False
+                continue
+            if i < len(tokens) and tokens[i] == "!":
+                negate = True
+                i += 1
+            value = tokens[i] if i < len(tokens) else ""
+            i += 1
+            try:
+                values = self._decode(codec, dim, value)
+                if negate:
+                    values = codec.negate(dim, values)
+                dims[dim] = dims[dim].intersect(values) if dim in dims else values
+            except (ValueError, KeyError):
+                policy.warnings.append(f"line {line_no}: cannot model {tok} {value!r}; rule treated as opaque")
+                opaque = True
+            negate = False
+        self._make_rule(policy, table, chain, action, dims, opaque, line_no, line)
+
+    @staticmethod
+    def _decode(codec: FieldCodec, dim: str, value: str) -> IntervalSet:
+        if dim in ("src", "dst"):
+            result = codec.ip_set(value)
+            return result
+        if dim == "proto":
+            return codec.proto_set(value)
+        if dim in ("sport", "dport"):
+            return codec.port_set(value)
+        return codec.named_set(dim, value)
+
+
+def detect_format(text: str) -> str:
+    """Guess the format from content: ``iptables``, ``nftables``, ``sshd`` or ``unknown``."""
+    head = text[:200_000]
+    if re.search(r"^\*(filter|nat|mangle|raw|security)\b", head, re.M) or re.search(r"^:[A-Z]+ \S+ \[", head, re.M):
+        return "iptables"
+    if re.search(r"^\s*(table\s+(inet|ip6?|arp|bridge|netdev)\s+\S+\s*\{|flush ruleset)", head, re.M):
+        return "nftables"
+    if re.search(
+        r"^\s*(PermitRootLogin|PasswordAuthentication|Port|Protocol|HostKey|UsePAM|Subsystem|Match|AuthorizedKeysFile)\s",
+        head, re.M | re.I,
+    ):  # fmt: skip
+        return "sshd"
+    return "unknown"

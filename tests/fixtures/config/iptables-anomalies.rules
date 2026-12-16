@@ -1,0 +1,14 @@
+*filter
+:INPUT ACCEPT [0:0]
+# 1 generalisation: specific deny, later broader accept
+-A INPUT -p tcp -s 10.1.1.0/24 --dport 23 -j DROP
+-A INPUT -p tcp --dport 20:30 -j ACCEPT
+# 3 shadowing: later deny hidden by earlier accept
+-A INPUT -p tcp -s 10.0.0.0/8 -j ACCEPT
+-A INPUT -p tcp -s 10.2.0.0/16 --dport 80 -j DROP
+# 5 correlation
+-A INPUT -p udp -s 192.168.0.0/16 -j DROP
+-A INPUT -p udp --dport 53 -j ACCEPT
+# 7 redundancy: same action, covered by earlier rule
+-A INPUT -p tcp -s 10.0.0.0/8 --dport 443 -j ACCEPT
+COMMIT
