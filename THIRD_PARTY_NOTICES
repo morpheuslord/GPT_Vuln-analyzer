@@ -1,0 +1,21 @@
+THIRD PARTY NOTICES
+===================
+
+GVA itself is released under the MIT licence. It uses and ships the following software.
+This file is the seed copy kept in the repository. The release pipeline regenerates it with
+scripts/generate_notices.py and adds the table of installed Python dependencies.
+
+Bundled programs (separate processes, not linked into GVA)
+-----------------------------------------------------------
+
+* nmap: Nmap Public Source License (NPSL), a modified GPLv2
+  https://nmap.org/npsl/
+  Installed from the Debian package in the container image and run as a separate process.
+
+* testssl.sh: GNU General Public License v2.0
+  https://github.com/testssl/testssl.sh/blob/3.2/LICENSE
+  Downloaded at image build time and run as a separate process. GVA does not link to it.
+
+* Scapy: GNU General Public License v2.0
+  https://github.com/secdev/scapy/blob/master/LICENSE
+  Only installed through the optional `pcap` extra (included in the container image).
