@@ -144,7 +144,10 @@ class Menus:
         console.print(output, style="bold underline")
 
     def geo_menu(self) -> None:
-        key = os.getenv("GEOIP_API_KEY") or Prompt.ask("GeoIP API key", password=True)
+        if self.geo.provider() == "ip2location":
+            key = None
+        else:
+            key = os.getenv("GEOIP_API_KEY") or Prompt.ask("GeoIP API key", password=True)
         target = Prompt.ask("Target IP")
         output = self.geo.geoip(key, target)
         self.assets.render_report("GeoIP", str(output))
