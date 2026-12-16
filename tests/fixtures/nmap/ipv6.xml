@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -Pn -sT -sV -T4 --top-ports 100 10.0.0.5" start="1765900000" version="7.95" xmloutputversion="1.05">
+<host><status state="up"/><address addr="2001:db8::1" addrtype="ipv6"/>
+<ports><port protocol="tcp" portid="22"><state state="open"/><service name="ssh" product="OpenSSH" version="9.6"/></port></ports></host>
+</nmaprun>

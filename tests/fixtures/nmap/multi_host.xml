@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -Pn -sT -sV -T4 --top-ports 100 10.0.0.5" start="1765900000" version="7.95" xmloutputversion="1.05">
+<host><status state="up"/><address addr="10.0.0.10" addrtype="ipv4"/><ports><port protocol="tcp" portid="80"><state state="open"/><service name="http"/></port><port protocol="tcp" portid="notaport"><state state="open"/></port></ports></host>
+<host><status state="up"/><address addr="10.0.0.11" addrtype="ipv4"/><ports><port protocol="tcp" portid="80"><state state="open"/><service name="http"/></port></ports></host>
+</nmaprun>
