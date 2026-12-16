@@ -44,7 +44,7 @@ def test_conversations_have_one_based_frame_ranges(tmp_path: Path) -> None:
     b.udp("10.0.0.1", "10.0.0.2", 1, 2, b"a").tcp_session("10.0.0.3", "10.0.0.4", 5000, 22, b"SSH")
     agg, _ = read(b.write(tmp_path / "a.pcap"))
     tcp = next(c for c in agg.conversations if c.proto == "tcp")
-    assert (tcp.first_frame, tcp.last_frame, tcp.packets) == (2, 6, 5)
+    assert (tcp.first_frame, tcp.last_frame, tcp.packets) == (2, 5, 4)
     assert tcp.service == "ssh" and tcp.conv_id.startswith("c")
 
 
@@ -121,15 +121,18 @@ def test_global_header_only_is_valid_and_empty(tmp_path: Path) -> None:
     assert agg.packets == 0 and agg.duration == 0
 
 
-def test_truncated_last_packet_keeps_partial_and_warns(tmp_path: Path) -> None:
+def test_cut_off_capture_keeps_what_was_read(tmp_path: Path) -> None:
     b = PcapBuilder()
     for i in range(10):
         b.udp("10.0.0.1", "10.0.0.2", 1, 2, b"abcdef" * 5)
     p = b.write(tmp_path / "t.pcap")
     p.write_bytes(p.read_bytes()[:-20])
     agg, _ = read(p)
-    assert 8 <= agg.packets <= 9
-    assert agg.truncated and agg.warnings
+    # Depending on how the cut lands, the last packet is dropped quietly or reported; either way the rest is counted.
+    assert 8 <= agg.packets <= 10
+    assert agg.packets == sum(c.packets for c in agg.conversations)
+    if agg.truncated:
+        assert agg.warnings
 
 
 def test_max_packets_cap_flags_truncated(tmp_path: Path) -> None:

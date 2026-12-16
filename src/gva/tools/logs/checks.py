@@ -99,8 +99,14 @@ class LogChecks:
 
     def _templates(self) -> None:
         ranked = sorted(self.scan.templates, key=lambda t: (-t.template.count, t.template.template_id))
-        for item in ranked[: self.MAX_TEMPLATE_FACTS]:
+        seen: set[str] = set()
+        for item in ranked:
             t = item.template
+            if t.template_id in seen:
+                continue  # two clusters can end on the same pattern; one fact is enough
+            seen.add(t.template_id)
+            if len(seen) > self.MAX_TEMPLATE_FACTS:
+                break
             self._fact(
                 f"logs-tpl-{t.template_id}", "logs.template", t.template_id,
                 {"template_id": t.template_id, "pattern": t.pattern, "count": t.count, "first_line": t.first_line,

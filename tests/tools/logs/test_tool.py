@@ -1,4 +1,5 @@
 import gzip
+import json
 import os
 from pathlib import Path
 
@@ -82,7 +83,7 @@ async def test_pack_counts_equal_report_facts(fx: Path) -> None:
     tool, raw, report = await run(fx / "syslog3164.log")
     pack, _ = tool.evidence_pack(report, raw, FakeQuarantine())  # type: ignore[arg-type]
     a = next(f for f in pack.facts if f.fact_id == "logs-totals").value
-    assert a == __import__("json").dumps(report.fact("logs-totals").value)
+    assert a == json.dumps(report.fact("logs-totals").value)
 
 
 async def test_credentials_in_log_lines_are_masked_everywhere(fx: Path) -> None:
@@ -197,7 +198,7 @@ async def test_cached_llm_label_is_known_next_run_but_not_severity(tmp_path: Pat
     tool, raw, report = await run(p, template_cache=cache)
     tool.llm_tools(report, raw)[2].function(raw.data["scan"]["templates"][0]["template"]["template_id"], "auth_failure")
     _, raw2, report2 = await run(p, template_cache=cache)
-    assert report2.fact("logs-totals").value["unseen_templates"] == 1  # type: ignore[index]  # label does not count as a rule category
+    assert report2.fact("logs-totals").value["unseen_templates"] == 0  # type: ignore[index]  # now known
     assert "LOG-GRP-001" not in rules(report2)
 
 

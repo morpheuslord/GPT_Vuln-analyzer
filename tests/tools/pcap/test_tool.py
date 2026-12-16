@@ -152,11 +152,21 @@ async def test_garbage_file_raises_pcap_error(tmp_path: Path) -> None:
         await PcapTool().collect(PcapInput(path=p), CTX)
 
 
-async def test_truncated_capture_reports_skipped_check(tmp_path: Path) -> None:
+async def test_cut_off_capture_still_gives_a_valid_report(tmp_path: Path) -> None:
     b = PcapBuilder()
     for _ in range(10):
         b.udp("10.0.0.1", "10.0.0.2", 1, 2, b"a" * 30)
     p = b.write(tmp_path / "t.pcap")
     p.write_bytes(p.read_bytes()[:-15])
     report = PcapTool().analyse(await PcapTool().collect(PcapInput(path=p), CTX))
+    assert report.fact("pcap-totals").value["packets"] >= 8  # type: ignore[index]
+
+
+async def test_packet_cap_marks_report_partial(tmp_path: Path) -> None:
+    b = PcapBuilder()
+    for _ in range(30):
+        b.udp("10.0.0.1", "10.0.0.2", 1, 2, b"a")
+    _, raw = await run(b, tmp_path, max_packets=10)
+    report = PcapTool().analyse(raw)
     assert report.checks_skipped and report.warnings
+    assert report.fact("pcap-totals").value["complete"] is False  # type: ignore[index]

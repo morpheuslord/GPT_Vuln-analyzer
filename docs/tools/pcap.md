@@ -20,4 +20,4 @@ Read-only lookups: `get_stream(conv_id)` and `get_packets(conv_id, first_frame, 
 
 ## Limits
 
-`max_bytes` (256 MiB), `max_packets` (2,000,000) and `max_conversations` (50,000) are bomb guards. When one is hit, or the file is cut off, the report carries a warning and a skipped-check entry: the aggregates then cover only the part that was read. Empty, one-byte and non-capture files fail with a clear error. pcap, pcapng and gzip-wrapped captures are read.
+`max_bytes` (256 MiB), `max_packets` (2,000,000) and `max_conversations` (50,000) are bomb guards. When one is hit, or damaged data stops the read, the report carries a warning and a skipped-check entry: the aggregates then cover only the part that was read. Empty, one-byte and non-capture files fail with a clear error. pcap, pcapng and gzip-wrapped captures are read.
