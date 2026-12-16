@@ -9,8 +9,16 @@ that fill the database arrive in workstream ``w7-intel``.
 
 from __future__ import annotations
 
+import sqlite3
+import time
+from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, TypeVar, runtime_checkable
+
+from gva.errors import IntelUnavailable
+
+T = TypeVar("T")
 
 
 @runtime_checkable
@@ -46,22 +54,22 @@ class NullIntel:
     """Intel used when no snapshot exists: knows nothing, so every lookup is False or None."""
 
     def has_cve(self, cve_id: str) -> bool:
-        raise NotImplementedError("Task 7")
+        return False
 
     def has_cwe(self, cwe_id: str) -> bool:
-        raise NotImplementedError("Task 7")
+        return False
 
     def has_attack(self, technique_id: str) -> bool:
-        raise NotImplementedError("Task 7")
+        return False
 
     def kev(self, cve_id: str) -> bool | None:
-        raise NotImplementedError("Task 7")
+        return None
 
     def epss(self, cve_id: str) -> float | None:
-        raise NotImplementedError("Task 7")
+        return None
 
     def snapshot_age_days(self) -> float | None:
-        raise NotImplementedError("Task 7")
+        return None
 
 
 class LocalIntel:
@@ -71,27 +79,76 @@ class LocalIntel:
     ``kev(id PRIMARY KEY, added)``, ``epss(id PRIMARY KEY, score, percentile, date)``,
     ``cwe(id PRIMARY KEY, name)``, ``attack(id PRIMARY KEY, name)``,
     ``meta(key PRIMARY KEY, value)``. A corrupt file raises ``IntelUnavailable``.
+
+    ``meta`` rows whose key ends in ``_fetched`` hold the Unix time a snapshot was
+    downloaded; the oldest one sets ``snapshot_age_days``.
     """
+
+    SCHEMA = """
+        CREATE TABLE IF NOT EXISTS cve(id TEXT PRIMARY KEY, published TEXT, cvss_vector TEXT, description TEXT);
+        CREATE TABLE IF NOT EXISTS kev(id TEXT PRIMARY KEY, added TEXT);
+        CREATE TABLE IF NOT EXISTS epss(id TEXT PRIMARY KEY, score REAL, percentile REAL, date TEXT);
+        CREATE TABLE IF NOT EXISTS cwe(id TEXT PRIMARY KEY, name TEXT);
+        CREATE TABLE IF NOT EXISTS attack(id TEXT PRIMARY KEY, name TEXT);
+        CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+    """
+    FETCHED_SUFFIX = "_fetched"
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
 
     @classmethod
     def open(cls, path: Path) -> LocalIntel:
         """Open the database, creating the schema when the file or tables are missing."""
-        raise NotImplementedError("Task 7")
+        intel = cls(path)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise IntelUnavailable(f"Cannot create intel directory for {path}: {exc}") from exc
+        intel._run(lambda conn: conn.executescript(cls.SCHEMA))
+        return intel
+
+    def _run(self, work: Callable[[sqlite3.Connection], T]) -> T:
+        """Run ``work`` on a short-lived connection, turning SQLite failures into IntelUnavailable."""
+        try:
+            with closing(sqlite3.connect(self._path)) as conn:
+                result = work(conn)
+                conn.commit()
+                return result
+        except sqlite3.Error as exc:
+            raise IntelUnavailable(f"Intel database {self._path} is unusable: {exc}") from exc
+
+    def _one(self, sql: str, key: str) -> tuple[Any, ...] | None:
+        row: tuple[Any, ...] | None = self._run(lambda c: c.execute(sql, (key.strip().upper(),)).fetchone())
+        return row
 
     def has_cve(self, cve_id: str) -> bool:
-        raise NotImplementedError("Task 7")
+        return self._one("SELECT 1 FROM cve WHERE id = ?", cve_id) is not None
 
     def has_cwe(self, cwe_id: str) -> bool:
-        raise NotImplementedError("Task 7")
+        return self._one("SELECT 1 FROM cwe WHERE id = ?", cwe_id) is not None
 
     def has_attack(self, technique_id: str) -> bool:
-        raise NotImplementedError("Task 7")
+        return self._one("SELECT 1 FROM attack WHERE id = ?", technique_id) is not None
 
     def kev(self, cve_id: str) -> bool | None:
-        raise NotImplementedError("Task 7")
+        if self._one("SELECT 1 FROM kev WHERE id = ?", cve_id) is not None:
+            return True
+        has_snapshot = self._run(lambda c: c.execute("SELECT 1 FROM kev LIMIT 1").fetchone())
+        return False if has_snapshot else None
 
     def epss(self, cve_id: str) -> float | None:
-        raise NotImplementedError("Task 7")
+        row = self._one("SELECT score FROM epss WHERE id = ?", cve_id)
+        return None if row is None or row[0] is None else float(row[0])
 
     def snapshot_age_days(self) -> float | None:
-        raise NotImplementedError("Task 7")
+        rows = self._run(
+            lambda c: c.execute("SELECT value FROM meta WHERE key LIKE ?", (f"%{self.FETCHED_SUFFIX}",)).fetchall()
+        )
+        stamps: list[float] = []
+        for (value,) in rows:
+            try:
+                stamps.append(float(value))
+            except (TypeError, ValueError):
+                continue
+        return (time.time() - min(stamps)) / 86400 if stamps else None

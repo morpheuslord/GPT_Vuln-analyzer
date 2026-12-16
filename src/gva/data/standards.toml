@@ -1,0 +1,76 @@
+# Versioned standards table used by the claim validators.
+version = "2026.12.1"
+
+# Known RFC numbers a finding may cite.
+rfcs = [
+  2616, 2617, 3315, 4034, 4252, 4253, 5246, 5321, 5322, 5961, 6125, 6265, 6376, 6454,
+  6455, 6585, 6749, 6750, 6797, 6819, 6962, 6979, 7034, 7208, 7230, 7231, 7233, 7234,
+  7235, 7239, 7469, 7489, 7507, 7515, 7516, 7517, 7518, 7519, 7525, 7540, 7568, 7617,
+  7627, 7633, 7662, 7673, 7807, 7835, 7858, 8032, 8126, 8152, 8164, 8246, 8259, 8314,
+  8365, 8446, 8461, 8555, 8586, 8615, 8725, 8725, 8914, 8996, 9000, 9001, 9110, 9111,
+  9112, 9113, 9116, 9325, 9421, 9449, 9457, 9700,
+]
+
+# HTTP header names (case-insensitive): OWASP Secure Headers list plus standard response headers.
+headers = [
+  "Accept", "Accept-Ch", "Accept-Encoding", "Accept-Language", "Accept-Ranges",
+  "Access-Control-Allow-Credentials", "Access-Control-Allow-Headers",
+  "Access-Control-Allow-Methods", "Access-Control-Allow-Origin",
+  "Access-Control-Expose-Headers", "Access-Control-Max-Age", "Age", "Allow", "Alt-Svc",
+  "Authorization", "Cache-Control", "Clear-Site-Data", "Connection", "Content-Disposition",
+  "Content-Encoding", "Content-Language", "Content-Length", "Content-Location",
+  "Content-Range", "Content-Security-Policy", "Content-Security-Policy-Report-Only",
+  "Content-Type", "Cookie", "Cross-Origin-Embedder-Policy", "Cross-Origin-Opener-Policy",
+  "Cross-Origin-Resource-Policy", "Date", "ETag", "Expect", "Expect-CT", "Expires",
+  "Feature-Policy", "Forwarded", "Host", "If-Match", "If-Modified-Since", "If-None-Match",
+  "Last-Modified", "Link", "Location", "NEL", "Origin", "Origin-Agent-Cluster", "Permissions-Policy",
+  "Pragma", "Proxy-Authenticate", "Public-Key-Pins", "Public-Key-Pins-Report-Only", "Range",
+  "Referer", "Referrer-Policy", "Refresh", "Report-To", "Reporting-Endpoints", "Retry-After",
+  "Server", "Server-Timing", "Set-Cookie", "SourceMap", "Strict-Transport-Security",
+  "Timing-Allow-Origin", "Trailer", "Transfer-Encoding", "Upgrade", "User-Agent", "Vary",
+  "Via", "WWW-Authenticate", "X-Content-Type-Options", "X-DNS-Prefetch-Control",
+  "X-Download-Options", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto",
+  "X-Frame-Options", "X-Permitted-Cross-Domain-Policies", "X-Powered-By", "X-Request-ID",
+  "X-XSS-Protection",
+]
+
+# Deny rules. A rule fires only when a recommending verb sits within 6 words before the pattern.
+[[deny]]
+id = "TLS-OLD"
+pattern = '(ssl ?v?[23]|tls ?v?1\.[01])\b'
+explain = "SSLv2/v3 and TLS 1.0/1.1 are deprecated (RFC 8996)."
+
+[[deny]]
+id = "CIPHER-WEAK"
+pattern = '\b(rc4|3des|des-cbc3|export|null cipher|anon)\b'
+explain = "RC4, 3DES, export, null and anonymous ciphers are broken or prohibited (RFC 7465, RFC 9325)."
+
+[[deny]]
+id = "XXSS"
+pattern = 'x-xss-protection:\s*1'
+explain = "X-XSS-Protection is obsolete and can introduce vulnerabilities; use CSP or send 0."
+
+[[deny]]
+id = "HPKP"
+pattern = 'public-key-pins|hpkp'
+explain = "HTTP Public Key Pinning is deprecated and removed from browsers."
+
+[[deny]]
+id = "EXPECT-CT"
+pattern = 'expect-ct'
+explain = "Expect-CT is obsolete now that Certificate Transparency is enforced."
+
+[[deny]]
+id = "JWT-NONE"
+pattern = 'alg(orithm)?["'':\s]+none'
+explain = "The JWT 'none' algorithm must be rejected (RFC 8725)."
+
+[[deny]]
+id = "DKIM-SHA1"
+pattern = 'rsa-sha1'
+explain = "rsa-sha1 DKIM signatures are deprecated (RFC 8301)."
+
+[[deny]]
+id = "MD5-PASSWORD"
+pattern = '\bmd5\b.{0,20}password|password.{0,20}\bmd5\b'
+explain = "MD5 is unsuitable for password storage; use a memory-hard KDF."
