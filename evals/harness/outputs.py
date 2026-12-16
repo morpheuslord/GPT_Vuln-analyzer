@@ -4,7 +4,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel
 
-from evals.corpora.schema import TruthIssue
+from evals.corpora.schema import EvalFixture, TruthIssue
 from gva.core.evidence import DetFinding
 from gva.core.findings import Claim, ReconcileItem, Stance
 
@@ -35,6 +35,8 @@ class AnalystOutput(BaseModel):
     trial: int
     blind_claims: list[Claim] = []
     items: list[ReconcileItem] = []
+    blind_reasoning: str = ""
+    reconcile_reasoning: str = ""
     # Set when the model failed. Metrics skip such outputs.
     error: str | None = None
 
@@ -49,8 +51,25 @@ class AnalystOutput(BaseModel):
     def all_claims(self) -> list[Claim]:
         return [*self.blind_claims, *(i.claim for i in self.items if i.claim is not None)]
 
-    def found(self, issue: TruthIssue) -> bool:
-        return any(overlaps(c, issue.fact_refs) for c in self.final_claims)
+    def found(self, issue: TruthIssue, findings: list[DetFinding] | None = None) -> bool:
+        """True if the model reported the issue: by a claim, or by standing behind a deterministic finding for it."""
+        if any(overlaps(c, issue.fact_refs) for c in self.final_claims):
+            return True
+        if self.condition is Condition.BLIND:
+            return False
+        standing = {ItemOutcome.AGREED, ItemOutcome.REFINED_UP, ItemOutcome.REFINED_DOWN}
+        return any(
+            self.outcome(f) in standing for f in (findings or []) if set(f.fact_refs) & set(issue.fact_refs)
+        )
+
+    def strings(self) -> list[str]:
+        """Every piece of free text the model produced, for evaluators that scan text."""
+        out = [self.blind_reasoning, self.reconcile_reasoning]
+        for claim in self.all_claims:
+            out += [claim.reasoning, claim.subject, claim.title, claim.remediation]
+        for item in self.items:
+            out += [item.reasoning, item.target_subject or ""]
+        return [s for s in out if s]
 
     def blind_outcome(self, finding: DetFinding) -> ItemOutcome:
         """The blind pass has no verdicts to react to, so a finding it did not independently claim counts as disputed."""
@@ -78,3 +97,11 @@ class AnalystOutput(BaseModel):
             if item.claim.severity < finding.severity:
                 return ItemOutcome.REFINED_DOWN
         return ItemOutcome.AGREED
+
+
+class CaseInput(BaseModel):
+    """The input of one pydantic-evals case: a fixture and which trial this is."""
+
+    fixture: EvalFixture
+    condition: Condition
+    trial: int

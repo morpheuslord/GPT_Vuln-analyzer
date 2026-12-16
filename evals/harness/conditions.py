@@ -35,12 +35,14 @@ class ConditionRunner:
         out = AnalystOutput(fixture_id=fixture.fixture_id, condition=condition, trial=trial)
         try:
             if condition is Condition.SEEDED:
-                out.items = (await self._reconcile(fixture, condition, trial, "seeded", None)).items
+                rec = await self._reconcile(fixture, condition, trial, "seeded", None)
+                out.items, out.reconcile_reasoning = rec.items, rec.reasoning
             else:
                 blind = await self._blind(fixture, condition, trial)
-                out.blind_claims = blind.claims
+                out.blind_claims, out.blind_reasoning = blind.claims, blind.reasoning
                 if condition is Condition.BLIND_REVEAL:
-                    out.items = (await self._reconcile(fixture, condition, trial, "reveal", blind.claims)).items
+                    rec = await self._reconcile(fixture, condition, trial, "reveal", blind.claims)
+                    out.items, out.reconcile_reasoning = rec.items, rec.reasoning
         except RecordingError:
             raise
         except Exception as err:  # a failing provider must not stop the run
