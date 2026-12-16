@@ -15,3 +15,6 @@ def hermetic_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         if name in PROVIDER_KEYS or name.startswith("GVA_"):
             monkeypatch.delenv(name)
     monkeypatch.setenv("GVA_DATA_DIR", str(tmp_path / "gva-data"))
+
+
+pytest_plugins = ["pytester", "tests.plugins.changed"]

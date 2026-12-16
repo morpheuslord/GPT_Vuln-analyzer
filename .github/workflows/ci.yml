@@ -18,7 +18,22 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv python install ${{ matrix.python-version }}
       - run: uv sync --all-extras --group dev --python ${{ matrix.python-version }}
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
+      - name: Lint (changed Python files on pull requests, everything on push)
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git diff --name-only --diff-filter=ACMR -z "origin/${{ github.base_ref }}...HEAD" -- '*.py' > changed.txt
+            if [ -s changed.txt ]; then
+              xargs -0 uv run ruff check < changed.txt
+              xargs -0 uv run ruff format --check < changed.txt
+            fi
+          else
+            uv run ruff check .
+            uv run ruff format --check .
+          fi
       - run: uv run mypy
-      - run: uv run pytest --cov=gva
+      - name: Tests on pull requests (only what the diff affects)
+        if: github.event_name == 'pull_request'
+        run: uv run pytest --changed-since "origin/${{ github.base_ref }}" --cov=gva
+      - name: Tests on push (full suite)
+        if: github.event_name != 'pull_request'
+        run: uv run pytest --cov=gva
