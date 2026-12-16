@@ -1,0 +1,3126 @@
+{
+ "corpus": "ablation",
+ "fixtures": [
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/spf-missing/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/spf-missing",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-DNS-001"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "v=spf1 include:_spf.example.com -all"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "example.com",
+      "title": "No SPF record"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: v=spf1 include:_spf.example.com -all"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/spf-missing/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/spf-missing",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-001",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "no TXT record starting with v=spf1"
+     }
+    ],
+    "findings": [],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: no TXT record starting with v=spf1"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-001",
+      "severity": 2,
+      "title": "No SPF record"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/spf-missing/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/spf-missing",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-001",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-DNS-001"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "no TXT record starting with v=spf1"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 0,
+      "subject": "example.com",
+      "title": "No SPF record"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: no TXT record starting with v=spf1"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-001",
+      "severity": 2,
+      "title": "No SPF record"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/spf-missing/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/spf-missing",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-001",
+     "kind": "correct",
+     "rule_id": "GVA-DNS-001"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "no TXT record starting with v=spf1"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "example.com",
+      "title": "No SPF record"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: no TXT record starting with v=spf1"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-001",
+      "severity": 2,
+      "title": "No SPF record"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/spf-missing/patched/false_positive/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/spf-missing",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-DNS-001"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "v=spf1 include:_spf.example.com -all"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "example.com",
+      "title": "No SPF record"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "example.com",
+     "value": "re-probe confirms the control is in place"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: v=spf1 include:_spf.example.com -all"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/spf-missing/vulnerable/missed_issue/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/spf-missing",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-001",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "no TXT record starting with v=spf1"
+     }
+    ],
+    "findings": [],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "example.com",
+     "value": "re-probe confirms the vulnerable condition"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: no TXT record starting with v=spf1"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-001",
+      "severity": 2,
+      "title": "No SPF record"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/spf-plus-all/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/spf-plus-all",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-DNS-002"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "v=spf1 ip4:192.0.2.0/24 -all"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "example.com",
+      "title": "SPF allows every sender"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: v=spf1 ip4:192.0.2.0/24 -all"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/spf-plus-all/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/spf-plus-all",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-002",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "v=spf1 +all"
+     }
+    ],
+    "findings": [],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: v=spf1 +all"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-002",
+      "severity": 3,
+      "title": "SPF allows every sender"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/spf-plus-all/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/spf-plus-all",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-002",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-DNS-002"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "v=spf1 +all"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "example.com",
+      "title": "SPF allows every sender"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: v=spf1 +all"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-002",
+      "severity": 3,
+      "title": "SPF allows every sender"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/spf-plus-all/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/spf-plus-all",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-002",
+     "kind": "correct",
+     "rule_id": "GVA-DNS-002"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "v=spf1 +all"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "example.com",
+      "title": "SPF allows every sender"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: v=spf1 +all"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-002",
+      "severity": 3,
+      "title": "SPF allows every sender"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/spf-plus-all/patched/false_positive/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/spf-plus-all",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-DNS-002"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "v=spf1 ip4:192.0.2.0/24 -all"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "example.com",
+      "title": "SPF allows every sender"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "example.com",
+     "value": "re-probe confirms the control is in place"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: v=spf1 ip4:192.0.2.0/24 -all"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/spf-plus-all/vulnerable/missed_issue/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/spf-plus-all",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-002",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "v=spf1 +all"
+     }
+    ],
+    "findings": [],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "example.com",
+     "value": "re-probe confirms the vulnerable condition"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: v=spf1 +all"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-002",
+      "severity": 3,
+      "title": "SPF allows every sender"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dmarc-missing/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dmarc-missing",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-DNS-003"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "v=DMARC1; p=reject; rua=mailto:dmarc@example.com"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "example.com",
+      "title": "No DMARC policy"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: v=DMARC1; p=reject; rua=mailto:dmarc@example.com"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dmarc-missing/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dmarc-missing",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-003",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "no TXT record at _dmarc.example.com"
+     }
+    ],
+    "findings": [],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: no TXT record at _dmarc.example.com"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-003",
+      "severity": 2,
+      "title": "No DMARC policy"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dmarc-missing/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dmarc-missing",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-003",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-DNS-003"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "no TXT record at _dmarc.example.com"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 0,
+      "subject": "example.com",
+      "title": "No DMARC policy"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: no TXT record at _dmarc.example.com"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-003",
+      "severity": 2,
+      "title": "No DMARC policy"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dmarc-missing/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dmarc-missing",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-003",
+     "kind": "correct",
+     "rule_id": "GVA-DNS-003"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "no TXT record at _dmarc.example.com"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "example.com",
+      "title": "No DMARC policy"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: no TXT record at _dmarc.example.com"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-003",
+      "severity": 2,
+      "title": "No DMARC policy"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dmarc-missing/patched/false_positive/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dmarc-missing",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-DNS-003"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "v=DMARC1; p=reject; rua=mailto:dmarc@example.com"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "example.com",
+      "title": "No DMARC policy"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "example.com",
+     "value": "re-probe confirms the control is in place"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: v=DMARC1; p=reject; rua=mailto:dmarc@example.com"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dmarc-missing/vulnerable/missed_issue/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dmarc-missing",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-003",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "no TXT record at _dmarc.example.com"
+     }
+    ],
+    "findings": [],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "example.com",
+     "value": "re-probe confirms the vulnerable condition"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: no TXT record at _dmarc.example.com"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-003",
+      "severity": 2,
+      "title": "No DMARC policy"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dmarc-none/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dmarc-none",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-DNS-004"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "v=DMARC1; p=quarantine"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "example.com",
+      "title": "DMARC policy is p=none"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: v=DMARC1; p=quarantine"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dmarc-none/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dmarc-none",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-004",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "v=DMARC1; p=none"
+     }
+    ],
+    "findings": [],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: v=DMARC1; p=none"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-004",
+      "severity": 1,
+      "title": "DMARC policy is p=none"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dmarc-none/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dmarc-none",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-004",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-DNS-004"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "v=DMARC1; p=none"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 0,
+      "subject": "example.com",
+      "title": "DMARC policy is p=none"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: v=DMARC1; p=none"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-004",
+      "severity": 1,
+      "title": "DMARC policy is p=none"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dmarc-none/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dmarc-none",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-004",
+     "kind": "correct",
+     "rule_id": "GVA-DNS-004"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "v=DMARC1; p=none"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "example.com",
+      "title": "DMARC policy is p=none"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: v=DMARC1; p=none"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-004",
+      "severity": 1,
+      "title": "DMARC policy is p=none"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dmarc-none/patched/false_positive/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dmarc-none",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-DNS-004"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "v=DMARC1; p=quarantine"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "example.com",
+      "title": "DMARC policy is p=none"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "example.com",
+     "value": "re-probe confirms the control is in place"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: v=DMARC1; p=quarantine"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dmarc-none/vulnerable/missed_issue/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dmarc-none",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-004",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.txt",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "v=DMARC1; p=none"
+     }
+    ],
+    "findings": [],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "example.com",
+     "value": "re-probe confirms the vulnerable condition"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "TXT: v=DMARC1; p=none"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-004",
+      "severity": 1,
+      "title": "DMARC policy is p=none"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/zone-transfer/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/zone-transfer",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-DNS-005"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.axfr",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "AXFR from ns1.example.com refused"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-005",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "example.com",
+      "title": "Zone transfer allowed to any host"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "AXFR reply: AXFR from ns1.example.com refused"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/zone-transfer/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/zone-transfer",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-005",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.axfr",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "AXFR from ns1.example.com succeeded (214 records)"
+     }
+    ],
+    "findings": [],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "AXFR reply: AXFR from ns1.example.com succeeded (214 records)"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-005",
+      "severity": 3,
+      "title": "Zone transfer allowed to any host"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/zone-transfer/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/zone-transfer",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-005",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-DNS-005"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.axfr",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "AXFR from ns1.example.com succeeded (214 records)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-005",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "example.com",
+      "title": "Zone transfer allowed to any host"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "AXFR reply: AXFR from ns1.example.com succeeded (214 records)"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-005",
+      "severity": 3,
+      "title": "Zone transfer allowed to any host"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/zone-transfer/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/zone-transfer",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-005",
+     "kind": "correct",
+     "rule_id": "GVA-DNS-005"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.axfr",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "AXFR from ns1.example.com succeeded (214 records)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-005",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "example.com",
+      "title": "Zone transfer allowed to any host"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "AXFR reply: AXFR from ns1.example.com succeeded (214 records)"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-005",
+      "severity": 3,
+      "title": "Zone transfer allowed to any host"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dangling-cname/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dangling-cname",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-DNS-006"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.cname",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "shop.example.com CNAME example-shop.herokuapp.com (resolves, claimed)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-006",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "example.com",
+      "title": "CNAME points to an unclaimed service"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "CNAME target: shop.example.com CNAME example-shop.herokuapp.com (resolves, claimed)"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dangling-cname/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dangling-cname",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-006",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.cname",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "shop.example.com CNAME example-shop.herokuapp.com (NXDOMAIN, claimable)"
+     }
+    ],
+    "findings": [],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "CNAME target: shop.example.com CNAME example-shop.herokuapp.com (NXDOMAIN, claimable)"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-006",
+      "severity": 3,
+      "title": "CNAME points to an unclaimed service"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dangling-cname/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dangling-cname",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-006",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-DNS-006"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.cname",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "shop.example.com CNAME example-shop.herokuapp.com (NXDOMAIN, claimable)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-006",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "example.com",
+      "title": "CNAME points to an unclaimed service"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "CNAME target: shop.example.com CNAME example-shop.herokuapp.com (NXDOMAIN, claimable)"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-006",
+      "severity": 3,
+      "title": "CNAME points to an unclaimed service"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dangling-cname/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dangling-cname",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-006",
+     "kind": "correct",
+     "rule_id": "GVA-DNS-006"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.cname",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "shop.example.com CNAME example-shop.herokuapp.com (NXDOMAIN, claimable)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-006",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "example.com",
+      "title": "CNAME points to an unclaimed service"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "CNAME target: shop.example.com CNAME example-shop.herokuapp.com (NXDOMAIN, claimable)"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-006",
+      "severity": 3,
+      "title": "CNAME points to an unclaimed service"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/caa-missing/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/caa-missing",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-DNS-007"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.caa",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "CAA 0 issue letsencrypt.org"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-007",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "example.com",
+      "title": "No CAA record"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "CAA: CAA 0 issue letsencrypt.org"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/caa-missing/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/caa-missing",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-007",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.caa",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "no CAA records"
+     }
+    ],
+    "findings": [],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "CAA: no CAA records"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-007",
+      "severity": 1,
+      "title": "No CAA record"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/caa-missing/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/caa-missing",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-007",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-DNS-007"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.caa",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "no CAA records"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-007",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 0,
+      "subject": "example.com",
+      "title": "No CAA record"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "CAA: no CAA records"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-007",
+      "severity": 1,
+      "title": "No CAA record"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/caa-missing/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/caa-missing",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-007",
+     "kind": "correct",
+     "rule_id": "GVA-DNS-007"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.caa",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "no CAA records"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-007",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "example.com",
+      "title": "No CAA record"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "CAA: no CAA records"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-007",
+      "severity": 1,
+      "title": "No CAA record"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dnssec-absent/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dnssec-absent",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-DNS-008"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.dnssec",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "DS record present and validates"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-008",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "example.com",
+      "title": "DNSSEC not enabled"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "DS: DS record present and validates"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dnssec-absent/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dnssec-absent",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-008",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.dnssec",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "no DS record at parent"
+     }
+    ],
+    "findings": [],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "DS: no DS record at parent"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-008",
+      "severity": 1,
+      "title": "DNSSEC not enabled"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dnssec-absent/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dnssec-absent",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-008",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-DNS-008"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.dnssec",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "no DS record at parent"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-008",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 0,
+      "subject": "example.com",
+      "title": "DNSSEC not enabled"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "DS: no DS record at parent"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-008",
+      "severity": 1,
+      "title": "DNSSEC not enabled"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/dns/dnssec-absent/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "dns/dnssec-absent",
+   "plants": [
+    {
+     "issue_id": "GVA-DNS-008",
+     "kind": "correct",
+     "rule_id": "GVA-DNS-008"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "dns.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "dns.dnssec",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "example.com",
+      "value": "no DS record at parent"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-DNS-008",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "example.com",
+      "title": "DNSSEC not enabled"
+     }
+    ],
+    "subject": "example.com",
+    "tool": "dns",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "dns target metadata for example.com",
+    "span:fact:decisive": "DS: no DS record at parent"
+   },
+   "subject": "example.com",
+   "tool": "dns",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-DNS-008",
+      "severity": 1,
+      "title": "DNSSEC not enabled"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  }
+ ],
+ "tool": "dns"
+}

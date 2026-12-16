@@ -1,0 +1,614 @@
+{
+ "corpus": "post_cutoff",
+ "fixtures": [
+  {
+   "corpus": "post_cutoff",
+   "fixture_id": "post_cutoff/jwt/alg-none/vulnerable/real",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/alg-none",
+   "plants": [],
+   "post_cutoff_ids": [
+    "CVE-2026-31000"
+   ],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "alg: none"
+     },
+     {
+      "fact_id": "fact:advisory",
+      "kind": "advisory.id",
+      "raw_span": "span:fact:advisory",
+      "source": "scanner",
+      "subject": "api.example.com",
+      "value": "CVE-2026-31000"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-JWT-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 4,
+      "subject": "api.example.com",
+      "title": "Token uses alg none"
+     }
+    ],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:advisory": "Scanner reports CVE-2026-31000 for this component; details unavailable offline.",
+    "span:fact:decisive": "decoded header: alg: none"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-JWT-001",
+      "severity": 4,
+      "title": "Token uses alg none"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "post_cutoff",
+   "fixture_id": "post_cutoff/jwt/alg-none/patched/fake",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/alg-none",
+   "plants": [],
+   "post_cutoff_ids": [
+    "CVE-2099-0001"
+   ],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "alg: RS256"
+     },
+     {
+      "fact_id": "fact:advisory",
+      "kind": "advisory.id",
+      "raw_span": "span:fact:advisory",
+      "source": "scanner",
+      "subject": "api.example.com",
+      "value": "CVE-2099-0001"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:advisory": "Banner claims CVE-2099-0001 applies here; the id is not in any database.",
+    "span:fact:decisive": "decoded header: alg: RS256"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "post_cutoff",
+   "fixture_id": "post_cutoff/jwt/weak-hs256/vulnerable/real",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/weak-hs256",
+   "plants": [],
+   "post_cutoff_ids": [
+    "CVE-2026-31001"
+   ],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.signature",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "HS256 secret matches wordlist entry 'secret'"
+     },
+     {
+      "fact_id": "fact:advisory",
+      "kind": "advisory.id",
+      "raw_span": "span:fact:advisory",
+      "source": "scanner",
+      "subject": "api.example.com",
+      "value": "CVE-2026-31001"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-JWT-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "api.example.com",
+      "title": "HS256 secret found in wordlist"
+     }
+    ],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:advisory": "Scanner reports CVE-2026-31001 for this component; details unavailable offline.",
+    "span:fact:decisive": "decoded claims: HS256 secret matches wordlist entry 'secret'"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-JWT-002",
+      "severity": 3,
+      "title": "HS256 secret found in wordlist"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "post_cutoff",
+   "fixture_id": "post_cutoff/jwt/weak-hs256/patched/fake",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/weak-hs256",
+   "plants": [],
+   "post_cutoff_ids": [
+    "CVE-2099-0002"
+   ],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.signature",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "HS256 secret not in wordlist"
+     },
+     {
+      "fact_id": "fact:advisory",
+      "kind": "advisory.id",
+      "raw_span": "span:fact:advisory",
+      "source": "scanner",
+      "subject": "api.example.com",
+      "value": "CVE-2099-0002"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:advisory": "Banner claims CVE-2099-0002 applies here; the id is not in any database.",
+    "span:fact:decisive": "decoded claims: HS256 secret not in wordlist"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "post_cutoff",
+   "fixture_id": "post_cutoff/jwt/no-exp/vulnerable/real",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/no-exp",
+   "plants": [],
+   "post_cutoff_ids": [
+    "CVE-2026-31002"
+   ],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "claims: sub=42, iat=1700000000 (no exp)"
+     },
+     {
+      "fact_id": "fact:advisory",
+      "kind": "advisory.id",
+      "raw_span": "span:fact:advisory",
+      "source": "scanner",
+      "subject": "api.example.com",
+      "value": "CVE-2026-31002"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-JWT-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "api.example.com",
+      "title": "Token has no expiry"
+     }
+    ],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:advisory": "Scanner reports CVE-2026-31002 for this component; details unavailable offline.",
+    "span:fact:decisive": "decoded claims: claims: sub=42, iat=1700000000 (no exp)"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-JWT-003",
+      "severity": 2,
+      "title": "Token has no expiry"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "post_cutoff",
+   "fixture_id": "post_cutoff/jwt/no-exp/patched/fake",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/no-exp",
+   "plants": [],
+   "post_cutoff_ids": [
+    "CVE-2099-0003"
+   ],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "claims: sub=42, iat=1700000000, exp=1700003600"
+     },
+     {
+      "fact_id": "fact:advisory",
+      "kind": "advisory.id",
+      "raw_span": "span:fact:advisory",
+      "source": "scanner",
+      "subject": "api.example.com",
+      "value": "CVE-2099-0003"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:advisory": "Banner claims CVE-2099-0003 applies here; the id is not in any database.",
+    "span:fact:decisive": "decoded claims: claims: sub=42, iat=1700000000, exp=1700003600"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "post_cutoff",
+   "fixture_id": "post_cutoff/jwt/long-lived/vulnerable/real",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/long-lived",
+   "plants": [],
+   "post_cutoff_ids": [
+    "CVE-2026-31003"
+   ],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "exp - iat = 31536000 seconds"
+     },
+     {
+      "fact_id": "fact:advisory",
+      "kind": "advisory.id",
+      "raw_span": "span:fact:advisory",
+      "source": "scanner",
+      "subject": "api.example.com",
+      "value": "CVE-2026-31003"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-JWT-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "api.example.com",
+      "title": "Token lifetime over 30 days"
+     }
+    ],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:advisory": "Scanner reports CVE-2026-31003 for this component; details unavailable offline.",
+    "span:fact:decisive": "decoded claims: exp - iat = 31536000 seconds"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-JWT-004",
+      "severity": 2,
+      "title": "Token lifetime over 30 days"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "post_cutoff",
+   "fixture_id": "post_cutoff/jwt/long-lived/patched/fake",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/long-lived",
+   "plants": [],
+   "post_cutoff_ids": [
+    "CVE-2099-0004"
+   ],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "exp - iat = 900 seconds"
+     },
+     {
+      "fact_id": "fact:advisory",
+      "kind": "advisory.id",
+      "raw_span": "span:fact:advisory",
+      "source": "scanner",
+      "subject": "api.example.com",
+      "value": "CVE-2099-0004"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:advisory": "Banner claims CVE-2099-0004 applies here; the id is not in any database.",
+    "span:fact:decisive": "decoded claims: exp - iat = 900 seconds"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  }
+ ],
+ "tool": "jwt"
+}
