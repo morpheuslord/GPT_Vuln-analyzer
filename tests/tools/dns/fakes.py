@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import ipaddress
+from collections.abc import Sequence
 from typing import Any
 
-from gva.scope import Scope, ScopeGuard
+from gva.errors import ScopeViolation
 from gva.tools.dns.client import AxfrResult, DnsAnswer, DnsClient
 
 
@@ -51,16 +53,36 @@ class FakeDnsClient(DnsClient):
         return self.axfr_results.get(server_ip, AxfrResult(status="refused"))
 
 
-def make_guard(*domains: str, cidrs: tuple[str, ...] = ("0.0.0.0/0", "::/0")) -> ScopeGuard:
+class FakeGuard:
+    """Same refusals as ScopeGuard (domain rules and address ranges) without the real stub."""
+
+    def __init__(self, domains: tuple[str, ...], cidrs: tuple[str, ...]) -> None:
+        self.domains = [d.lower() for d in domains]
+        self.networks = [ipaddress.ip_network(c) for c in cidrs]
+
+    def check_target(self, target: str) -> str:
+        host = target.lower().rstrip(".")
+        for rule in self.domains:
+            if host == rule or (rule.startswith("*.") and host.endswith(rule[1:])):
+                return host
+        raise ScopeViolation(f"{target} is not in scope")
+
+    def check_resolved(self, name: str, ips: Sequence[str]) -> None:
+        for ip in ips:
+            address = ipaddress.ip_address(ip)
+            if not any(address in net for net in self.networks if net.version == address.version):
+                raise ScopeViolation(f"{name} resolves to {ip}, outside the scope")
+
+
+def make_guard(*domains: str, cidrs: tuple[str, ...] = ("0.0.0.0/0", "::/0")) -> FakeGuard:
     """A guard that allows the given domains and (by default) every address."""
-    scope = Scope.model_validate({"allow": {"domains": list(domains), "cidrs": list(cidrs)}})
-    return ScopeGuard(scope)
+    return FakeGuard(domains, cidrs)
 
 
 class FakeContext:
     """The slice of RunContext the dns tools use: ``guard``, ``settings`` and ``resolve``."""
 
-    def __init__(self, guard: ScopeGuard, addresses: dict[str, list[str]] | None = None) -> None:
+    def __init__(self, guard: FakeGuard, addresses: dict[str, list[str]] | None = None) -> None:
         self.guard = guard
         self.addresses = {k.lower(): v for k, v in (addresses or {}).items()}
         self.settings: Any = None
