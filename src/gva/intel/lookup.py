@@ -9,6 +9,7 @@ that fill the database arrive in workstream ``w7-intel``.
 
 from __future__ import annotations
 
+import math
 import sqlite3
 import time
 from collections.abc import Callable
@@ -105,15 +106,20 @@ class LocalIntel:
             path.parent.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
             raise IntelUnavailable(f"Cannot create intel directory for {path}: {exc}") from exc
-        intel._run(lambda conn: conn.executescript(cls.SCHEMA))
+        intel._run(lambda conn: conn.executescript(cls.SCHEMA), writable=True)
         return intel
 
-    def _run(self, work: Callable[[sqlite3.Connection], T]) -> T:
-        """Run ``work`` on a short-lived connection, turning SQLite failures into IntelUnavailable."""
+    def _run(self, work: Callable[[sqlite3.Connection], T], *, writable: bool = False) -> T:
+        """Run ``work`` on a short-lived connection, turning SQLite failures into IntelUnavailable.
+
+        Reads open the file read-only, so a vanished or replaced file is an error, not a new empty database.
+        """
         try:
-            with closing(sqlite3.connect(self._path)) as conn:
+            target = str(self._path) if writable else f"{self._path.resolve().as_uri()}?mode=ro"
+            with closing(sqlite3.connect(target, uri=not writable)) as conn:
                 result = work(conn)
-                conn.commit()
+                if writable:
+                    conn.commit()
                 return result
         except sqlite3.Error as exc:
             raise IntelUnavailable(f"Intel database {self._path} is unusable: {exc}") from exc
@@ -143,12 +149,14 @@ class LocalIntel:
 
     def snapshot_age_days(self) -> float | None:
         rows = self._run(
-            lambda c: c.execute("SELECT value FROM meta WHERE key LIKE ?", (f"%{self.FETCHED_SUFFIX}",)).fetchall()
+            lambda c: c.execute("SELECT value FROM meta WHERE key LIKE ? ESCAPE '\\'", (f"%\\{self.FETCHED_SUFFIX}",)).fetchall()
         )
         stamps: list[float] = []
         for (value,) in rows:
             try:
-                stamps.append(float(value))
+                stamp = float(value)
             except (TypeError, ValueError):
                 continue
-        return (time.time() - min(stamps)) / 86400 if stamps else None
+            if math.isfinite(stamp):
+                stamps.append(stamp)
+        return max(0.0, time.time() - min(stamps)) / 86400 if stamps else None

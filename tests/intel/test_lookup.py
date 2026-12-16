@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -29,8 +30,9 @@ def db_path(tmp_path: Path) -> Path:
 
 
 def _insert(path: Path, sql: str, *params: object) -> None:
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn:
         conn.execute(sql, params)
+        conn.commit()
 
 
 def test_local_intel_creates_schema_and_queries(db_path: Path) -> None:
@@ -113,3 +115,27 @@ def test_database_corrupted_after_open_raises_intel_unavailable(db_path: Path) -
 def test_unopenable_path_raises_intel_unavailable(tmp_path: Path) -> None:
     with pytest.raises(IntelUnavailable):
         LocalIntel.open(tmp_path)  # a directory, not a file
+
+
+def test_odd_timestamps_are_ignored_or_clamped(db_path: Path) -> None:
+    intel = LocalIntel.open(db_path)
+    _insert(db_path, "INSERT INTO meta VALUES (?,?)", "a_fetched", "nan")
+    _insert(db_path, "INSERT INTO meta VALUES (?,?)", "b_fetched", "inf")
+    _insert(db_path, "INSERT INTO meta VALUES (?,?)", "c_fetched", "-inf")
+    assert intel.snapshot_age_days() is None
+    _insert(db_path, "INSERT INTO meta VALUES (?,?)", "d_fetched", str(time.time() + 10 * 86400))
+    assert intel.snapshot_age_days() == 0.0
+
+
+def test_non_fetched_meta_keys_do_not_count(db_path: Path) -> None:
+    intel = LocalIntel.open(db_path)
+    _insert(db_path, "INSERT INTO meta VALUES (?,?)", "xfetched", str(time.time() - 86400))
+    assert intel.snapshot_age_days() is None
+
+
+def test_vanished_file_raises_and_is_not_recreated(db_path: Path) -> None:
+    intel = LocalIntel.open(db_path)
+    db_path.unlink()
+    with pytest.raises(IntelUnavailable):
+        intel.has_cve("CVE-2021-44228")
+    assert not db_path.exists()

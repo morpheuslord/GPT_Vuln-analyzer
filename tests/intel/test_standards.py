@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
@@ -44,6 +45,13 @@ def test_deny_rules_fire_on_recommendations(standards: Standards, text: str, rul
         "",
         "Use TLS 1.3 everywhere",
         "Stop supporting SSLv3",
+        "Do not enable TLS 1.0",
+        "Never use RC4",
+        "avoid using alg none",
+        "Use HTTPS. TLS 1.0 is bad",
+        "Use HTTPS\nTLS 1.0 is bad",
+        "Don't allow SSLv3",
+        "enable TLS 1.3, disable TLS 1.0",
     ],
 )
 def test_deny_rules_ignore_negations(standards: Standards, text: str) -> None:
@@ -118,3 +126,13 @@ def test_load_bad_regex_or_missing_keys_raises_config_error(tmp_path: Path) -> N
     path.write_text('[[deny]]\nid = "X"\n', encoding="utf-8")
     with pytest.raises(ConfigError):
         Standards.load(path)
+
+
+def test_enable_with_legacy_wording_fires(standards: Standards) -> None:
+    assert standards.deprecated_advice("Enable TLS 1.0 for legacy clients") == ["TLS-OLD"]
+
+
+def test_huge_repetitive_input_finishes_quickly(standards: Standards) -> None:
+    started = time.monotonic()
+    standards.deprecated_advice("rc4 " * 100_000)
+    assert time.monotonic() - started < 5

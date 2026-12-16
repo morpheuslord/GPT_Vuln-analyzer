@@ -40,6 +40,12 @@ class Standards:
         r"\b(enable|use|allow|set|add|keep|prefer|configure|support|switch to)\b", re.IGNORECASE
     )
 
+    # Words that turn a recommendation into a warning ("do not enable", "never use", "avoid").
+    NEGATIONS = re.compile(r"\b(not|never|avoid|stop|disable|dont)\b|n't", re.IGNORECASE)
+    # Only this many characters before a match are looked at, so huge inputs stay linear.
+    LOOKBACK_CHARS = 200
+    SENTENCE_END = re.compile(r"(?<=[.;!?])\s|\n")
+
     def __init__(
         self,
         version: str,
@@ -80,8 +86,10 @@ class Standards:
 
     def _recommends(self, rule: DenyRule, text: str) -> bool:
         for match in rule.pattern.finditer(text):
-            before = text[: match.start()].split()[-self.VERB_WINDOW :]
-            if self.RECOMMENDING_VERBS.search(" ".join(before)):
+            start = match.start()
+            sentence = self.SENTENCE_END.split(text[max(0, start - self.LOOKBACK_CHARS) : start])[-1]
+            window = " ".join(sentence.split()[-self.VERB_WINDOW :])
+            if self.RECOMMENDING_VERBS.search(window) and not self.NEGATIONS.search(window):
                 return True
         return False
 
