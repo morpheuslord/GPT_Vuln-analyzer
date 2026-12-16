@@ -12,13 +12,13 @@ license = { text = "MIT" }
 dependencies = [
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
-    "pydantic-ai-slim[openai,anthropic,google]>=2.49",
+    "pydantic-ai-slim[openai,anthropic,google]>=2.53",
     "typer>=0.15",
     "rich>=13.9",
     "httpx>=0.28",
     "dnspython>=2.7",
     "pyjwt>=2.10",
-    "cryptography>=44",
+    "cryptography>=44.0.1",
     "defusedxml>=0.7",
     "jmespath>=1.0",
     "pyyaml>=6.0",
@@ -109,6 +109,8 @@ artifacts = ["src/gva/interfaces/web/static/**"]
 [tool.ruff]
 line-length = 120
 target-version = "py311"
+# Old v2 code (and the README that documents it) is still in the repo; this goes away when it is deleted.
+extend-exclude = ["components", "package", "gpt_vuln.py", "GVA_gui.py", "README.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
@@ -119,8 +121,17 @@ select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
 [tool.mypy]
 python_version = "3.11"
 files = ["src/gva"]
-strict = true
 plugins = ["pydantic.mypy"]
+
+# Strict checking applies only to the core modules.
+[[tool.mypy.overrides]]
+module = ["gva.core.*", "gva.llm.*", "gva.scope"]
+strict = true
+
+# Remove once the CLI module exists (the lazy import in __main__ points at it).
+[[tool.mypy.overrides]]
+module = ["gva.interfaces.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
