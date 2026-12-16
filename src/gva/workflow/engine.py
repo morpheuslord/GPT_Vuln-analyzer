@@ -52,6 +52,8 @@ if TYPE_CHECKING:
 # Errors that mean "fix your input or scope", reported as exit code 2 rather than 3.
 USAGE_ERRORS = (ConfigError, ScopeViolation, ToolUnavailable, PromptRequired)
 MAX_ERRORS_SHOWN = 5
+# Run inputs that are secrets: given to tools that declare them, never shown anywhere else.
+SECRET_INPUTS = ("mfa_token",)
 
 
 @dataclass
@@ -73,6 +75,14 @@ class _Prepared:
     planner: DagPlanner
     evaluator: ExpressionEvaluator
     max_hosts: int
+    secrets: dict[str, str] = field(default_factory=dict)
+
+    def redact(self, text: str) -> str:
+        """Hide secret values (such as the MFA token) in any text that leaves the engine."""
+        for value in self.secrets.values():
+            if value:
+                text = text.replace(value, "[redacted]")
+        return text
 
 
 class WorkflowEngine:
@@ -176,6 +186,7 @@ class WorkflowEngine:
             ConcurrencyLimits(wf.concurrency, wf.tool_concurrency),
             state=state,
             max_items=prep.max_hosts,
+            secrets=prep.secrets,
             sleep=self._sleep,
         )
         stage = StepLlmStage(self._pipeline, self._settings, wf.llm)
@@ -195,11 +206,15 @@ class WorkflowEngine:
 
     def _prepare(self, workflow: Workflow | Path, inputs: dict[str, Any] | None, allow_intrusive: bool) -> _Prepared:
         wf = Workflow.from_file(workflow) if isinstance(workflow, Path) else workflow
+        supplied = dict(inputs or {})
+        secrets = {name: str(supplied.pop(name)) for name in SECRET_INPUTS if supplied.get(name) is not None}
+        for name in SECRET_INPUTS:
+            supplied.pop(name, None)
         merged = dict(wf.inputs)
-        unknown = sorted(set(inputs or {}) - set(wf.inputs))
+        unknown = sorted(set(supplied) - set(wf.inputs))
         if unknown:
             raise ConfigError(f"unknown workflow inputs: {unknown} (declared: {sorted(wf.inputs)})")
-        merged.update(inputs or {})
+        merged.update(supplied)
         evaluator = ExpressionEvaluator(wf.env, self._environ)
         planner = DagPlanner(wf, evaluator)
         planner.layers()
@@ -207,7 +222,7 @@ class WorkflowEngine:
         guard = self._guard_factory(scope, allow_intrusive)
         for tool_name in dict.fromkeys(step.tool for step in wf.steps):
             guard.check_tier(self._registry.get(tool_name).spec.tier)
-        return _Prepared(wf, merged, guard, planner, evaluator, scope.limits.max_hosts)
+        return _Prepared(wf, merged, guard, planner, evaluator, scope.limits.max_hosts, secrets)
 
     @staticmethod
     def _scope_for(wf: Workflow) -> Scope:
@@ -247,10 +262,10 @@ class WorkflowEngine:
                         ledgers[step_id] = ledger
                     if result.status == "failed":
                         fatal[step_id] = error or result.errors[0]
-                        message = str(fatal[step_id])
+                        message = prep.redact(str(fatal[step_id]))
                         await bus.publish(RunEvent(run_id=ctx.run_id, kind="error", step_id=step_id, message=message))
                     elif error is not None or result.errors:
-                        tolerated[step_id] = self._describe([error] if error else result.errors)
+                        tolerated[step_id] = prep.redact(self._describe([error] if error else result.errors))
         finally:
             for task in running:
                 task.cancel()
@@ -347,14 +362,14 @@ class WorkflowEngine:
     ) -> WorkflowOutcome:
         wf = prep.workflow
         order = [s.id for s in wf.steps]
-        errors = {sid: self._describe([exc]) for sid, exc in fatal.items()} | tolerated
+        errors = {sid: prep.redact(self._describe([exc])) for sid, exc in fatal.items()} | tolerated
         result = RunResult(
             run_id=run_id,
             kind="workflow",
             name=wf.name,
             started=started,
             finished=datetime.now(UTC),
-            ledger=self._merge(run_id, [ledgers[s] for s in order if s in ledgers]),
+            ledger=self._merge(run_id, [ledgers[s] for s in order if s in ledgers], prep),
             reports=[rep for s in order if s in results for _, rep in results[s].observations],
             errors=errors,
         )
@@ -394,7 +409,7 @@ class WorkflowEngine:
         return ExitCode.FINDINGS if gated else ExitCode.OK
 
     @staticmethod
-    def _merge(run_id: str, ledgers: list[Ledger]) -> Ledger:
+    def _merge(run_id: str, ledgers: list[Ledger], prep: _Prepared) -> Ledger:
         """One ledger for the run. The same fingerprint seen twice keeps the higher severity."""
         findings: dict[str, Any] = {}
         hypotheses: dict[str, Any] = {}
@@ -405,7 +420,7 @@ class WorkflowEngine:
                     seen = bucket.get(item.fingerprint)
                     if seen is None or item.severity > seen.severity:
                         bucket[item.fingerprint] = item
-            errors.update(ledger.errors)
+            errors.update({key: prep.redact(value) for key, value in ledger.errors.items()})
         return Ledger(
             run_id=run_id, findings=list(findings.values()), hypotheses=list(hypotheses.values()), errors=errors
         )

@@ -23,7 +23,7 @@ from gva.core.findings import (
 from gva.core.results import Diff, RunResult
 from gva.core.run import RunEvent
 from gva.core.tool import RawObservation, Tool, ToolSpec
-from gva.errors import ScopeViolation, ToolUnavailable
+from gva.errors import ConfigError, ScopeViolation, ToolUnavailable
 from gva.scope import SafetyTier
 
 
@@ -78,6 +78,7 @@ class DomainIn(BaseModel):
 class UriIn(BaseModel):
     uri: str = Field(json_schema_extra={"primary": True})
     cursor: str | None = None
+    mfa_token: str | None = None
 
 
 class NothingIn(BaseModel):
@@ -184,7 +185,7 @@ class IngestTool(FakeTool):
     next_cursor: ClassVar[Any] = "cursor-2"
 
     def data_for(self, inputs: Any, ctx: Any) -> Any:
-        return {"seen_cursor": inputs.cursor, "uri": inputs.uri}
+        return {"seen_cursor": inputs.cursor, "uri": inputs.uri, "has_mfa": inputs.mfa_token is not None}
 
     def analyse(self, raw: RawObservation) -> DeterministicReport:
         base = super().analyse(raw)
@@ -208,7 +209,18 @@ class IntrusiveFake(FakeTool):
     tracker: ClassVar[Tracker] = Tracker()
 
 
-ALL_TOOLS = (ProbeTool, ListerTool, SlowTool, FlakyTool, IngestTool, ScoreTool, IntrusiveFake)
+class LeakyTool(FakeTool):
+    """Fails with the MFA token in its message, to prove the engine redacts it."""
+
+    spec: ClassVar[ToolSpec] = ToolSpec(name="leaky", summary="x", tier=SafetyTier.PASSIVE, input_model=UriIn)
+    subject_field = "uri"
+    tracker: ClassVar[Tracker] = Tracker()
+
+    async def collect(self, inputs: Any, ctx: Any) -> RawObservation:
+        raise RuntimeError(f"auth failed for token {inputs.mfa_token}")
+
+
+ALL_TOOLS = (LeakyTool, ProbeTool, ListerTool, SlowTool, FlakyTool, IngestTool, ScoreTool, IntrusiveFake)
 
 
 def reset_fakes() -> None:
@@ -301,9 +313,12 @@ class FakeWriter:
         self.fmt = fmt
 
     def write(self, result: RunResult, diff: Diff | None, out_dir: Path) -> Path:
-        out_dir.mkdir(parents=True, exist_ok=True)
         path = out_dir / f"gva-{result.run_id}.{self.fmt}"
-        path.write_text(f"{len(result.ledger.findings)} findings, diff={'yes' if diff else 'no'}")
+        try:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"{len(result.ledger.findings)} findings, diff={'yes' if diff else 'no'}")
+        except OSError as exc:
+            raise ConfigError(f"cannot write report to {out_dir}: {exc}") from exc
         return path
 
 
@@ -314,6 +329,7 @@ class FakePipeline:
         self.chunks: list[int] = []
         self.modes: list[Any] = []
         self.fail_on_call: set[int] = set()
+        self.state = ReconciliationState.DET_ONLY
 
     async def run(self, tool: Any, observations: list[Any], ctx: Any) -> Ledger:
         call = len(self.chunks)
@@ -322,7 +338,7 @@ class FakePipeline:
         if call in self.fail_on_call:
             raise RuntimeError("provider exploded")
         findings = [
-            make_finding(tool.spec.name, df.subject, df.rule_id, df.severity)
+            make_finding(tool.spec.name, df.subject, df.rule_id, df.severity, self.state)
             for _, report in observations
             for df in report.findings
         ]

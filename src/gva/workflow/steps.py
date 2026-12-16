@@ -95,6 +95,7 @@ class StepExecutor:
         max_items: int | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         backoff: float = 0.5,
+        secrets: Mapping[str, str] | None = None,
     ) -> None:
         self._registry = registry
         self._ctx = ctx
@@ -104,6 +105,7 @@ class StepExecutor:
         self._max_items = max_items
         self._sleep = sleep
         self._backoff = backoff
+        self._secrets = dict(secrets or {})
 
     async def execute(
         self, step: Step, context: Mapping[str, Any], findings_input: FindingSet | None = None
@@ -170,6 +172,7 @@ class StepExecutor:
             scoped = dict(context) if item is _NO_ITEM else {**context, "item": item}
             inputs = self._evaluator.evaluate(step.with_, scoped)
             uri = self._attach_cursor(step, inputs)
+            self._attach_secrets(tool, inputs)
             model = self._validate(tool, inputs)
             self._check_scope(tool, model)
             result.raw, result.report = await self._collect_with_retries(step, tool, model, ctx, result)
@@ -177,6 +180,15 @@ class StepExecutor:
         except Exception as exc:  # a tool may fail in any way; the step decides what that means
             result.error = exc
         return result
+
+    def _attach_secrets(self, tool: Tool[Any], inputs: Any) -> None:
+        """Hand run-level secrets to tools that declare them, unless the step set the field itself."""
+        if not isinstance(inputs, dict):
+            return
+        fields = tool.spec.input_model.model_fields
+        for name, value in self._secrets.items():
+            if name in fields and inputs.get(name) is None:
+                inputs[name] = value
 
     @staticmethod
     def _validate(tool: Tool[Any], inputs: Any) -> BaseModel:
