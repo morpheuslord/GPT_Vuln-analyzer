@@ -1,0 +1,8 @@
+{"metadata":{"mapping_framework":"nvd"},"mapping_objects":[
+{"capability_id":"CVE-2021-44228","attack_object_id":"T1190","mapping_type":"exploitation_technique"},
+{"capability_id":"CVE-2021-44228","attack_object_id":"T1190","mapping_type":"exploitation_technique"},
+{"capability_id":"CVE-2021-44228","attack_object_id":"T9999","mapping_type":"primary_impact"},
+{"capability_id":"cve-2022-22965","attack_object_id":"t1059.001","mapping_type":"secondary_impact"},
+{"capability_id":"not a cve","attack_object_id":"T1190","mapping_type":"x"},
+{"capability_id":"CVE-2020-0001","attack_object_id":"bad","mapping_type":"x"},
+"junk"]}
