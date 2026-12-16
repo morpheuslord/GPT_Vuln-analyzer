@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack, Fact
@@ -54,11 +54,11 @@ class LogsTool(Tool[LogsInput]):
 
     async def collect(self, inputs: LogsInput, ctx: RunContext) -> RawObservation:
         suppression_text = inputs.suppression_file.read_text(encoding="utf-8") if inputs.suppression_file else None
-        FalsePositiveList(user_text=suppression_text)  # fail early on a bad rule file
+        fps = FalsePositiveList(user_text=suppression_text)  # a bad rule file fails here, before any reading
         collector = LogCollector(inputs, datetime.now(UTC))
         scan = await asyncio.to_thread(collector.run)
         self._cache = collector.cache
-        checks = LogChecks(scan, FalsePositiveList(user_text=suppression_text))
+        checks = LogChecks(scan, fps)
         untrusted: dict[str, str] = {}
         for group, _ in checks.ranked_groups()[: LogChecks.MAX_GROUP_FACTS]:
             if group.samples:
