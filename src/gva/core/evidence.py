@@ -4,6 +4,7 @@ Severity lives here (and is re-exported from ``gva.core.findings``) so that
 ``DetFinding`` can use it without a circular import.
 """
 
+from collections import Counter
 from enum import IntEnum
 from typing import Annotated, Self
 
@@ -80,7 +81,7 @@ class DeterministicReport(BaseModel):
     @model_validator(mode="after")
     def _check_references(self) -> Self:
         ids = [fact.fact_id for fact in self.facts]
-        duplicates = sorted({i for i in ids if ids.count(i) > 1})
+        duplicates = sorted(i for i, n in Counter(ids).items() if n > 1)
         if duplicates:
             raise ValueError(f"duplicate fact ids: {duplicates}")
         known = set(ids)

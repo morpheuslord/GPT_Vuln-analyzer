@@ -1,5 +1,6 @@
 """Tests for the evidence, claim and finding models."""
 
+import time
 from datetime import UTC, datetime
 from typing import Any
 
@@ -283,3 +284,92 @@ def test_run_result_rejects_unknown_kind() -> None:
             reports=[],
             errors={},
         )
+
+
+# --- Hostile size and LLM output strictness ----------------------------------
+
+
+def test_large_report_validates_quickly() -> None:
+    facts = [make_fact(f"f{i}") for i in range(100_000)]
+    started = time.perf_counter()
+    DeterministicReport(tool="t", subject="s", facts=facts, findings=[make_det(["f0", "f99999"])])
+    assert time.perf_counter() - started < 5
+
+
+def test_large_report_with_one_duplicate_is_rejected() -> None:
+    facts = [make_fact(f"f{i}") for i in range(100_000)]
+    facts.append(make_fact("f500"))
+    with pytest.raises(ValidationError, match="f500"):
+        DeterministicReport(tool="t", subject="s", facts=facts, findings=[])
+
+
+def make_claim_data(**extra: Any) -> dict[str, Any]:
+    data: dict[str, Any] = {
+        "reasoning": "r",
+        "subject": "s",
+        "title": "t",
+        "evidence_refs": ["f1"],
+        "severity": "high",
+        "confidence": 0.5,
+    }
+    data.update(extra)
+    return data
+
+
+@pytest.mark.parametrize("given", ["HIGH", "high", " High ", 3, Severity.HIGH])
+def test_claim_severity_accepts_names_and_ints(given: Any) -> None:
+    assert Claim.model_validate(make_claim_data(severity=given)).severity is Severity.HIGH
+
+
+@pytest.mark.parametrize("bad", [9, -1, "CATASTROPHIC", "", None, 3.5, ["high"]])
+def test_claim_severity_rejects_bad_values(bad: Any) -> None:
+    with pytest.raises(ValidationError):
+        Claim.model_validate(make_claim_data(severity=bad))
+
+
+def test_claim_rejects_missing_severity() -> None:
+    data = make_claim_data()
+    del data["severity"]
+    with pytest.raises(ValidationError):
+        Claim.model_validate(data)
+
+
+def test_llm_models_reject_extra_keys() -> None:
+    claim = make_claim_data()
+    with pytest.raises(ValidationError):
+        Claim.model_validate(make_claim_data(invented="x"))
+    with pytest.raises(ValidationError):
+        BlindAnalysis.model_validate({"reasoning": "r", "claims": [claim], "extra": 1})
+    item = {
+        "reasoning": "r",
+        "target_rule_id": None,
+        "target_subject": None,
+        "cited_fact_ids": [],
+        "claim": None,
+        "changed_from_blind": False,
+        "stance": "AGREE",
+    }
+    with pytest.raises(ValidationError):
+        ReconcileItem.model_validate({**item, "extra": 1})
+    with pytest.raises(ValidationError):
+        Reconciliation.model_validate({"reasoning": "r", "items": [item], "extra": 1})
+    with pytest.raises(ValidationError):
+        BlindAnalysis.model_validate({"reasoning": "r", "claims": [make_claim_data(invented="x")]})
+
+
+def test_llm_models_round_trip_through_json() -> None:
+    claim = Claim.model_validate(make_claim_data())
+    blind = BlindAnalysis(reasoning="r", claims=[claim])
+    item = ReconcileItem(
+        reasoning="r",
+        target_rule_id="R1",
+        target_subject="host",
+        cited_fact_ids=["f1"],
+        claim=claim,
+        changed_from_blind=True,
+        stance=Stance.REFINE,
+    )
+    rec = Reconciliation(reasoning="r", items=[item])
+    for model in (blind, item, rec):
+        assert type(model).model_validate_json(model.model_dump_json()) == model
+        assert next(iter(type(model).model_json_schema()["properties"])) == "reasoning"

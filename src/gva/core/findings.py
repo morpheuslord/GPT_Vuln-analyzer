@@ -2,8 +2,9 @@
 
 import hashlib
 from enum import StrEnum
+from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from gva.core.evidence import DetFinding, Severity, Unit
 
@@ -71,6 +72,8 @@ class VerificationStatus(StrEnum):
 
 
 class Claim(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     reasoning: str
     subject: str
     title: str
@@ -79,13 +82,23 @@ class Claim(BaseModel):
     severity: Severity
     confidence: Unit
 
+    @field_validator("severity", mode="before")
+    @classmethod
+    def _accept_severity_names(cls, value: Any) -> Any:
+        # Models often answer "high" or "HIGH"; ints still go through normal validation.
+        return Severity.parse(value) if isinstance(value, str) else value
+
 
 class BlindAnalysis(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     reasoning: str
     claims: list[Claim]
 
 
 class ReconcileItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     reasoning: str
     target_rule_id: str | None
     target_subject: str | None
@@ -96,6 +109,8 @@ class ReconcileItem(BaseModel):
 
 
 class Reconciliation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     reasoning: str
     items: list[ReconcileItem]
 
