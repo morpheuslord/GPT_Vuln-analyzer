@@ -26,6 +26,8 @@ class FakeGuard:
 
     def __init__(self, hosts=("api.test",), intrusive=False, state_changing=False):
         self.hosts, self.intrusive, self.state_changing = set(hosts), intrusive, state_changing
+        # Real guards expose the scope's rate limit; tests run it flat out.
+        self.scope = SimpleNamespace(limits=SimpleNamespace(requests_per_second=10_000.0))
 
     def check_target(self, target):
         host = urlsplit(target).hostname or target

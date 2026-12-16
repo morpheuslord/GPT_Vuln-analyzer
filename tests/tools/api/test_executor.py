@@ -47,13 +47,13 @@ async def test_hostname_resolving_out_of_scope_refused():
 
 
 @pytest.mark.parametrize(
-    "guard_kw,allow",
-    [({}, False), ({"intrusive": True}, False), ({"intrusive": True, "state_changing": True}, False),
-     ({"state_changing": True}, False)],
+    "allow,intrusive,state_changing",
+    [(False, True, True), (True, False, True), (True, True, False), (True, False, False), (False, False, False)],
 )
-async def test_post_refused_without_state_changing_flags(guard_kw, allow):
+async def test_post_refused_unless_every_gate_is_open(allow, intrusive, state_changing):
     app = VulnApp()
-    ex = make_executor(app, inputs=make_inputs(owned=True, allow_state_changing=allow), guard=FakeGuard(**guard_kw))
+    ex = make_executor(app, inputs=make_inputs(owned=True, allow_state_changing=allow),
+                       guard=FakeGuard(intrusive=intrusive, state_changing=state_changing))
     with pytest.raises(ReplayRefused):
         await ex.execute(req("/v2/orders", "POST", json_body={"item": "x"}))
     assert app.requests == []

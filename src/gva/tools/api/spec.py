@@ -166,7 +166,8 @@ class SpecParser:
             content = (self._deref(raw.get("requestBody")) or {}).get("content") or {}
             request_schema = self._first_schema(content)
         responses: dict[str, dict[str, Any]] = {}
-        for code, resp in (raw.get("responses") or {}).items():
+        raw_responses = raw.get("responses") if isinstance(raw.get("responses"), dict) else {}
+        for code, resp in raw_responses.items():
             resp = self._deref(resp)
             if not isinstance(resp, dict):
                 continue
@@ -185,7 +186,7 @@ class SpecParser:
             request_schema=request_schema if isinstance(request_schema, dict) else None,
             response_schemas=responses,
             secured=secured,
-            tags=[str(t) for t in raw.get("tags") or []],
+            tags=[str(t) for t in raw.get("tags") or [] if isinstance(raw.get("tags"), list)],
             deprecated=bool(raw.get("deprecated")),
             credential_like=self.is_credential_path(path),
             resource=static[0] if static else None,
