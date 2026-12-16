@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from itertools import combinations
+from typing import Any
 
 from gva.tools.api.graph import DependencyGraph
 from gva.tools.api.models import ApiInputs, ApiSpec, Identity, Operation, ReplayRequest
@@ -166,3 +167,83 @@ class ProbePlanner:
                 reqs.append(probe.model_copy(update={"json_body": {name: self.MARKERS[schema["type"]]}}))
                 reqs.append(self._make(reader, path, owner, "mass", Role.REREAD, ref))
         return reqs, skips
+
+    def plan_hierarchy(self) -> Plan:
+        """Safe GETs: an owned child object requested under its real parent, then under someone else's."""
+        reqs: list[ReplayRequest] = []
+        skips: list[str] = []
+        for op in self.spec.operations:
+            chain = self.graph.chain(op)
+            if op.method != "GET" or len(chain) != 2 or len(op.path_params) != 2 or op.credential_like:
+                continue
+            parent_param, child_param = op.path_params[0].name, op.path_params[1].name
+            parent_res, child_res = chain
+            owners = [u for u in self.users if u.owns.get(child_res) and u.owns.get(parent_res)]
+            if not owners:
+                skips.append(f"hierarchy check on {op.op_id}: need owned {parent_res} and {child_res} IDs")
+                continue
+            for owner in owners:
+                own_parent = owner.owns[parent_res][0]
+                foreign = next((p for u in self.users if u.label != owner.label for p in u.owns.get(parent_res, [])), None)
+                if foreign is None:
+                    skips.append(f"hierarchy check on {op.op_id}: no foreign {parent_res} ID available")
+                    continue
+                for child in self._owner_ids(owner, child_res):
+                    for parent, role in ((own_parent, Role.PARENT_OK), (foreign, Role.PARENT_WRONG)):
+                        if not (SAFE_ID.match(parent) and SAFE_ID.match(child)):
+                            continue
+                        path = op.path.replace("{" + parent_param + "}", parent).replace("{" + child_param + "}", child)
+                        reqs.append(self._make(op, path, owner, "life", role, child))
+        return reqs, skips
+
+    def plan_lifecycle(self) -> Plan:
+        """State-changing: create an owned object. ``follow_up`` then plans read, delete, read-again on it."""
+        if not self.inputs.allow_state_changing:
+            return [], ["lifecycle probes skipped: state_changing_disabled"]
+        owner = next((u for u in self.users if u.owned), None)
+        if owner is None:
+            return [], ["lifecycle probes skipped: no operator-owned identity"]
+        reqs: list[ReplayRequest] = []
+        skips: list[str] = []
+        for op in self.graph.creation_order():
+            resource = self.graph.resource_of(op)
+            if op.credential_like or resource is None or len(self.graph.chain(op)) != 1 or not op.request_schema:
+                continue
+            if self._twin(resource, "GET") is None or self._twin(resource, "DELETE") is None:
+                skips.append(f"lifecycle on {op.op_id}: no GET and DELETE for {resource!r}")
+                continue
+            body = self._sample_body(op.request_schema)
+            reqs.append(ReplayRequest(op_id=op.op_id, method="POST", path=op.path, identity=owner.label,
+                                      json_body=body, oracle="life", purpose=Role.CREATE.value))
+        return reqs, skips
+
+    def follow_up(self, created: ReplayRecord) -> list[ReplayRequest]:
+        """Read, delete and re-read the object a create call just made. Only that object, never an owned one."""
+        body = created.body_json
+        oid = str(body.get("id")) if isinstance(body, dict) and body.get("id") is not None else ""
+        if not created.ok or not SAFE_ID.match(oid):
+            return []
+        resource = next((self.graph.resource_of(o) for o in self.spec.operations if o.op_id == created.request.op_id),
+                        None)
+        reader, deleter = self._twin(resource or "", "GET"), self._twin(resource or "", "DELETE")
+        path = self.fill(reader, oid) if reader else None
+        if reader is None or deleter is None or path is None:
+            return []
+        identity = self._identity(created.request.identity)
+        return [self._make(reader, path, identity, "life", Role.BASELINE, oid),
+                self._make(deleter, path, identity, "life", Role.DELETE, oid),
+                self._make(reader, path, identity, "life", Role.REREAD, oid)]
+
+    def _identity(self, label: str) -> Identity:
+        return next(i for i in self.inputs.identities if i.label == label)
+
+    def _twin(self, resource: str, method: str) -> Operation | None:
+        return next((o for o in self.graph.consumers(resource) if o.method == method and len(self.graph.chain(o)) == 1),
+                    None)
+
+    @staticmethod
+    def _sample_body(schema: dict[str, Any]) -> dict[str, Any]:
+        samples = {"string": "gva-probe", "integer": 1, "number": 1, "boolean": False}
+        props = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
+        return {n: samples[s["type"]] for n, s in props.items()
+                if isinstance(s, dict) and s.get("type") in samples and not s.get("readOnly")}

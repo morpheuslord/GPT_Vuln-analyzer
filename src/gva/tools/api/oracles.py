@@ -411,3 +411,93 @@ class MassAssignmentOracle(Oracle):
                                          detail={"field": field, "object": rec.request.object_ref}))
                 baselines[key] = rec  # the next field probe starts from what the object looks like now
         return hits
+
+
+class LifecycleOracle(Oracle):
+    """RESTler-style lifecycle rules: use-after-free and resource hierarchy."""
+
+    oracle_tag = "life"
+    rule_id = "GVA-API-LIFE-001"
+
+    def evaluate(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]:
+        return [*self._use_after_free(records, ctx), *self._hierarchy(records, ctx)]
+
+    def _use_after_free(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]:
+        hits = []
+        state: dict[tuple[str, str | None], dict[str, ReplayRecord]] = defaultdict(dict)
+        for rec in records:
+            if rec.request.oracle != self.oracle_tag:
+                continue
+            key = (rec.request.identity, rec.request.object_ref)
+            role = rec.request.purpose
+            if role == Role.BASELINE.value:
+                state[key]["base"] = rec
+            elif role == Role.DELETE.value and rec.ok:
+                state[key]["delete"] = rec
+            elif role == Role.REREAD.value and {"base", "delete"} <= set(state[key]) and self.usable(rec):
+                base = state[key]["base"]
+                hits.append(self.hit(
+                    ctx, rec, "Deleted object is still readable (use after free)", Severity.MEDIUM, "API1:2023",
+                    "CWE-672", 0.85, records=[base, state[key]["delete"], rec],
+                    detail={"object": rec.request.object_ref, "same_body": base.body_sha256 == rec.body_sha256}))
+        return hits
+
+    def _hierarchy(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]:
+        hits = []
+        ok = {(r.request.identity, r.request.object_ref): r for r in self.with_role(records, Role.PARENT_OK)}
+        for wrong in self.with_role(records, Role.PARENT_WRONG):
+            base = ok.get((wrong.request.identity, wrong.request.object_ref))
+            if base is not None and self.usable(base) and self.usable(wrong):
+                hits.append(self.hit(
+                    ctx, wrong, "Child object resolves under the wrong parent", Severity.MEDIUM, "API1:2023",
+                    "CWE-639", 0.8, rule_id="GVA-API-LIFE-002", records=[base, wrong],
+                    detail={"object": wrong.request.object_ref, "path": wrong.request.path}))
+        return hits
+
+
+class VersionDiffOracle(Oracle):
+    """The same request against two API versions: an old version that is open where the new one is closed."""
+
+    rule_id = "GVA-API-VER-001"
+    oracle_tag = "version"
+
+    def evaluate(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]:
+        prefixes = sorted(ctx.inputs.version_prefixes, key=len, reverse=True)
+        order = {p: i for i, p in enumerate(ctx.inputs.version_prefixes)}
+        split = [(r, *self._split(r.request.path, prefixes)) for r in records if r.request.oracle == self.oracle_tag]
+        hits, seen = [], set()
+        for new, new_prefix, tail in split:
+            for old, old_prefix, old_tail in split:
+                if (tail != old_tail or new.request.identity != old.request.identity
+                        or new.request.object_ref != old.request.object_ref
+                        or order.get(old_prefix or "", -1) >= order.get(new_prefix or "", -1) or not new_prefix):
+                    continue
+                key = (new.request.identity, tail, old_prefix, new_prefix)
+                if key in seen:
+                    continue
+                seen.add(key)
+                hits.extend(self._compare(new, old, ctx, old_prefix or "", new_prefix))
+        return hits
+
+    @staticmethod
+    def _split(path: str, prefixes: list[str]) -> tuple[str | None, str]:
+        for prefix in prefixes:
+            if path == prefix or path.startswith(prefix + "/"):
+                return prefix, path[len(prefix):]
+        return None, path
+
+    def _compare(self, new: ReplayRecord, old: ReplayRecord, ctx: OracleContext, old_prefix: str,
+                 new_prefix: str) -> list[OracleHit]:
+        detail = {"identity": new.request.identity, "old": old_prefix, "new": new_prefix,
+                  "old_status": old.status, "new_status": new.status}
+        pair = ReplayPair(owner=new, other=old)
+        if self.usable(old) and new.status in DENIED:
+            return [self.hit(ctx, old, "Older API version allows what the newer version denies", Severity.HIGH,
+                             "API9:2023", "CWE-285", 0.85, pair=pair, detail=detail)]
+        if self.usable(old) and self.usable(new):
+            diff = FieldDiff.compare(new.body_json, old.body_json)
+            if diff.only_other:
+                return [self.hit(ctx, old, "Older API version returns extra fields", Severity.MEDIUM, "API9:2023",
+                                 "CWE-213", 0.75, pair=pair, field_diff=diff,
+                                 detail={**detail, "extra_fields": diff.only_other[:20]})]
+        return []
