@@ -72,7 +72,7 @@ def test_oversized_spec_rejected():
 
 def test_deep_nesting_bomb_rejected():
     with pytest.raises(ConfigError):
-        parse('{"openapi":"3.0.0","x":' + "[" * 150 + "]" * 150 + "}" if False else json.dumps({"openapi": "3", "x": _nest(500)}))
+        parse(json.dumps({"openapi": "3", "x": _nest(500)}))
 
 
 def _nest(n):
