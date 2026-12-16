@@ -1,0 +1,154 @@
+"""The one contract every GVA capability implements, and the registry that finds them.
+
+A tool only does the deterministic work: ``collect`` touches the target or data source,
+``analyse`` turns what it saw into facts and findings, and ``evidence_pack`` decides what
+an LLM may see. Quarantine, the blind pass, reconciliation, verification, aggregation and
+output all belong to ``HybridPipeline``; a tool never calls a model itself.
+
+Owned by Foundation Task 5. ``ToolSpec`` and ``RawObservation`` are complete; everything
+else raises ``NotImplementedError`` until Task 5 fills it in.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from datetime import datetime
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from gva.scope import SafetyTier
+
+if TYPE_CHECKING:
+    from pydantic_ai import Tool as AgentTool
+
+    from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack
+    from gva.core.findings import Claim, VerificationStatus
+    from gva.core.run import RunContext
+    from gva.llm.quarantine import Quarantine
+
+InputT = TypeVar("InputT", bound=BaseModel)
+
+
+class ToolSpec(BaseModel):
+    """What a tool is, how risky it is and what it needs installed.
+
+    ``input_model`` is the Pydantic model ``collect`` receives. Mark its main field with
+    ``json_schema_extra={"primary": True}`` so ``gva scan TOOL --target T`` knows where
+    ``T`` goes. ``extra`` names the pip extra that provides ``required_modules``.
+    """
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    name: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    summary: str
+    tier: SafetyTier
+    input_model: type[BaseModel]
+    extra: str | None = None
+    required_modules: tuple[str, ...] = ()
+    required_binaries: tuple[str, ...] = ()
+    llm_enabled: bool = True
+    consumes_findings: bool = False
+
+
+class RawObservation(BaseModel):
+    """Exactly what ``collect`` saw, before any analysis.
+
+    ``data`` is tool-specific. ``untrusted_strings`` maps a span ID to raw,
+    attacker-controlled text (banners, TXT records, HTTP bodies, log lines); quarantine
+    normalises and pseudonymises every one of them before a model sees it.
+    """
+
+    tool: str
+    subject: str
+    data: Any = None
+    untrusted_strings: dict[str, str] = Field(default_factory=dict)
+    collected_at: datetime
+
+
+class Tool(ABC, Generic[InputT]):
+    """Base class for every tool. Subclasses set ``spec`` and implement ``collect`` and ``analyse``."""
+
+    spec: ClassVar[ToolSpec]
+
+    @abstractmethod
+    async def collect(self, inputs: InputT, ctx: RunContext) -> RawObservation:
+        """Gather raw data. The only method that may contact a target or data source.
+
+        Resolve names with ``ctx.resolve`` (it applies the scope after DNS) and check
+        ports with ``ctx.guard.check_port`` before connecting.
+        """
+
+    @abstractmethod
+    def analyse(self, raw: RawObservation) -> DeterministicReport:
+        """Turn a raw observation into facts and deterministic findings. Pure: no I/O, no clock."""
+
+    def evidence_pack(
+        self, report: DeterministicReport, raw: RawObservation, quarantine: Quarantine
+    ) -> tuple[EvidencePack, list[DetFinding]]:
+        """Build what the LLM may see, plus any suspicious-content findings quarantine raised.
+
+        The default is ``quarantine.build(report, raw.untrusted_strings, self.instructions())``.
+        Override it to drop fields a model must never see (secrets, raw tokens, hashes),
+        but always route the result through ``quarantine``.
+        """
+        raise NotImplementedError("Task 5")
+
+    def llm_tools(self, report: DeterministicReport, raw: RawObservation) -> list[AgentTool[Any]]:
+        """Read-only lookups the agent may call (for example ``get_stream(id)``). Default: none."""
+        raise NotImplementedError("Task 5")
+
+    def recheck(self, claim: Claim, report: DeterministicReport, raw: RawObservation) -> VerificationStatus | None:
+        """Check an LLM-added claim deterministically. ``None`` means this tool cannot check it."""
+        raise NotImplementedError("Task 5")
+
+    def instructions(self) -> str:
+        """Task instructions for the model. Default: built from ``spec.summary``."""
+        raise NotImplementedError("Task 5")
+
+    def check_available(self) -> None:
+        """Raise ``ToolUnavailable`` naming the missing module (with its pip extra) or binary.
+
+        The install hint reads ``pip install 'gpt-vuln-analyzer[<extra>]'``.
+        """
+        raise NotImplementedError("Task 5")
+
+
+class ToolRegistry:
+    """Finds tools through the ``gva.tools`` entry-point group and hands out instances.
+
+    A broken entry point (import error, not a ``Tool`` subclass) is remembered with its
+    reason instead of crashing, so ``gva tools`` can show it and ``get`` can explain it.
+    """
+
+    def __init__(self) -> None:
+        # Name -> tool class for tools that loaded, name -> reason for those that did not.
+        self._tools: dict[str, type[Tool[Any]]] = {}
+        self._broken: dict[str, str] = {}
+
+    def load_entry_points(self, group: str = "gva.tools") -> None:
+        """Import every entry point in ``group``; record a reason for any that fails."""
+        raise NotImplementedError("Task 5")
+
+    def register(self, cls: type[Tool[Any]]) -> type[Tool[Any]]:
+        """Add a tool class (usable as a decorator). A second tool with the same name raises ``ConfigError``."""
+        raise NotImplementedError("Task 5")
+
+    def get(self, name: str) -> Tool[Any]:
+        """Return a new instance of the named tool.
+
+        Unknown names, broken entry points and unimplemented tools raise ``ToolUnavailable``
+        carrying the stored reason.
+        """
+        raise NotImplementedError("Task 5")
+
+    def names(self) -> list[str]:
+        """Every known tool name, loaded or broken, sorted."""
+        raise NotImplementedError("Task 5")
+
+    def status(self) -> dict[str, str]:
+        """Tool name -> ``"ok"`` or the reason it cannot run (broken import, missing extra or binary)."""
+        raise NotImplementedError("Task 5")
+
+
+registry = ToolRegistry()
