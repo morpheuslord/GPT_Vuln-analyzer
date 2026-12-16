@@ -162,9 +162,3 @@ async def test_legacy_fixture_end_to_end(tmp_path: Path) -> None:
     rules = {f.rule_id for f in tool.analyse(raw).findings}
     assert {"TLS-PROTO-SSL3", "TLS-PROTO-TLS10", "TLS-CERT-EXPIRED", "TLS-CERT-KEY", "TLS-CERT-SIG", "TLS-HSTS-MISSING"} <= rules
 
-
-@pytest.mark.network
-async def test_real_host_builtin() -> None:
-    from gva.core.run import RunContext  # noqa: F401  (real context needs the foundation)
-
-    pytest.skip("needs the real RunContext and internet access")

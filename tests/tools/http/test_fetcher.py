@@ -1,0 +1,148 @@
+"""SafeFetcher: methods, redirects, scope, limits and hostile responses, all through respx."""
+
+from __future__ import annotations
+
+import gzip
+
+import httpx
+import pytest
+import respx
+
+from gva.errors import ScopeViolation
+from gva.tools.http.fetcher import MAX_HEADERS, FetchError, SafeFetcher
+from tests.tools.fakes import FakeContext
+
+URL = "https://example.com/"
+
+
+def fetcher(allowed: set[str] | None = None, **kw: object) -> SafeFetcher:
+    ctx = FakeContext(allowed or {"example.com", "www.example.com"})
+    return SafeFetcher(ctx, rps=0, **kw)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD", "OPTIONS"])
+async def test_safe_methods_work(method: str, respx_mock: respx.MockRouter) -> None:
+    respx_mock.route(method=method, url=URL).respond(200, headers={"content-type": "text/html"}, text="hi")
+    record = await fetcher().fetch(method, URL)
+    assert record.status == 200 and record.kind == "html"
+    assert record.body_excerpt == ("hi" if method == "GET" else "")
+
+
+@pytest.mark.parametrize(
+    "method", ["POST", "PUT", "DELETE", "PATCH", "TRACE", "CONNECT", "get", "GET ", "", "PROPFIND", "get\n", "OPTIONS\x00"]
+)
+async def test_unsafe_methods_refused_without_any_request(method: str, respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.route().respond(200)
+    with pytest.raises(ScopeViolation):
+        await fetcher().fetch(method, URL)
+    assert route.call_count == 0
+
+
+async def test_none_method_refused(respx_mock: respx.MockRouter) -> None:
+    with pytest.raises(ScopeViolation):
+        await fetcher().fetch(None, URL)  # type: ignore[arg-type]
+
+
+async def test_user_agent_and_no_credentials(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.get(URL).respond(200)
+    await fetcher().fetch("GET", URL)
+    sent = route.calls.last.request.headers
+    assert sent["user-agent"].startswith("gva/") and "cookie" not in sent and "authorization" not in sent
+
+
+async def test_redirect_followed_in_scope(respx_mock: respx.MockRouter) -> None:
+    respx_mock.get(URL).respond(301, headers={"location": "https://www.example.com/x"})
+    respx_mock.get("https://www.example.com/x").respond(200, text="ok", headers={"content-type": "text/plain"})
+    record = await fetcher().fetch("GET", URL)
+    assert record.status == 200 and record.url.endswith("/x") and record.redirect_chain == [URL]
+
+
+async def test_redirect_out_of_scope_not_followed(respx_mock: respx.MockRouter) -> None:
+    respx_mock.get(URL).respond(302, headers={"location": "https://evil.test/"})
+    evil = respx_mock.get("https://evil.test/").respond(200)
+    record = await fetcher().fetch("GET", URL)
+    assert record.status == 302 and record.blocked_redirect and "evil.test" in record.blocked_redirect
+    assert evil.call_count == 0
+
+
+@pytest.mark.parametrize("target", ["file:///etc/passwd", "gopher://example.com/", "ftp://example.com/", "javascript:alert(1)"])
+async def test_redirect_to_odd_scheme_blocked(target: str, respx_mock: respx.MockRouter) -> None:
+    respx_mock.get(URL).respond(302, headers={"location": target})
+    record = await fetcher().fetch("GET", URL)
+    assert record.blocked_redirect
+
+
+async def test_redirect_loop_stops(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.get(URL).respond(302, headers={"location": URL})
+    record = await fetcher(max_redirects=3).fetch("GET", URL)
+    assert record.status == 302 and route.call_count == 4
+
+
+async def test_body_truncated_at_cap(respx_mock: respx.MockRouter) -> None:
+    respx_mock.get(URL).respond(200, content=b"a" * 10_000_000, headers={"content-type": "text/html"})
+    record = await fetcher(max_body=1000).fetch("GET", URL)
+    assert len(record.body_excerpt) == 1000 and record.body_truncated
+
+
+async def test_gzip_bomb_capped_by_decoded_size(respx_mock: respx.MockRouter) -> None:
+    bomb = gzip.compress(b"\0" * 50_000_000)
+    respx_mock.get(URL).respond(200, content=bomb, headers={"content-encoding": "gzip", "content-type": "text/plain"})
+    record = await fetcher(max_body=4096).fetch("GET", URL)
+    assert len(record.body_excerpt) == 4096 and record.body_truncated
+
+
+async def test_invalid_utf8_body_is_replaced(respx_mock: respx.MockRouter) -> None:
+    respx_mock.get(URL).respond(200, content=b"\xff\xfe bad", headers={"content-type": "text/html; charset=utf-8"})
+    assert "bad" in (await fetcher().fetch("GET", URL)).body_excerpt
+
+
+async def test_binary_body_not_kept(respx_mock: respx.MockRouter) -> None:
+    respx_mock.get(URL).respond(200, content=b"\x89PNG", headers={"content-type": "image/png"})
+    assert (await fetcher().fetch("GET", URL)).body_excerpt == ""
+
+
+async def test_many_headers_capped_and_cookies_kept(respx_mock: respx.MockRouter) -> None:
+    headers = [(f"x-h{i}", "v") for i in range(1000)] + [("set-cookie", "a=1"), ("set-cookie", "b=2; Secure")]
+    respx_mock.get(URL).mock(return_value=httpx.Response(200, headers=headers))
+    record = await fetcher().fetch("GET", URL)
+    assert len(record.headers) == MAX_HEADERS and record.set_cookies == ["a=1", "b=2; Secure"]
+
+
+async def test_header_names_lowercased_and_values_capped(respx_mock: respx.MockRouter) -> None:
+    respx_mock.get(URL).respond(200, headers={"X-Big": "v" * 50_000})
+    record = await fetcher().fetch("GET", URL)
+    assert record.first("x-big") and len(record.first("x-big") or "") == 8192
+
+
+async def test_dns_resolving_out_of_scope_refused(respx_mock: respx.MockRouter) -> None:
+    ctx = FakeContext({"example.com"}, {"example.com": ["10.0.0.9"]})
+    route = respx_mock.get(URL).respond(200)
+    with pytest.raises(ScopeViolation):
+        await SafeFetcher(ctx, rps=0).fetch("GET", URL)  # type: ignore[arg-type]
+    assert route.call_count == 0
+
+
+async def test_out_of_scope_initial_url_refused(respx_mock: respx.MockRouter) -> None:
+    with pytest.raises(ScopeViolation):
+        await fetcher().fetch("GET", "https://other.test/")
+
+
+async def test_network_errors_become_fetch_error(respx_mock: respx.MockRouter) -> None:
+    respx_mock.get(URL).mock(side_effect=httpx.ConnectTimeout("slow"))
+    with pytest.raises(FetchError):
+        await fetcher().fetch("GET", URL)
+
+
+async def test_rate_limiter_spaces_requests(respx_mock: respx.MockRouter) -> None:
+    respx_mock.get(URL).respond(200)
+    now = [0.0]
+    slept: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        slept.append(seconds)
+        now[0] += seconds
+
+    f = SafeFetcher(FakeContext({"example.com"}), rps=2, sleep=fake_sleep, clock=lambda: now[0])  # type: ignore[arg-type]
+    await f.fetch("GET", URL)
+    await f.fetch("GET", URL)
+    assert slept and abs(slept[0] - 0.5) < 1e-9
