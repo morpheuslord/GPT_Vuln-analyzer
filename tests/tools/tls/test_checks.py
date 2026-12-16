@@ -103,7 +103,6 @@ def test_suite_rules() -> None:
     assert {"TLS-SUITE-WEAK", "TLS-SUITE-NOFS", "TLS-PROFILE-SUITE"} <= ids(report)
     weak = next(f for f in report.findings if f.rule_id == "TLS-SUITE-WEAK")
     assert len(weak.fact_refs) == 2
-    assert "TLS-PROFILE-SUITE" not in ids(run(obs, "old")) or True
 
 
 def test_server_order_not_enforced() -> None:

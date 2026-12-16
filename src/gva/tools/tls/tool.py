@@ -1,0 +1,121 @@
+"""The ``tls`` tool: testssl.sh when installed, the built-in prober otherwise, judged against a named profile."""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+from datetime import UTC, datetime
+from typing import Any
+
+from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack
+from gva.core.findings import Claim, VerificationStatus
+from gva.core.run import RunContext
+from gva.core.tool import RawObservation, Tool, ToolSpec
+from gva.errors import ToolUnavailable
+from gva.llm.quarantine import Quarantine
+from gva.scope import SafetyTier
+from gva.tools.tls.builtin import BuiltinProber
+from gva.tools.tls.checks import TlsChecker
+from gva.tools.tls.evidence import INSTRUCTIONS, TlsEvidenceBuilder
+from gva.tools.tls.models import TlsInput, TlsObservation
+from gva.tools.tls.profiles import ProfileCatalog
+from gva.tools.tls.testssl import INSTALL_HINT, TestsslError, TestsslParser, TestsslRunner
+
+SUITE_NAME = re.compile(r"\bTLS_[A-Z0-9_]{6,}\b|\b[A-Z0-9]+(?:-[A-Z0-9]+){2,}\b")
+
+
+class TlsTool(Tool[TlsInput]):
+    """Audits protocols, suites, certificate and named vulnerabilities against a named Mozilla profile."""
+
+    spec = ToolSpec(
+        name="tls",
+        summary="Audit a TLS endpoint (protocols, suites, certificate chain, named vulnerabilities) "
+        "against a named Mozilla Server Side TLS profile.",
+        tier=SafetyTier.SAFE_ACTIVE,
+        input_model=TlsInput,
+    )
+
+    async def collect(self, inputs: TlsInput, ctx: RunContext) -> RawObservation:
+        host, port = inputs.host, inputs.port
+        bracketed = f"[{host}]" if ":" in host else host
+        ctx.guard.check_target(f"https://{bracketed}:{port}/")
+        ctx.guard.check_port(port)
+        ips = [host] if self._is_ip(host) else await ctx.resolve(host)
+        obs, reason = await self._scan(inputs, host, port, ips)
+        untrusted: dict[str, str] = {}
+        if obs.certificate:
+            for fact_id, text in (("tls.cert.subject_cn", obs.certificate.subject_cn), ("tls.cert.issuer", obs.certificate.issuer)):
+                if text:
+                    untrusted[fact_id] = text
+        data: dict[str, Any] = {
+            "observation": obs.model_dump(mode="json"), "profile": inputs.profile, "host": host, "port": port,
+            "fallback_reason": reason,
+        }  # fmt: skip
+        return RawObservation(
+            tool="tls", subject=f"{bracketed}:{port}", data=data, untrusted_strings=untrusted,
+            collected_at=datetime.now(UTC),
+        )
+
+    async def _scan(self, inputs: TlsInput, host: str, port: int, ips: list[str]) -> tuple[TlsObservation, str | None]:
+        """Pick the engine. ``auto`` falls back to the built-in prober and records why."""
+        runner = TestsslRunner(inputs.testssl_path)
+        located = runner.locate()
+        if inputs.engine == "testssl" and located is None:
+            raise ToolUnavailable("testssl.sh was requested but is not installed", install_hint=INSTALL_HINT)
+        reason: str | None = None
+        if inputs.engine != "builtin":
+            if located is not None:
+                try:
+                    entries = await runner.run(host, port, inputs.testssl_timeout, inputs.starttls, ips[0] if ips else None)
+                    return TestsslParser().parse(entries), None
+                except TestsslError as exc:
+                    if inputs.engine == "testssl":
+                        raise
+                    reason = f"testssl.sh failed ({exc}); the built-in engine was used"
+            else:
+                reason = "testssl.sh is not installed; the built-in engine was used"
+        if inputs.starttls:
+            raise ToolUnavailable("STARTTLS needs testssl.sh", install_hint=INSTALL_HINT)
+        prober = BuiltinProber(ProfileCatalog.get(inputs.profile), inputs.timeout)
+        return await prober.probe(host, port, ips), reason
+
+    @staticmethod
+    def _is_ip(text: str) -> bool:
+        try:
+            ipaddress.ip_address(text)
+        except ValueError:
+            return False
+        return True
+
+    def analyse(self, raw: RawObservation) -> DeterministicReport:
+        obs = TlsObservation.model_validate(raw.data["observation"])
+        profile = ProfileCatalog.get(raw.data["profile"])
+        report = TlsChecker(profile, raw.collected_at).check(obs, raw.subject, raw.data["host"])
+        if raw.data.get("fallback_reason"):
+            report.warnings.append(raw.data["fallback_reason"])
+        return report
+
+    def evidence_pack(
+        self, report: DeterministicReport, raw: RawObservation, quarantine: Quarantine
+    ) -> tuple[EvidencePack, list[DetFinding]]:
+        return TlsEvidenceBuilder(quarantine).build(report, raw)
+
+    def instructions(self) -> str:
+        return INSTRUCTIONS
+
+    def recheck(self, claim: Claim, report: DeterministicReport, raw: RawObservation) -> VerificationStatus | None:
+        """Refute claims that cite unknown facts or push a suite outside the compared profile."""
+        known = {fact.fact_id for fact in report.facts}
+        if any(ref not in known for ref in claim.evidence_refs):
+            return VerificationStatus.REFUTED
+        obs = TlsObservation.model_validate(raw.data["observation"])
+        profile = ProfileCatalog.get(raw.data["profile"])
+        seen = {entry.name for entries in obs.ciphers.values() for entry in entries}
+        for name in SUITE_NAME.findall(f"{claim.title} {claim.remediation} {claim.reasoning}"):
+            if name not in seen and not profile.allows_suite(name) and not name.startswith("TLS-"):
+                return VerificationStatus.REFUTED
+        fired = {finding.rule_id for finding in report.findings}
+        cited = re.findall(r"\bTLS-[A-Z0-9-]+\b", claim.title)
+        if cited and claim.evidence_refs:
+            return VerificationStatus.VERIFIED if all(rule in fired for rule in cited) else VerificationStatus.REFUTED
+        return None
