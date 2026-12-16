@@ -12,6 +12,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Literal, Self
 
+import httpx
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Verdict = Literal["vulnerable", "edge_case", "not_vulnerable"]
@@ -69,3 +70,86 @@ class FingerprintTable(BaseModel):
     def find(self, cname_target: str) -> list[Fingerprint]:
         """Every fingerprint whose CNAME pattern matches the target."""
         return [fp for fp in self.entries if fp.matches_cname(cname_target)]
+
+
+class TakeoverMatch(BaseModel):
+    """A confirmed fingerprint match for one host."""
+
+    name: str
+    service: str
+    verdict: Verdict
+    evidence: Literal["nxdomain", "http"]
+    cname_target: str
+    http_status: int | None = None
+    excerpt: str = ""
+
+
+class TakeoverProbe:
+    """Fetches the front page of a host so a fingerprint body can be compared. GET only, never follows redirects."""
+
+    MAX_BYTES = 64 * 1024
+
+    def __init__(self, http: httpx.AsyncClient | None = None, timeout: float = 8.0) -> None:
+        self.http = http
+        self.timeout = timeout
+
+    async def fetch(self, host: str) -> tuple[int | None, str]:
+        """Return ``(status, body)`` for the first scheme that answers, or ``(None, "")``."""
+        client = self.http or httpx.AsyncClient(timeout=self.timeout, follow_redirects=False)
+        try:
+            for scheme in ("https", "http"):
+                try:
+                    async with client.stream("GET", f"{scheme}://{host}/") as response:
+                        body = b""
+                        async for chunk in response.aiter_bytes():
+                            body += chunk
+                            if len(body) >= self.MAX_BYTES:
+                                break
+                        return response.status_code, body[: self.MAX_BYTES].decode("utf-8", "replace")
+                except httpx.HTTPError:
+                    continue
+            return None, ""
+        finally:
+            if self.http is None:
+                await client.aclose()
+
+
+class TakeoverChecker:
+    """Matches CNAME chains against the table. No fingerprint match means no takeover claim."""
+
+    def __init__(self, table: FingerprintTable, probe: TakeoverProbe) -> None:
+        self.table = table
+        self.probe = probe
+
+    async def check(self, name: str, cname_chain: list[str], target_status: str | None) -> TakeoverMatch | None:
+        """Return the strongest match for ``name`` or ``None``. ``not_vulnerable`` services never match."""
+        if not cname_chain:
+            return None
+        target = cname_chain[-1]
+        candidates = [fp for hop in cname_chain for fp in self.table.find(hop)]
+        seen: set[str] = set()
+        status: int | None = None
+        body = ""
+        fetched = False
+        best: TakeoverMatch | None = None
+        for fp in candidates:
+            if fp.service in seen or fp.verdict == "not_vulnerable":
+                continue
+            seen.add(fp.service)
+            if fp.nxdomain and target_status == "nxdomain":
+                match = TakeoverMatch(name=name, service=fp.service, verdict=fp.verdict, evidence="nxdomain", cname_target=target)
+            elif fp.http_body or fp.http_status:
+                if not fetched:
+                    status, body = await self.probe.fetch(name)
+                    fetched = True
+                if not fp.matches_response(status, body):
+                    continue
+                match = TakeoverMatch(
+                    name=name, service=fp.service, verdict=fp.verdict, evidence="http",
+                    cname_target=target, http_status=status, excerpt=body[:500],
+                )  # fmt: skip
+            else:
+                continue
+            if best is None or (match.verdict == "vulnerable" and best.verdict != "vulnerable"):
+                best = match
+        return best
