@@ -247,3 +247,48 @@ class ProbePlanner:
         props = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
         return {n: samples[s["type"]] for n, s in props.items()
                 if isinstance(s, dict) and s.get("type") in samples and not s.get("readOnly")}
+
+    INTROSPECTION = "query { __schema { queryType { name } } }"
+
+    def plan_graphql(self) -> Plan:
+        """Read-only GraphQL probes: introspection, then owner/other ``node(id:)`` and neighbouring IDs.
+
+        An identity's own Global IDs are listed under ``owns["graphql"]``.
+        """
+        from gva.tools.api.oracles import GlobalIdCodec
+
+        path = self.inputs.graphql_path
+        if path is None:
+            return [], ["no graphql_path given"]
+        reqs: list[ReplayRequest] = []
+        skips: list[str] = []
+
+        def make(identity: Identity, role: Role, query: str, ref: str | None, op: str) -> ReplayRequest:
+            return ReplayRequest(op_id=op, method="POST", path=path, identity=identity.label, graphql_query=query,
+                                 oracle="gql", object_ref=ref, purpose=role.value)
+
+        prober = self.anon or (self.users[0] if self.users else None)
+        if prober is not None:
+            reqs.append(make(prober, Role.GQL_INTROSPECT, self.INTROSPECTION, None, "graphql.introspect"))
+        owners = [u for u in self.users if u.owns.get("graphql")]
+        if len(self.users) < 2 or not owners:
+            skips.append("graphql Global-ID checks need two user identities and owned Global IDs under owns['graphql']")
+            return reqs, skips
+        for owner in owners:
+            for gid in owner.owns["graphql"][: self.inputs.max_id_walk]:
+                if GlobalIdCodec.decode(gid) is None:
+                    skips.append("an owned Global ID did not decode; skipped")
+                    continue
+                reqs.append(make(owner, Role.GQL_OWNER, self._node_query(gid), gid, "graphql.node"))
+                for other in (u for u in self.users if u.label != owner.label):
+                    reqs.append(make(other, Role.GQL_OTHER, self._node_query(gid), gid, "graphql.node"))
+                    known = set(other.owns.get("graphql", []))
+                    for near in GlobalIdCodec.neighbours(gid, max(self.inputs.max_id_walk - 2, 0)):
+                        if near not in known and near not in owner.owns["graphql"]:
+                            reqs.append(make(other, Role.GQL_OTHER, self._node_query(near), near, "graphql.node"))
+        return reqs, skips
+
+    @staticmethod
+    def _node_query(gid: str) -> str:
+        """Fixed template. The ID is restricted to base64 characters so it cannot break out of the string."""
+        return 'query { node(id: "%s") { id __typename } }' % gid

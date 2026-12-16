@@ -501,3 +501,81 @@ class VersionDiffOracle(Oracle):
                                  "CWE-213", 0.75, pair=pair, field_diff=diff,
                                  detail={**detail, "extra_fields": diff.only_other[:20]})]
         return []
+
+
+class GlobalIdCodec:
+    """Relay-style Global IDs are base64 of ``Type:key``. Decoding and building happen in code only."""
+
+    MAX_LENGTH = 512
+    SAFE = re.compile(r"^[A-Za-z0-9+/=_-]{1,%d}$" % MAX_LENGTH)
+
+    @classmethod
+    def decode(cls, gid: str) -> tuple[str, str] | None:
+        import base64
+        import binascii
+
+        if not isinstance(gid, str) or not cls.SAFE.match(gid):
+            return None
+        try:
+            text = base64.b64decode(gid + "=" * (-len(gid) % 4), validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError, ValueError):
+            return None
+        name, sep, key = text.replace("/", ":", 1).partition(":")
+        return (name, key) if sep and name and key and name.isidentifier() else None
+
+    @staticmethod
+    def encode(type_name: str, key: str) -> str:
+        import base64
+
+        return base64.b64encode(f"{type_name}:{key}".encode()).decode()
+
+    @classmethod
+    def neighbours(cls, gid: str, count: int) -> list[str]:
+        """IDs next to this one (integer keys only), nearest first, never the ID itself."""
+        decoded = cls.decode(gid)
+        if decoded is None or not decoded[1].isdigit() or count < 1:
+            return []
+        name, key = decoded[0], int(decoded[1])
+        steps = [s for n in range(1, count + 1) for s in (n, -n)]
+        return [cls.encode(name, str(key + s)) for s in steps if key + s >= 0][:count]
+
+
+class GlobalIdOracle(Oracle):
+    """GraphQL ``node(id:)``: another identity reads the owner's object through its Global ID."""
+
+    rule_id = "GVA-API-GQL-001"
+    oracle_tag = "gql"
+
+    @staticmethod
+    def node(rec: ReplayRecord) -> Any:
+        body = rec.body_json
+        if not rec.ok or not isinstance(body, dict) or body.get("errors"):
+            return None
+        data = body.get("data")
+        return data.get("node") if isinstance(data, dict) else None
+
+    def evaluate(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]:
+        hits = []
+        owners = {r.request.object_ref: r for r in self.with_role(records, Role.GQL_OWNER)}
+        for other in self.with_role(records, Role.GQL_OTHER):
+            got = self.node(other)
+            owner = owners.get(other.request.object_ref)
+            if got in (None, {}):
+                continue
+            if owner is not None and self.node(owner) not in (None, {}):
+                hits.append(self.hit(
+                    ctx, other, "Another identity can read the owner's object by Global ID", Severity.HIGH,
+                    "API1:2023", "CWE-639", 0.9, pair=ReplayPair(owner=owner, other=other),
+                    field_diff=FieldDiff.compare(self.node(owner), got), detail={"identity": other.request.identity}))
+            elif owner is None:
+                hits.append(self.hit(
+                    ctx, other, "Neighbouring Global ID returns an object to this identity", Severity.MEDIUM,
+                    "API1:2023", "CWE-639", 0.4, records=[other], ambiguous=True,
+                    detail={"identity": other.request.identity, "note": "ownership of this ID is unknown"}))
+        for rec in self.with_role(records, Role.GQL_INTROSPECT):
+            body = rec.body_json
+            if rec.ok and isinstance(body, dict) and isinstance(body.get("data"), dict) and body["data"].get("__schema"):
+                hits.append(self.hit(ctx, rec, "GraphQL introspection is enabled", Severity.LOW, "API8:2023",
+                                     "CWE-200", 0.9, rule_id="GVA-API-GQL-002", records=[rec],
+                                     detail={"identity": rec.request.identity}))
+        return hits
