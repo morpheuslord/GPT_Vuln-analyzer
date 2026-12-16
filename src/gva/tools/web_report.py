@@ -62,13 +62,14 @@ class ReportBuilder:
         remediation: str = "",
         confidence: float = 0.95,
         cwe: str | None = None,
+        cves: Iterable[str] = (),
     ) -> None:
         """Add a deterministic finding tied to the facts that justify it."""
         self._findings.append(
             DetFinding(
                 rule_id=rule_id, rule_source=rule_source, rule_version="1", title=title, description=description,
                 severity=severity, subject=self.subject, fact_refs=[r for r in refs if r in self._facts],
-                rule_confidence=confidence, cwe=cwe, remediation=remediation,
+                rule_confidence=confidence, cwe=cwe, cves=list(cves), remediation=remediation,
             )
         )
 
