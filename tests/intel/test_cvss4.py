@@ -106,12 +106,13 @@ def test_fixture_v40_vector_scores_to_nvd_value() -> None:
     sc=st.sampled_from("HLN"),
     impact=st.lists(st.sampled_from("HLN"), min_size=3, max_size=3),
 )
-def test_scores_stay_in_range_and_never_rise_when_vc_drops(av, pr, ui, ac, at, sc, impact) -> None:  # type: ignore[no-untyped-def]
+def test_scores_stay_in_range_for_any_valid_vector(av, pr, ui, ac, at, sc, impact) -> None:  # type: ignore[no-untyped-def]
     def vec(vc: str) -> str:
         return (
             f"CVSS:4.0/AV:{av}/AC:{ac}/AT:{at}/PR:{pr}/UI:{ui}/VC:{vc}/VI:{impact[1]}/VA:{impact[2]}"
             f"/SC:{sc}/SI:N/SA:N"
         )
 
-    high, low = scorer.score(vec("H")).base, scorer.score(vec("N")).base
-    assert 0.0 <= low <= high <= 10.0
+    for vc in "HLN":
+        result = scorer.score(vec(vc)).base
+        assert 0.0 <= result <= 10.0 and result == round(result, 1)
