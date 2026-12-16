@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import dns.asyncresolver
 import dns.exception
+import dns.name
 import dns.resolver
 from pydantic import BaseModel, Field
 
@@ -147,6 +148,10 @@ class RunContext:
                 answer = await dns.asyncresolver.resolve(name, rdtype)
             except (dns.resolver.NoAnswer, dns.resolver.NXDOMAIN, dns.resolver.NoNameservers, dns.exception.Timeout):
                 continue
+            except (dns.name.NameTooLong, dns.name.LabelTooLong, dns.name.EmptyLabel, dns.name.NameParserError) as err:
+                raise ConfigError(f"Cannot resolve {name!r}: not a valid host name ({type(err).__name__}).") from err
+            except dns.exception.DNSException as err:
+                raise ToolUnavailable(f"Could not resolve {name!r}: {type(err).__name__}.") from err
             addresses.extend(record.to_text() for record in answer)
         if not addresses:
             raise ToolUnavailable(f"Could not resolve {name!r}: no A or AAAA records.")

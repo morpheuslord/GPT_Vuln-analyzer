@@ -115,11 +115,24 @@ class Tool(ABC, Generic[InputT]):
         try:
             return model.model_validate(inputs)  # type: ignore[return-value]
         except ValidationError as err:
-            raise ConfigError(f"Invalid inputs for tool {self.spec.name!r}: {err}") from err
+            # Report where each problem is, never the offending values (they may be secrets).
+            problems = "; ".join(
+                f"{'.'.join(str(p) for p in e['loc']) or 'input'}: {e['msg']}"
+                for e in err.errors(include_input=False, include_url=False)
+            )
+            raise ConfigError(f"Invalid inputs for tool {self.spec.name!r}: {problems}") from None
 
     def instructions(self) -> str:
         """Task instructions for the model. Default: built from ``spec.summary``."""
         return f"{self.spec.summary}\nAnalyse the evidence and report only what it supports."
+
+    @staticmethod
+    def _module_present(module: str) -> bool:
+        """True when the module can be found; a missing parent package counts as missing."""
+        try:
+            return importlib.util.find_spec(module) is not None
+        except (ImportError, ValueError):
+            return False
 
     def check_available(self) -> None:
         """Raise ``ToolUnavailable`` naming the missing module (with its pip extra) or binary.
@@ -128,7 +141,7 @@ class Tool(ABC, Generic[InputT]):
         """
         hint = f"pip install 'gpt-vuln-analyzer[{self.spec.extra}]'" if self.spec.extra else None
         for module in self.spec.required_modules:
-            if importlib.util.find_spec(module) is None:
+            if not self._module_present(module):
                 suffix = f" Install it with: {hint}" if hint else ""
                 raise ToolUnavailable(f"Tool {self.spec.name!r} needs the Python module {module!r}.{suffix}", hint)
         for binary in self.spec.required_binaries:
@@ -153,6 +166,8 @@ class ToolRegistry:
         for entry in importlib.metadata.entry_points(group=group):
             try:
                 cls = entry.load()
+                if isinstance(cls, type) and self._tools.get(getattr(getattr(cls, "spec", None), "name", "")) is cls:
+                    continue  # already registered by an earlier call
                 self.register(cls)
             except Exception as err:  # a broken plugin must never take the whole CLI down
                 # NotImplementedError is how unfinished tools announce themselves.
@@ -196,6 +211,8 @@ class ToolRegistry:
                 report[name] = "ok"
             except ToolUnavailable as err:
                 report[name] = str(err)
+            except Exception as err:  # a tool whose constructor blows up must not break the listing
+                report[name] = f"{type(err).__name__}: {err}"
         return dict(sorted(report.items()))
 
 
