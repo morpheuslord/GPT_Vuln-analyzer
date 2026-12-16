@@ -12,22 +12,26 @@ Owned by Foundation Task 5 (``RunEvent``, ``EventBus``, ``RunContext``) and Task
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
+from gva.core.results import RunResult
 from gva.core.tool import ToolRegistry
 from gva.core.tool import registry as default_registry
+from gva.errors import ConfigError, GVAError
+from gva.llm.providers import ProviderRegistry
+from gva.settings import LLMMode
 
 if TYPE_CHECKING:
     from gva.core.findings import FindingSet
     from gva.core.pipeline import HybridPipeline
-    from gva.core.results import RunResult
     from gva.scope import ScopeGuard
-    from gva.settings import LLMMode, Settings
+    from gva.settings import Settings
 
 EventKind = Literal[
     "run_started",
@@ -129,7 +133,45 @@ class Runner:
         pipeline: HybridPipeline | None = None,
     ) -> None:
         """Keep the settings, the tool registry and the pipeline (built from settings when ``None``)."""
-        raise NotImplementedError("Task 10b")
+        self.settings = settings
+        self.registry = registry
+        self._pipeline = pipeline
+
+    @property
+    def pipeline(self) -> HybridPipeline:
+        """The pipeline, built on first use so deterministic-only callers never pay for it."""
+        if self._pipeline is None:
+            from gva.core.pipeline import HybridPipeline
+            from gva.intel.lookup import NullIntel
+            from gva.intel.standards import Standards
+            from gva.llm.agents import AgentFactory
+
+            factory = AgentFactory(ProviderRegistry(self.settings), self.settings)
+            self._pipeline = HybridPipeline(factory, self.settings, Standards.load(), NullIntel())
+        return self._pipeline
+
+    def _validate_inputs(self, model: type[BaseModel], inputs: dict[str, Any] | BaseModel) -> BaseModel:
+        """Turn the caller's inputs into the tool's input model, or raise ``ConfigError``."""
+        try:
+            if isinstance(inputs, model):
+                return inputs
+            payload = inputs.model_dump() if isinstance(inputs, BaseModel) else inputs
+            return model.model_validate(payload)
+        except ValidationError as exc:
+            raise ConfigError(f"invalid inputs: {exc}") from exc
+
+    def _resolve_llm(
+        self, requested: list[str] | None, mode: LLMMode | None, llm_enabled: bool
+    ) -> tuple[LLMMode, list[str], dict[str, str]]:
+        """Pick the usable providers and the mode. Auto mode means blind-reveal if any provider works."""
+        names = self.settings.providers if requested is None else requested
+        if not llm_enabled or mode is LLMMode.OFF or not names:
+            return mode or LLMMode.OFF, [], {}
+        providers = ProviderRegistry(self.settings)
+        usable, reasons = providers.usable(providers.normalize(names))
+        if mode is None:
+            mode = LLMMode.BLIND_REVEAL if usable else LLMMode.OFF
+        return mode, usable, reasons
 
     async def run_tool(
         self,
@@ -153,4 +195,43 @@ class Runner:
         A failure in the deterministic stages propagates as a ``GVAError``; LLM-stage
         failures are recorded in ``Ledger.errors`` and the run still succeeds.
         """
-        raise NotImplementedError("Task 10b")
+        tool = self.registry.get(name)
+        tool.check_available()
+        model_inputs = self._validate_inputs(tool.spec.input_model, inputs)
+        guard.check_tier(tool.spec.tier)
+        mode, usable, unusable = self._resolve_llm(providers, llm_mode, tool.spec.llm_enabled)
+
+        rid = run_id or uuid.uuid4().hex
+        bus = events or EventBus()
+        ctx = RunContext(
+            run_id=rid,
+            settings=self.settings,
+            guard=guard,
+            llm_mode=mode,
+            providers=usable,
+            events=bus,
+            findings_input=findings_input,
+            interactive=interactive,
+        )
+        started = datetime.now(UTC)
+        await bus.publish(RunEvent(run_id=rid, kind="run_started", message=name))
+        try:
+            raw = await tool.collect(model_inputs, ctx)
+            report = tool.analyse(raw)
+            ledger = await self.pipeline.run(tool, [(raw, report)], ctx)
+        except Exception as exc:
+            await bus.publish(RunEvent(run_id=rid, kind="error", message=f"{name}: {type(exc).__name__}"))
+            if isinstance(exc, GVAError):
+                raise
+            raise GVAError(f"{name} failed: {type(exc).__name__}: {exc}") from exc
+        await bus.publish(RunEvent(run_id=rid, kind="run_finished", message=name, data={"exit_code": 0}))
+        return RunResult(
+            run_id=rid,
+            kind="tool",
+            name=name,
+            started=started,
+            finished=datetime.now(UTC),
+            ledger=ledger,
+            reports=[report],
+            errors={**unusable, **ledger.errors},
+        )
