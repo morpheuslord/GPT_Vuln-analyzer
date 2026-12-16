@@ -5,18 +5,21 @@ A tool only does the deterministic work: ``collect`` touches the target or data 
 an LLM may see. Quarantine, the blind pass, reconciliation, verification, aggregation and
 output all belong to ``HybridPipeline``; a tool never calls a model itself.
 
-Owned by Foundation Task 5. ``ToolSpec`` and ``RawObservation`` are complete; everything
-else raises ``NotImplementedError`` until Task 5 fills it in.
+Owned by Foundation Task 5.
 """
 
 from __future__ import annotations
 
+import importlib.metadata
+import importlib.util
+import shutil
 from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from gva.errors import ConfigError, ToolUnavailable
 from gva.scope import SafetyTier
 
 if TYPE_CHECKING:
@@ -92,26 +95,45 @@ class Tool(ABC, Generic[InputT]):
         Override it to drop fields a model must never see (secrets, raw tokens, hashes),
         but always route the result through ``quarantine``.
         """
-        raise NotImplementedError("Task 5")
+        return quarantine.build(report, raw.untrusted_strings, self.instructions())
 
     def llm_tools(self, report: DeterministicReport, raw: RawObservation) -> list[AgentTool[Any]]:
         """Read-only lookups the agent may call (for example ``get_stream(id)``). Default: none."""
-        raise NotImplementedError("Task 5")
+        return []
 
     def recheck(self, claim: Claim, report: DeterministicReport, raw: RawObservation) -> VerificationStatus | None:
         """Check an LLM-added claim deterministically. ``None`` means this tool cannot check it."""
-        raise NotImplementedError("Task 5")
+        return None
+
+    def parse_inputs(self, inputs: dict[str, Any] | BaseModel) -> InputT:
+        """Validate raw inputs against ``spec.input_model``; a bad dict raises ``ConfigError``."""
+        model = self.spec.input_model
+        if isinstance(inputs, model):
+            return inputs  # type: ignore[return-value]
+        if isinstance(inputs, BaseModel):
+            raise ConfigError(f"Tool {self.spec.name!r} expects {model.__name__} inputs, got {type(inputs).__name__}.")
+        try:
+            return model.model_validate(inputs)  # type: ignore[return-value]
+        except ValidationError as err:
+            raise ConfigError(f"Invalid inputs for tool {self.spec.name!r}: {err}") from err
 
     def instructions(self) -> str:
         """Task instructions for the model. Default: built from ``spec.summary``."""
-        raise NotImplementedError("Task 5")
+        return f"{self.spec.summary}\nAnalyse the evidence and report only what it supports."
 
     def check_available(self) -> None:
         """Raise ``ToolUnavailable`` naming the missing module (with its pip extra) or binary.
 
         The install hint reads ``pip install 'gpt-vuln-analyzer[<extra>]'``.
         """
-        raise NotImplementedError("Task 5")
+        hint = f"pip install 'gpt-vuln-analyzer[{self.spec.extra}]'" if self.spec.extra else None
+        for module in self.spec.required_modules:
+            if importlib.util.find_spec(module) is None:
+                suffix = f" Install it with: {hint}" if hint else ""
+                raise ToolUnavailable(f"Tool {self.spec.name!r} needs the Python module {module!r}.{suffix}", hint)
+        for binary in self.spec.required_binaries:
+            if shutil.which(binary) is None:
+                raise ToolUnavailable(f"Tool {self.spec.name!r} needs the program {binary!r} on PATH.")
 
 
 class ToolRegistry:
@@ -128,11 +150,26 @@ class ToolRegistry:
 
     def load_entry_points(self, group: str = "gva.tools") -> None:
         """Import every entry point in ``group``; record a reason for any that fails."""
-        raise NotImplementedError("Task 5")
+        for entry in importlib.metadata.entry_points(group=group):
+            try:
+                cls = entry.load()
+                self.register(cls)
+            except Exception as err:  # a broken plugin must never take the whole CLI down
+                # NotImplementedError is how unfinished tools announce themselves.
+                self._broken[entry.name] = f"{type(err).__name__}: {err}"
 
     def register(self, cls: type[Tool[Any]]) -> type[Tool[Any]]:
         """Add a tool class (usable as a decorator). A second tool with the same name raises ``ConfigError``."""
-        raise NotImplementedError("Task 5")
+        if not (isinstance(cls, type) and issubclass(cls, Tool)):
+            raise ConfigError(f"{cls!r} is not a Tool subclass.")
+        spec = getattr(cls, "spec", None)
+        if not isinstance(spec, ToolSpec):
+            raise ConfigError(f"{cls.__name__} does not define a ToolSpec.")
+        if spec.name in self._tools:
+            raise ConfigError(f"Tool name {spec.name!r} is already registered.")
+        self._tools[spec.name] = cls
+        self._broken.pop(spec.name, None)
+        return cls
 
     def get(self, name: str) -> Tool[Any]:
         """Return a new instance of the named tool.
@@ -140,15 +177,26 @@ class ToolRegistry:
         Unknown names, broken entry points and unimplemented tools raise ``ToolUnavailable``
         carrying the stored reason.
         """
-        raise NotImplementedError("Task 5")
+        if name in self._tools:
+            return self._tools[name]()
+        if name in self._broken:
+            raise ToolUnavailable(f"Tool {name!r} could not be loaded: {self._broken[name]}")
+        raise ToolUnavailable(f"Unknown tool {name!r}. Known tools: {', '.join(self.names()) or 'none'}.")
 
     def names(self) -> list[str]:
         """Every known tool name, loaded or broken, sorted."""
-        raise NotImplementedError("Task 5")
+        return sorted({*self._tools, *self._broken})
 
     def status(self) -> dict[str, str]:
         """Tool name -> ``"ok"`` or the reason it cannot run (broken import, missing extra or binary)."""
-        raise NotImplementedError("Task 5")
+        report = dict(self._broken)
+        for name, cls in self._tools.items():
+            try:
+                cls().check_available()
+                report[name] = "ok"
+            except ToolUnavailable as err:
+                report[name] = str(err)
+        return dict(sorted(report.items()))
 
 
 registry = ToolRegistry()
