@@ -68,7 +68,7 @@ def test_other_content_type_is_info_only() -> None:
 @pytest.mark.parametrize(
     ("value", "rule"),
     [("max-age=abc", "HTTP-HSTS-INVALID"), ("includeSubDomains", "HTTP-HSTS-INVALID"), ("max-age=100", "HTTP-HSTS-WEAK"),
-     ("max-age=15552000", None), ("max-age=15551999", "HTTP-HSTS-WEAK"), ("max-age=100; preload", "HTTP-HSTS-PRELOAD-INVALID"),
+     ("max-age=15552000", None), ("max-age=15551999", "HTTP-HSTS-WEAK"), ("max-age=20000000; preload", "HTTP-HSTS-PRELOAD-INVALID"),
      ("max-age=31536000; includeSubDomains; preload", None), ("max-age=-5", "HTTP-HSTS-INVALID"), ("", "HTTP-HSTS-INVALID"),
      ("max-age=" + "9" * 40, "HTTP-HSTS-INVALID"), ("MAX-AGE=31536000", None), ('max-age="31536000"', None)],
 )  # fmt: skip
