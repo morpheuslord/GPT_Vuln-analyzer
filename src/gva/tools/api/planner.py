@@ -1,0 +1,133 @@
+"""Turns a spec, a dependency graph and the operator's identities into replay requests.
+
+The planner only builds requests; the executor decides whether each may be sent. Every
+``plan_*`` method returns ``(requests, skip_reasons)`` so a missing prerequisite shows up
+in the report instead of silently producing nothing.
+"""
+
+from __future__ import annotations
+
+import re
+from itertools import combinations
+
+from gva.tools.api.graph import DependencyGraph
+from gva.tools.api.models import ApiInputs, ApiSpec, Identity, Operation, ReplayRequest
+from gva.tools.api.oracles import Role
+
+SAFE_ID = re.compile(r"^[A-Za-z0-9._~%:-]{1,64}$")
+Plan = tuple[list[ReplayRequest], list[str]]
+
+
+class ProbePlanner:
+    """Builds the probe sets for each oracle family."""
+
+    def __init__(self, spec: ApiSpec, graph: DependencyGraph, inputs: ApiInputs) -> None:
+        self.spec = spec
+        self.graph = graph
+        self.inputs = inputs
+
+    @property
+    def users(self) -> list[Identity]:
+        return [i for i in self.inputs.identities if i.kind == "user"]
+
+    @property
+    def anon(self) -> Identity | None:
+        return next((i for i in self.inputs.identities if i.kind == "anonymous"), None)
+
+    @staticmethod
+    def missing_id(object_id: str) -> str:
+        """An ID with the same shape as a real one that cannot exist: all nines, or all-zero hex."""
+        if object_id.isdigit():
+            return "9" * max(len(object_id), 3)
+        return re.sub(r"[0-9a-fA-F]", "0", object_id)
+
+    @staticmethod
+    def fill(op: Operation, object_id: str) -> str | None:
+        """Put an ID into the operation's path; None when the ID is unsafe or other placeholders remain."""
+        if op.object_param is None or not SAFE_ID.match(object_id):
+            return None
+        path = op.path.replace("{" + op.object_param + "}", object_id)
+        return None if "{" in path else path
+
+    def _flat_object_ops(self, skips: list[str]) -> list[Operation]:
+        ops = [o for o in self.graph.object_ops() if len(self.graph.chain(o)) == 1 and len(o.path_params) == 1]
+        if not ops:
+            skips.append("no object operations (path ending in an ID) in the spec")
+        return ops
+
+    def _owner_ids(self, owner: Identity, resource: str) -> list[str]:
+        return owner.owns.get(resource, [])[: self.inputs.max_id_walk]
+
+    def _make(self, op: Operation, path: str, identity: Identity, oracle: str, role: Role, ref: str,
+              method: str | None = None) -> ReplayRequest:
+        return ReplayRequest(op_id=op.op_id, method=method or op.method, path=path, identity=identity.label,
+                             oracle=oracle, object_ref=ref, purpose=role.value)
+
+    def plan_read_probes(self) -> Plan:
+        """Owner baseline, other-identity, anonymous, missing-ID, HEAD and OPTIONS probes for every GET object op."""
+        reqs: list[ReplayRequest] = []
+        skips: list[str] = []
+        users = self.users
+        if len(users) < 2:
+            skips.append("owner-vs-other checks need at least two user identities")
+        for op in self._flat_object_ops(skips):
+            if op.method != "GET":
+                continue
+            resource = self.graph.resource_of(op) or ""
+            owners = [u for u in users if u.owns.get(resource)]
+            if not owners:
+                skips.append(f"no owner IDs given for resource {resource!r}")
+                continue
+            for owner in owners:
+                for index, oid in enumerate(self._owner_ids(owner, resource)):
+                    path = self.fill(op, oid)
+                    if path is None:
+                        skips.append(f"owned ID for {resource!r} has unsafe characters")
+                        continue
+                    reqs.append(self._make(op, path, owner, "bola", Role.OWNER, oid))
+                    if self.anon:
+                        reqs.append(self._make(op, path, self.anon, "anon", Role.ANON, oid))
+                    for other in (u for u in users if u.label != owner.label):
+                        reqs.append(self._make(op, path, other, "bola", Role.OTHER, oid))
+                        if index == 0:
+                            miss = self.missing_id(oid)
+                            reqs.append(self._make(op, self.fill(op, miss) or path, other, "leak", Role.MISSING, miss))
+                            reqs.append(self._make(op, path, other, "verb", Role.HEAD, oid, "HEAD"))
+                    if index == 0:
+                        if self.anon:
+                            reqs.append(self._make(op, path, self.anon, "verb", Role.HEAD, oid, "HEAD"))
+                        reqs.append(self._make(op, path, owner, "verb", Role.OPTIONS, oid, "OPTIONS"))
+        return reqs, skips
+
+    def plan_version_diff(self) -> Plan:
+        """The same object request under each pair of configured version prefixes, same identity."""
+        prefixes = self.inputs.version_prefixes
+        if len(prefixes) < 2:
+            return [], ["version diff needs at least two version_prefixes"]
+        reqs: list[ReplayRequest] = []
+        skips: list[str] = []
+        seen: set[str] = set()
+        for op in self._flat_object_ops(skips):
+            if op.method != "GET":
+                continue
+            resource = self.graph.resource_of(op) or ""
+            owner = next((u for u in self.users if u.owns.get(resource)), None)
+            if owner is None:
+                skips.append(f"no owner IDs for resource {resource!r} (version diff)")
+                continue
+            oid = owner.owns[resource][0]
+            tail = self.fill(op, oid)
+            if tail is None:
+                continue
+            tail = re.sub(r"^/(v\d+(\.\d+)*|api)(?=/)", "", tail, flags=re.IGNORECASE)
+            if tail in seen:
+                continue
+            seen.add(tail)
+            for old, new in combinations(prefixes, 2):
+                reqs.append(self._make(op, f"{new}{tail}", owner, "version", Role.VERSION_NEW, oid))
+                reqs.append(self._make(op, f"{old}{tail}", owner, "version", Role.VERSION_OLD, oid))
+            if self.anon:
+                for old, new in combinations(prefixes, 2):
+                    reqs.append(self._make(op, f"{new}{tail}", self.anon, "version", Role.VERSION_NEW, oid))
+                    reqs.append(self._make(op, f"{old}{tail}", self.anon, "version", Role.VERSION_OLD, oid))
+        return reqs, skips

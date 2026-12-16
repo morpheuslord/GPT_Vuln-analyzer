@@ -79,3 +79,38 @@ def make_executor(app=None, inputs=None, spec=None, guard=None, transport=None, 
 @pytest.fixture
 def factory():
     return make_executor
+
+
+FIXTURES = Path(__file__).parents[2] / "fixtures" / "api"
+
+
+def load_spec():
+    from gva.tools.api.spec import SpecParser
+
+    return SpecParser().parse_text((FIXTURES / "vuln_spec.yaml").read_text(), "vuln_spec")
+
+
+async def run_plan(executor, requests):
+    """Send planned requests, skipping the ones policy refuses (as the tool does)."""
+    from gva.tools.api.executor import ReplayRefused
+
+    for request in requests:
+        try:
+            await executor.execute(request)
+        except ReplayRefused:
+            continue
+    return executor.records
+
+
+async def probe(flaws=(), inputs=None, planner_method="plan_read_probes", guard=None):
+    """Run one planner against a VulnApp with the given flaws; returns (records, skips, spec, inputs, app)."""
+    from gva.tools.api.graph import DependencyGraph
+    from gva.tools.api.planner import ProbePlanner
+
+    spec = load_spec()
+    inputs = inputs or make_inputs()
+    app = VulnApp(set(flaws))
+    executor = make_executor(app, inputs=inputs, spec=spec, guard=guard)
+    reqs, skips = getattr(ProbePlanner(spec, DependencyGraph(spec), inputs), planner_method)()
+    records = await run_plan(executor, reqs)
+    return records, skips, spec, inputs, app

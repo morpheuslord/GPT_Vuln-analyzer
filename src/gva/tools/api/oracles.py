@@ -1,0 +1,310 @@
+"""Differential oracles: pure functions of recorded replays.
+
+Each oracle compares the same logical request under different conditions (owner vs other,
+anonymous vs authenticated, HEAD vs GET, v1 vs v2 ...) and reports a hit only when the
+recorded responses prove it. Hits that make an authorisation claim carry the response pair.
+Nothing here sends traffic.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from abc import ABC, abstractmethod
+from collections import defaultdict
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Any, ClassVar
+
+from pydantic import BaseModel, Field
+
+from gva.core.evidence import Severity
+from gva.tools.api.lint import SENSITIVE_NAME
+from gva.tools.api.models import ApiInputs, ApiSpec, ReplayRecord, ReplayRequest
+
+ERROR_KEYS = {"error", "errors", "message", "detail", "status", "code", "title"}
+DENIED = {401, 403, 404}
+
+
+class Role(StrEnum):
+    """What a replay is for, so oracles can tell a baseline from a probe."""
+
+    OWNER = "owner"
+    OTHER = "other"
+    ANON = "anon"
+    MISSING = "missing"
+    HEAD = "head"
+    OPTIONS = "options"
+    MARKER = "marker"
+    BASELINE = "baseline"
+    CREATE = "create"
+    DELETE = "delete"
+    REREAD = "reread"
+    PARENT_OK = "parent_ok"
+    PARENT_WRONG = "parent_wrong"
+    VERSION_NEW = "version_new"
+    VERSION_OLD = "version_old"
+    GQL_OWNER = "gql_owner"
+    GQL_OTHER = "gql_other"
+    GQL_INTROSPECT = "gql_introspect"
+
+
+class FieldDiff(BaseModel):
+    """Field-level comparison of two JSON bodies, computed in code. Paths are dotted and sorted."""
+
+    shared_equal: list[str] = Field(default_factory=list)
+    shared_different: list[str] = Field(default_factory=list)
+    only_owner: list[str] = Field(default_factory=list)
+    only_other: list[str] = Field(default_factory=list)
+
+    @staticmethod
+    def flatten(node: Any, prefix: str = "") -> dict[str, str]:
+        """Leaf path to JSON text. Arrays use ``[]`` and merge their elements' values."""
+        out: dict[str, list[str]] = defaultdict(list)
+
+        def walk(n: Any, p: str, depth: int) -> None:
+            if depth > 8:
+                return
+            if isinstance(n, dict):
+                for k, v in n.items():
+                    walk(v, f"{p}.{k}" if p else str(k), depth + 1)
+            elif isinstance(n, list):
+                for item in n[:50]:
+                    walk(item, f"{p}[]", depth + 1)
+            else:
+                out[p].append(json.dumps(n, sort_keys=True))
+
+        walk(node, prefix, 0)
+        return {k: "|".join(v) for k, v in out.items()}
+
+    @classmethod
+    def compare(cls, owner: Any, other: Any) -> FieldDiff:
+        a, b = cls.flatten(owner), cls.flatten(other)
+        shared = set(a) & set(b)
+        return cls(
+            shared_equal=sorted(k for k in shared if a[k] == b[k]),
+            shared_different=sorted(k for k in shared if a[k] != b[k]),
+            only_owner=sorted(set(a) - set(b)),
+            only_other=sorted(set(b) - set(a)),
+        )
+
+    def meaningful(self, flat: dict[str, str]) -> list[str]:
+        """Equal fields that say something: not IDs, not constants like null, true or 0."""
+        return [
+            p for p in self.shared_equal
+            if p.split(".")[-1] != "id" and not p.split(".")[-1].endswith("_id")
+            and flat.get(p) not in ("null", "true", "false", "0", '""')
+        ]
+
+
+class ReplayPair(BaseModel):
+    """The two responses behind an authorisation claim."""
+
+    owner: ReplayRecord
+    other: ReplayRecord
+
+
+class OracleHit(BaseModel):
+    rule_id: str
+    op_id: str
+    subject: str
+    title: str
+    severity: Severity
+    owasp: str
+    cwe: str
+    rule_confidence: float
+    pair: ReplayPair | None = None
+    records: list[ReplayRecord] = Field(default_factory=list)
+    field_diff: FieldDiff | None = None
+    ambiguous: bool = False
+    detail: dict[str, Any] = Field(default_factory=dict)
+
+    def evidence_records(self) -> list[ReplayRecord]:
+        """Every record this hit rests on, pair first."""
+        base = [self.pair.owner, self.pair.other] if self.pair else []
+        return [*base, *self.records]
+
+
+@dataclass
+class OracleContext:
+    spec: ApiSpec | None
+    inputs: ApiInputs
+
+    def subject(self, req: ReplayRequest) -> str:
+        if self.spec is not None:
+            try:
+                op = self.spec.operation(req.op_id)
+                return f"{op.method} {op.path}"
+            except KeyError:
+                pass
+        return f"{req.method} {req.path}"
+
+    def secured(self, op_id: str) -> bool:
+        if self.spec is None:
+            return True
+        try:
+            return self.spec.operation(op_id).secured
+        except KeyError:
+            return True
+
+
+class Oracle(ABC):
+    """One rule family. ``evaluate`` reads records and returns hits; it never sends anything."""
+
+    rule_id: ClassVar[str]
+    oracle_tag: ClassVar[str]
+
+    @abstractmethod
+    def evaluate(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]: ...
+
+    @staticmethod
+    def with_role(records: list[ReplayRecord], role: Role) -> list[ReplayRecord]:
+        return [r for r in records if r.request.purpose == role.value]
+
+    @staticmethod
+    def error_shaped(rec: ReplayRecord) -> bool:
+        body = rec.body_json
+        if body in (None, {}, [], "") and not rec.body_text.strip():
+            return True
+        if isinstance(body, dict):
+            return not body or set(body) <= ERROR_KEYS
+        return body in ([], "")
+
+    @classmethod
+    def usable(cls, rec: ReplayRecord) -> bool:
+        """A 2xx response with real content, so an empty or error-shaped 200 never confirms anything."""
+        return rec.ok and not cls.error_shaped(rec)
+
+    def hit(self, ctx: OracleContext, rec: ReplayRecord, title: str, severity: Severity, owasp: str, cwe: str,
+            confidence: float, **kw: Any) -> OracleHit:
+        return OracleHit(rule_id=kw.pop("rule_id", self.rule_id), op_id=rec.request.op_id,
+                         subject=ctx.subject(rec.request), title=title, severity=severity, owasp=owasp, cwe=cwe,
+                         rule_confidence=confidence, **kw)
+
+
+class OwnerVsOtherOracle(Oracle):
+    """BOLA: another identity reads the owner's object. Field-level diff included."""
+
+    rule_id = "GVA-API-BOLA-001"
+    oracle_tag = "bola"
+
+    def evaluate(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]:
+        hits: list[OracleHit] = []
+        anon_by_key = {(r.request.op_id, r.request.object_ref): r for r in self.with_role(records, Role.ANON)}
+        for owner in self.with_role(records, Role.OWNER):
+            if not self.usable(owner):
+                continue
+            key = (owner.request.op_id, owner.request.object_ref)
+            for other in self.with_role(records, Role.OTHER):
+                if (other.request.op_id, other.request.object_ref) != key or not self.usable(other):
+                    continue
+                hits.extend(self._judge(owner, other, anon_by_key.get(key), ctx))
+        return hits
+
+    def _judge(self, owner: ReplayRecord, other: ReplayRecord, anon: ReplayRecord | None,
+               ctx: OracleContext) -> list[OracleHit]:
+        pair = ReplayPair(owner=owner, other=other)
+        if owner.body_json is None or other.body_json is None:
+            same = owner.body_sha256 == other.body_sha256 and bool(owner.body_text)
+            diff, meaningful = FieldDiff(), ["<body>"] if same else []
+        else:
+            diff = FieldDiff.compare(owner.body_json, other.body_json)
+            meaningful = diff.meaningful(FieldDiff.flatten(owner.body_json))
+        if not meaningful:
+            return []
+        detail = {"identity": other.request.identity, "object": other.request.object_ref,
+                  "equal_fields": meaningful[:20]}
+        if anon is not None and self.usable(anon) and anon.body_sha256 == other.body_sha256:
+            return [self.hit(ctx, other, "Object appears to be public data", Severity.INFO, "API1:2023", "CWE-639",
+                             0.5, pair=pair, field_diff=diff, ambiguous=True, detail=detail)]
+        return [self.hit(ctx, other, "Another identity can read the owner's object (BOLA)", Severity.HIGH,
+                         "API1:2023", "CWE-639", 0.9, pair=pair, field_diff=diff, detail=detail)]
+
+
+class AnonVsAuthOracle(Oracle):
+    """An unauthenticated caller gets the same content a secured operation gives its owner."""
+
+    rule_id = "GVA-API-AUTH-001"
+    oracle_tag = "anon"
+
+    def evaluate(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]:
+        hits = []
+        owners = {(r.request.op_id, r.request.object_ref): r for r in self.with_role(records, Role.OWNER)}
+        for anon in self.with_role(records, Role.ANON):
+            owner = owners.get((anon.request.op_id, anon.request.object_ref))
+            if owner is None or not self.usable(anon) or not self.usable(owner) or not ctx.secured(anon.request.op_id):
+                continue
+            same = anon.body_sha256 == owner.body_sha256
+            hits.append(self.hit(
+                ctx, anon, "Secured operation answers without authentication",
+                Severity.HIGH if same else Severity.MEDIUM, "API2:2023", "CWE-306", 0.9 if same else 0.6,
+                pair=ReplayPair(owner=owner, other=anon), field_diff=FieldDiff.compare(owner.body_json, anon.body_json),
+                ambiguous=not same, detail={"object": anon.request.object_ref, "same_body": same}))
+        return hits
+
+
+class ExistenceLeakOracle(Oracle):
+    """Denied requests answer differently for objects that exist and objects that do not."""
+
+    rule_id = "GVA-API-LEAK-001"
+    oracle_tag = "leak"
+
+    def evaluate(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]:
+        hits = []
+        existing = self.with_role(records, Role.OTHER)
+        missing = self.with_role(records, Role.MISSING)
+        for op_id, identity in sorted({(r.request.op_id, r.request.identity) for r in missing}):
+            e = [r for r in existing if (r.request.op_id, r.request.identity) == (op_id, identity) and not r.ok]
+            m = [r for r in missing if (r.request.op_id, r.request.identity) == (op_id, identity) and not r.ok]
+            if not e or not m:
+                continue
+            if self._signature(e[0]) != self._signature(m[0]):
+                hits.append(self.hit(
+                    ctx, e[0], "Response differs between existing and non-existing objects", Severity.LOW,
+                    "API1:2023", "CWE-203", 0.8, records=[e[0], m[0]],
+                    detail={"existing_status": e[0].status, "missing_status": m[0].status,
+                            "identity": identity}))
+        return hits
+
+    @staticmethod
+    def _signature(rec: ReplayRecord) -> tuple[Any, ...]:
+        keys = tuple(sorted(rec.body_json)) if isinstance(rec.body_json, dict) else ()
+        return rec.status, keys, re.sub(r"\d+", "N", rec.body_text)
+
+
+class VerbConsistencyOracle(Oracle):
+    """HEAD slipping past a check GET enforces, and verbs the server advertises that the spec never documented."""
+
+    rule_id = "GVA-API-AUTH-002"
+    oracle_tag = "verb"
+    DEFAULT_VERBS = {"GET", "HEAD", "OPTIONS"}
+
+    def evaluate(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]:
+        hits = []
+        gets = {(r.request.op_id, r.request.identity, r.request.object_ref): r
+                for r in [*self.with_role(records, Role.OTHER), *self.with_role(records, Role.ANON)]}
+        for head in self.with_role(records, Role.HEAD):
+            get = gets.get((head.request.op_id, head.request.identity, head.request.object_ref))
+            if get is not None and head.ok and get.status in DENIED:
+                hits.append(self.hit(ctx, head, "HEAD succeeds where GET is denied", Severity.MEDIUM, "API5:2023",
+                                     "CWE-285", 0.85, records=[get, head],
+                                     detail={"get_status": get.status, "head_status": head.status}))
+        if ctx.spec is not None:
+            hits.extend(self._hidden_verbs(records, ctx))
+        return hits
+
+    def _hidden_verbs(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]:
+        assert ctx.spec is not None  # noqa: S101
+        hits = []
+        for rec in self.with_role(records, Role.OPTIONS):
+            allow = {v.strip().upper() for v in rec.headers.get("allow", "").split(",") if v.strip()}
+            try:
+                path = ctx.spec.operation(rec.request.op_id).path
+            except KeyError:
+                continue
+            documented = {o.method for o in ctx.spec.operations if o.path == path}
+            extra = sorted(allow - documented - self.DEFAULT_VERBS)
+            if extra:
+                hits.append(self.hit(ctx, rec, "Server advertises verbs the spec does not document", Severity.LOW,
+                                     "API9:2023", "CWE-16", 0.7, records=[rec], detail={"verbs": extra}))
+        return hits
