@@ -19,7 +19,7 @@ import typer
 from gva.errors import ConfigError
 from gva.settings import LLMMode, Settings
 
-DEFAULT_REPORT_DIR = Path("gva-report")
+REPORT_FORMATS = ("json", "sarif", "markdown", "html")
 
 
 def parse_pairs(pairs: list[str] | None) -> dict[str, Any]:
@@ -33,6 +33,15 @@ def parse_pairs(pairs: list[str] | None) -> dict[str, Any]:
     return parsed
 
 
+def normalise_formats(names: list[str]) -> list[str]:
+    """Lowercase format names, accept ``md`` for markdown, drop repeats and refuse unknown ones."""
+    formats = ["markdown" if name.strip().lower() == "md" else name.strip().lower() for name in names]
+    unknown = sorted(set(formats) - set(REPORT_FORMATS))
+    if unknown:
+        raise ConfigError(f"unknown report format {unknown}; use one of {', '.join(REPORT_FORMATS)} (or md)")
+    return list(dict.fromkeys(formats))
+
+
 def register(app: typer.Typer) -> None:
     """Add ``gva run`` to the root app."""
 
@@ -44,6 +53,10 @@ def register(app: typer.Typer) -> None:
         ] = None,
         scope: Annotated[Path | None, typer.Option("--scope", help="Scope YAML file (overrides the workflow's).")] = None,
         state: Annotated[Path | None, typer.Option("--state", help="State and findings database.")] = None,
+        output: Annotated[
+            list[str] | None,
+            typer.Option("--output", "-o", help="Report format (json, sarif, markdown/md, html); repeatable."),
+        ] = None,
         out_dir: Annotated[Path | None, typer.Option("--out-dir", help="Where reports are written.")] = None,
         fail_on: Annotated[str | None, typer.Option("--fail-on", help="Exit 1 on new findings at or above this.")] = None,
         fail_on_conflict: Annotated[bool, typer.Option("--fail-on-conflict", help="CONFLICT findings also gate.")] = False,
@@ -63,7 +76,7 @@ def register(app: typer.Typer) -> None:
 
         console = Console(no_color=no_color, quiet=quiet)
         wf = _apply_overrides(
-            Workflow.from_file(workflow), scope, state, out_dir, fail_on, fail_on_conflict, llm_mode, providers
+            Workflow.from_file(workflow), scope, state, out_dir, fail_on, fail_on_conflict, llm_mode, providers, output
         )
         inputs = parse_pairs(input_pairs)
         settings = Settings()
@@ -92,12 +105,14 @@ def _apply_overrides(
     fail_on_conflict: bool,
     llm_mode: LLMMode | None,
     providers: str | None,
+    formats: list[str] | None = None,
 ) -> Any:
     """Command-line flags beat the workflow file. Returns a changed copy."""
     from gva.core.findings import Severity
 
     report = wf.report.model_copy(
         update={
+            **({"formats": normalise_formats(formats)} if formats else {}),
             **({"out_dir": out_dir} if out_dir else {}),
             **({"fail_on": _severity(fail_on, Severity)} if fail_on else {}),
             **({"fail_on_conflict": True} if fail_on_conflict else {}),

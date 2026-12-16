@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 
 from gva.core.findings import Finding
 from gva.errors import ConfigError, ScopeViolation
-from gva.interfaces.cli.run import parse_pairs, register
+from gva.interfaces.cli.run import normalise_formats, parse_pairs, register
 from tests.workflow.conftest import Rig
 from tests.workflow.fakes import ListerTool, ProbeTool
 
@@ -119,3 +119,25 @@ def test_parse_pairs_keeps_equals_in_values() -> None:
     assert parse_pairs(None) == {}
     with pytest.raises(ConfigError):
         parse_pairs(["=x"])
+
+
+def test_output_flag_overrides_report_formats(rig: Rig, cli: Any) -> None:
+    out = rig.tmp / "o2"
+    result = cli(str(write(rig)), "-o", "SARIF", "--output", "md", "-o", "sarif", "--out-dir", str(out))
+    assert result.exit_code == 0
+    assert sorted(p.suffix for p in out.iterdir()) == [".markdown", ".sarif"]  # the file said json; the flag wins
+
+
+def test_unknown_output_format_is_config_error(rig: Rig, cli: Any) -> None:
+    assert isinstance(cli(str(write(rig)), "-o", "pdf").exception, ConfigError)
+
+
+def test_without_output_flag_the_file_formats_are_used(rig: Rig, cli: Any) -> None:
+    out = rig.tmp / "o3"
+    cli(str(write(rig)), "--out-dir", str(out))
+    assert [p.suffix for p in out.iterdir()] == [".json"]
+
+
+@pytest.mark.parametrize("names,expected", [(["JSON", "md", "html"], ["json", "markdown", "html"]), (["md", "markdown"], ["markdown"])])
+def test_normalise_formats(names: list[str], expected: list[str]) -> None:
+    assert normalise_formats(names) == expected
