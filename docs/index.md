@@ -77,13 +77,13 @@ It finds, verifies, scores and explains. It never exploits.
 
     ```bash
     pip install "gpt-vuln-analyzer[all]"
-    gva scan dns --domain example.com
+    gva scan dns --target example.com
     ```
 
 === "Docker"
 
     ```bash
-    docker run --rm ghcr.io/morpheuslord/gva scan dns --domain example.com
+    docker run --rm ghcr.io/morpheuslord/gva scan dns --target example.com
     ```
 
 === "CI"
