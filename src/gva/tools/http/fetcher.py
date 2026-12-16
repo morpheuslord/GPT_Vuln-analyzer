@@ -59,14 +59,14 @@ class SafeFetcher:
         sent = {"User-Agent": f"gva/{__version__}", "Accept": "*/*", **(headers or {})}
         async with httpx.AsyncClient(follow_redirects=False, verify=True, timeout=self.timeout, cookies=None) as client:
             for hop in range(self.max_redirects + 1):
-                await self._admit(url, first=hop == 0)
+                await self._admit(url)
                 record = await self._send(client, method, url, sent)
                 location = record.first("location")
                 if record.status in (301, 302, 303, 307, 308) and location and hop < self.max_redirects:
                     nxt = urljoin(url, location)
                     chain.append(url)
                     try:
-                        await self._admit(nxt, first=False)
+                        await self._admit(nxt)
                     except ScopeViolation as exc:
                         blocked = f"{nxt[:200]}: {exc}"
                         break
@@ -77,7 +77,7 @@ class SafeFetcher:
         record.blocked_redirect = blocked
         return record
 
-    async def _admit(self, url: str, first: bool) -> None:
+    async def _admit(self, url: str) -> None:
         """Scope, scheme, port and DNS checks, then the rate limit."""
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https") or not parts.hostname:

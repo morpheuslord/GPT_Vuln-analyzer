@@ -3,12 +3,9 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
 from typing import Literal
 
 from pydantic import BaseModel, Field, HttpUrl, field_validator
-
-from gva.core.evidence import DetFinding, Fact
 
 ORIGIN = re.compile(r"^https?://[A-Za-z0-9.-]{1,253}(:\d{1,5})?$")
 
@@ -67,11 +64,3 @@ class HttpResponseRecord(BaseModel):
             return "json"
         return "other"
 
-
-@dataclass
-class AuditResult:
-    """Facts and findings from one auditor, merged into the report by ``HttpChecker``."""
-
-    facts: list[Fact] = field(default_factory=list)
-    findings: list[DetFinding] = field(default_factory=list)
-    untrusted: dict[str, str] = field(default_factory=dict)
