@@ -1,0 +1,10 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	conn
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	community_id
+#types	time	string	addr	port	addr	port	enum	string
+1709460000.100000	Cabc123	192.0.2.10	51000	198.51.100.20	443	tcp	1:AAAA=
+1709460001.000000	Cdef456	192.0.2.11	-	198.51.100.21	53	udp	(empty)
+#close	2024-03-03-10-00-05

@@ -1,0 +1,4 @@
+Mar  3 10:00:00 web01 sshd[2000]: Failed password for root from 198.51.100.7 port 40000 ssh2
+{"timestamp": "2024-03-03T10:00:00.000000+0000", "event_type": "alert", "src_ip": "192.0.2.10", "src_port": 51000, "dest_ip": "198.51.100.20", "dest_port": 443, "proto": "TCP", "community_id": "1:AAAA=", "alert": {"signature": "ET SCAN Nmap Scripting Engine User-Agent", "signature_id": 2009358, "severity": 2, "category": "Attempted Information Leak"}}
+{"ts": 1709460000.1, "uid": "Cabc123", "id.orig_h": "192.0.2.10", "id.orig_p": 51000, "id.resp_h": "198.51.100.20", "id.resp_p": 443, "proto": "tcp", "community_id": "1:AAAA="}
+just some text with no format
