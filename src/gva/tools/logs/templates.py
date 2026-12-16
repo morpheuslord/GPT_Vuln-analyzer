@@ -32,9 +32,10 @@ class Template(BaseModel):
 
 
 class _Cluster:
-    __slots__ = ("count", "examples", "first_line", "tokens")
+    __slots__ = ("count", "examples", "first_line", "index", "tokens")
 
-    def __init__(self, tokens: list[str], line_no: int) -> None:
+    def __init__(self, tokens: list[str], line_no: int, index: int = -1) -> None:
+        self.index = index
         self.tokens = tokens
         self.count = 0
         self.first_line = line_no
@@ -70,7 +71,7 @@ class TemplateMiner:
         cluster.count += 1
         if len(cluster.examples) < self.MAX_EXAMPLES:
             cluster.examples.append(message[: self.MAX_EXAMPLE_CHARS])
-        return self._clusters.index(cluster) if cluster is not self._overflow else -1
+        return cluster.index
 
     def _place(self, tokens: list[str], line_no: int) -> _Cluster:
         seen = self._first_tokens.setdefault(len(tokens), set())
@@ -91,7 +92,7 @@ class TemplateMiner:
             if self._overflow is None:
                 self._overflow = _Cluster([OVERFLOW_PATTERN], line_no)
             return self._overflow
-        fresh = _Cluster(list(tokens), line_no)
+        fresh = _Cluster(list(tokens), line_no, len(self._clusters))
         leaf.append(fresh)
         self._clusters.append(fresh)
         return fresh
