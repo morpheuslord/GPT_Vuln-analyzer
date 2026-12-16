@@ -1,4 +1,5 @@
 """Renders an ablation result as Markdown or JSON."""
+# ruff: noqa: E501
 
 from evals.ablation.runner import AblationResult
 from evals.ablation.stats import RateStat

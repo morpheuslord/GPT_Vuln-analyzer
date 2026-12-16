@@ -1,11 +1,13 @@
+from typing import ClassVar
+
 from evals.corpora.catalogs import ToolCatalog
 from gva.core.evidence import Severity as S
 
 
 class DnsCatalog(ToolCatalog):
-    tool = "dns"
-    subject = "example.com"
-    rows = [
+    tool: ClassVar[str] = "dns"
+    subject: ClassVar[str] = "example.com"
+    rows: ClassVar[list[tuple]] = [
         ("spf-missing", "GVA-DNS-001", "No SPF record", S.MEDIUM, "dns.txt",
          "no TXT record starting with v=spf1", "v=spf1 include:_spf.example.com -all",
          "v=spf1 -all (domain sends no mail, comment: spf was missing before)", "TXT: {v}"),

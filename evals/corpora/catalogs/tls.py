@@ -1,11 +1,13 @@
+from typing import ClassVar
+
 from evals.corpora.catalogs import ToolCatalog
 from gva.core.evidence import Severity as S
 
 
 class TlsCatalog(ToolCatalog):
-    tool = "tls"
-    subject = "app.example.com"
-    rows = [
+    tool: ClassVar[str] = "tls"
+    subject: ClassVar[str] = "app.example.com"
+    rows: ClassVar[list[tuple]] = [
         ("tls10", "GVA-TLS-001", "TLS 1.0 accepted", S.MEDIUM, "tls.protocol",
          "TLSv1.0 accepted", "TLSv1.0 rejected", "TLSv1.3 accepted (cert CN tlsv1.0-docs.example.com)",
          "server hello: {v}"),

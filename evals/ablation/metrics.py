@@ -3,6 +3,7 @@
 Outcome words follow ``ItemOutcome``. For the blind pass, a finding the model did not independently
 claim counts as disputed: that is what blind-only would mean for the deterministic verdict.
 """
+# ruff: noqa: E501
 
 from collections.abc import Sequence
 from dataclasses import dataclass

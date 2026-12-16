@@ -3,6 +3,7 @@
 Recordings made from these are labelled ``synthetic:<name>``. They show the harness works; they say
 nothing about real models. The paid run with real models happens after release.
 """
+# ruff: noqa: E501
 
 import random
 from abc import ABC, abstractmethod

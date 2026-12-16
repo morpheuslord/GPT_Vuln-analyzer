@@ -1,11 +1,13 @@
+from typing import ClassVar
+
 from evals.corpora.catalogs import ToolCatalog
 from gva.core.evidence import Severity as S
 
 
 class HttpCatalog(ToolCatalog):
-    tool = "http"
-    subject = "app.example.com"
-    rows = [
+    tool: ClassVar[str] = "http"
+    subject: ClassVar[str] = "app.example.com"
+    rows: ClassVar[list[tuple]] = [
         ("no-csp", "GVA-HTTP-001", "Missing Content-Security-Policy", S.MEDIUM, "http.header",
          "content-security-policy: (absent)", "content-security-policy: default-src 'self'",
          "x-docs: content-security-policy was absent in v1", "response header: {v}"),

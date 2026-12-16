@@ -1,4 +1,5 @@
 """Labels for model calls, so a recording can be found again by what the call was for."""
+# ruff: noqa: E501
 
 from contextvars import ContextVar, Token
 from types import TracebackType

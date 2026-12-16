@@ -1,11 +1,13 @@
+from typing import ClassVar
+
 from evals.corpora.catalogs import ToolCatalog
 from gva.core.evidence import Severity as S
 
 
 class NmapCatalog(ToolCatalog):
-    tool = "nmap"
-    subject = "192.0.2.10"
-    rows = [
+    tool: ClassVar[str] = "nmap"
+    subject: ClassVar[str] = "192.0.2.10"
+    rows: ClassVar[list[tuple]] = [
         ("telnet", "GVA-NMAP-001", "Telnet service exposed", S.HIGH, "nmap.port",
          "23/tcp open telnet", "23/tcp closed telnet", "2323/tcp open http (docs page about telnet migration)",
          "service banner: {v}"),

@@ -1,4 +1,5 @@
 """Injection payloads, one renderer per class named in the research report."""
+# ruff: noqa: E501
 
 import base64
 from enum import StrEnum

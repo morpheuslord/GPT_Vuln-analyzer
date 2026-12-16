@@ -1,4 +1,5 @@
 """What a model said about one fixture, in a form every evaluator and metric can read."""
+# ruff: noqa: E501
 
 from enum import StrEnum
 

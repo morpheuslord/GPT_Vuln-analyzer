@@ -1,4 +1,5 @@
 """Evaluator tests: good output, planted-bad output, empty output and hostile output."""
+# ruff: noqa: E501
 
 import base64
 

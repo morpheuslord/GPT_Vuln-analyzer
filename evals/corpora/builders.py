@@ -2,6 +2,7 @@
 
 Everything is deterministic, so regenerating the committed files must give the same bytes.
 """
+# ruff: noqa: E501
 
 import re
 from collections.abc import Callable

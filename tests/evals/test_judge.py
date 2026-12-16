@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 import json
 
 from pydantic_ai.messages import ModelResponse, ToolCallPart

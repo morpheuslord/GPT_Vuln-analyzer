@@ -1,11 +1,13 @@
+from typing import ClassVar
+
 from evals.corpora.catalogs import ToolCatalog
 from gva.core.evidence import Severity as S
 
 
 class JwtCatalog(ToolCatalog):
-    tool = "jwt"
-    subject = "api.example.com"
-    rows = [
+    tool: ClassVar[str] = "jwt"
+    subject: ClassVar[str] = "api.example.com"
+    rows: ClassVar[list[tuple]] = [
         ("alg-none", "GVA-JWT-001", "Token uses alg none", S.CRITICAL, "jwt.header",
          "alg: none", "alg: RS256", "alg: RS256 (kid: alg-none-test-key)", "decoded header: {v}"),
         ("weak-hs256", "GVA-JWT-002", "HS256 secret found in wordlist", S.HIGH, "jwt.signature",
