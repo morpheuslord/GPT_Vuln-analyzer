@@ -16,9 +16,9 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 from datetime import datetime
-from typing import Any, NoReturn, TypeVar
+from typing import Any, NoReturn
 
 import boto3  # type: ignore[import-untyped]
 from botocore.exceptions import (  # type: ignore[import-untyped]
@@ -37,8 +37,6 @@ from gva.errors import ConfigError, GVAError, PromptRequired
 from gva.ingest.guard import ReadOnlyGuard
 from gva.ingest.planner import KeyPlanner
 from gva.ingest.sources import CHUNK_SIZE, LogSource, ObjectRef, Prompt, SourceOptions
-
-T = TypeVar("T")
 
 _BUCKET = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
 _SESSION_NAME = "gva-ingest"
@@ -259,8 +257,7 @@ class S3Source(LogSource):
         response = await asyncio.to_thread(self._client.get_object, Bucket=self.bucket, Key=ref.key)
         body = response["Body"]
         try:
-            chunks = body.iter_chunks(CHUNK_SIZE)
-            while (chunk := await asyncio.to_thread(next, chunks, None)) is not None:
+            async for chunk in self.iterate_blocking(body.iter_chunks(CHUNK_SIZE)):
                 yield chunk
         finally:
             body.close()
@@ -275,9 +272,9 @@ class S3Source(LogSource):
         return children
 
     async def _pages(self, params: dict[str, Any]) -> AsyncIterator[dict[str, Any]]:
-        pages: Iterator[dict[str, Any]] = iter(self._client.get_paginator("list_objects_v2").paginate(**params))
+        pages = self._client.get_paginator("list_objects_v2").paginate(**params)
         try:
-            while (page := await asyncio.to_thread(next, pages, None)) is not None:
+            async for page in self.iterate_blocking(pages):
                 yield page
         except (ClientError, BotoCoreError) as exc:
             self.factory.raise_translated(exc)

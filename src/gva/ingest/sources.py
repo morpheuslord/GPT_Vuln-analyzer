@@ -17,11 +17,11 @@ import importlib
 import os
 import stat
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from types import ModuleType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 from urllib.parse import unquote, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from gva.settings import Settings
 
 CHUNK_SIZE = 64 * 1024
+T = TypeVar("T")
 
 # Asks the user for input: (message, secret) -> answer. ``RunContext.prompt`` has this shape.
 Prompt = Callable[[str, bool], str]
@@ -98,6 +99,14 @@ class LogSource(ABC):
     @abstractmethod
     def open(self, ref: ObjectRef) -> AsyncIterator[bytes]:
         """Yield the object's raw bytes in chunks. Decompression and size caps happen downstream."""
+
+    @staticmethod
+    async def iterate_blocking(items: Iterable[T]) -> AsyncIterator[T]:
+        """Walk a blocking SDK iterator (pages, blobs, body chunks) without blocking the event loop."""
+        iterator = iter(items)
+        done = object()
+        while (item := await asyncio.to_thread(next, iterator, done)) is not done:
+            yield cast(T, item)
 
     async def preflight(self) -> str:
         """Check the credentials before any read and return the identity to show the user.
