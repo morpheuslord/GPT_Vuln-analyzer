@@ -164,7 +164,7 @@ class PermutationSource(CandidateSource):
                     out[name] = None
                 if len(out) >= self.limit:
                     break
-        return SourceResult(candidates=[Candidate(name=n, origin="permutation") for n in out])
+        return SourceResult(candidates=[Candidate(name=n, origin="permutation") for n in list(out)[: self.limit]])
 
 
 class LlmLabelSource(CandidateSource):
