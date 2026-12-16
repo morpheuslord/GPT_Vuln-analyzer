@@ -381,6 +381,16 @@ class ScopeGuard:
         self._scope = scope
         self._allow_intrusive_flag = allow_intrusive_flag
 
+    @property
+    def scope(self) -> Scope:
+        """The scope this guard enforces. Read it; never change it during a run."""
+        return self._scope
+
+    @property
+    def limits(self) -> Limits:
+        """The scope's rate and size limits (requests per second, maximum hosts per run)."""
+        return self._scope.limits
+
     def check_target(self, target: str) -> Target:
         """Parse a target (IP, CIDR, domain or URL) and refuse it unless the scope allows it.
 

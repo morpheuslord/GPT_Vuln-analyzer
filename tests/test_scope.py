@@ -453,3 +453,39 @@ def test_target_model_is_frozen() -> None:
 def test_port_range_contains() -> None:
     assert 5 in PortRange.model_validate("1-10")
     assert "5" not in PortRange.model_validate("1-10")
+
+
+class TestGuardAccessors:
+    """Tools read the scope's limits through the guard's public accessors."""
+
+    def test_limits_come_from_the_scope(self) -> None:
+        guard = guard_for(allow=domains("example.com"), limits=Limits(requests_per_second=2.5, max_hosts=7))
+        assert guard.limits.requests_per_second == 2.5
+        assert guard.limits.max_hosts == 7
+
+    def test_default_limits(self) -> None:
+        guard = guard_for(allow=domains("example.com"))
+        assert guard.limits.requests_per_second == 5
+        assert guard.limits.max_hosts == 256
+
+    def test_scope_accessor_returns_the_guarded_scope(self) -> None:
+        scope = Scope.single_target("example.com")
+        guard = ScopeGuard(scope)
+        assert guard.scope is scope
+        assert guard.limits is scope.limits
+
+    def test_passive_only_scope_still_has_limits(self) -> None:
+        guard = ScopeGuard(Scope.passive_only())
+        assert guard.limits.max_hosts >= 1
+
+    def test_accessors_are_read_only(self) -> None:
+        guard = guard_for(allow=domains("example.com"))
+        with pytest.raises(AttributeError):
+            guard.limits = Limits()  # type: ignore[misc]
+        with pytest.raises(AttributeError):
+            guard.scope = Scope.passive_only()  # type: ignore[misc]
+
+    @pytest.mark.parametrize("bad", [{"max_hosts": 0}, {"requests_per_second": 0}, {"requests_per_second": -1}])
+    def test_absurd_limits_are_refused(self, bad: dict[str, float]) -> None:
+        with pytest.raises(ValueError):
+            Limits(**bad)  # type: ignore[arg-type]
