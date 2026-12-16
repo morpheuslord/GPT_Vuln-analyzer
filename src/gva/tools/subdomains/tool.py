@@ -74,9 +74,13 @@ class SubdomainsTool(Tool[SubdomainsInput]):
         return []
 
     def recheck(self, claim: Claim, report: DeterministicReport, raw: RawObservation) -> VerificationStatus | None:
-        """A claim about a host is VERIFIED only if DNS confirmed it, REFUTED if the name sits under the domain but did not."""
+        """A host claim is VERIFIED only if DNS confirmed the host; a takeover claim only if a vulnerable fingerprint matched."""
         subject = claim.subject.lower().rstrip(".")
         if not subject.endswith("." + report.subject):
             return None
+        if "takeover" in claim.title.lower():
+            hit = next((f for f in report.facts if f.fact_id == f"sub:takeover:{subject}"), None)
+            vulnerable = hit is not None and isinstance(hit.value, dict) and hit.value.get("verdict") == "vulnerable"
+            return VerificationStatus.VERIFIED if vulnerable else VerificationStatus.REFUTED
         known = {f.subject for f in report.facts if f.fact_id.startswith("sub:host:")}
         return VerificationStatus.VERIFIED if subject in known else VerificationStatus.REFUTED
