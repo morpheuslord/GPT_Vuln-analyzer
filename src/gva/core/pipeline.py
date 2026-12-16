@@ -136,15 +136,6 @@ class HybridPipeline:
     them (tests swap in fakes this way).
     """
 
-    BLIND_PROMPT = (
-        "Below is the evidence pack for this step as JSON. Report the security issues you see, "
-        "one claim per subject, citing fact and span IDs as evidence_refs.\n"
-    )
-    RECONCILE_PROMPT = (
-        "Below, as JSON, are the evidence pack, your own earlier claims (null if there were none) "
-        "and the deterministic findings. Take a stance on each finding (AGREE, DISPUTE citing the "
-        "facts that contradict it, or REFINE) and ADD anything they missed.\n"
-    )
     # Long provider errors are cut to this many characters in the ledger.
     MAX_ERROR = 500
 
@@ -262,7 +253,7 @@ class HybridPipeline:
         outputs = []
         for batch in batches:
             agent = self.factory.blind(provider, self.validator(batch.pack, ctx))
-            result = await agent.run(self.BLIND_PROMPT + batch.pack.model_dump_json(), deps=batch.pack)
+            result = await agent.run(self.factory.prompt(batch.pack), deps=batch.pack)
             outputs.append(result.output)
         return outputs
 
@@ -274,7 +265,7 @@ class HybridPipeline:
         for batch, blind in zip(batches, blinds, strict=True):
             deps = ReconcileDeps(pack=batch.pack, blind=blind, det_findings=batch.findings)
             agent = self.factory.reconcile(provider, self.validator(batch.pack, ctx))
-            result = await agent.run(self.RECONCILE_PROMPT + deps.model_dump_json(), deps=deps)
+            result = await agent.run(self.factory.prompt(deps), deps=deps)
             outputs.append(result.output)
         return outputs
 

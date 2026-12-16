@@ -265,6 +265,10 @@ class Script:
 class FakeFactory:
     """Stands in for AgentFactory: real Pydantic AI agents over scripted models."""
 
+    def prompt(self, deps: EvidencePack | ReconcileDeps) -> str:
+        """Same shape as AgentFactory.prompt: the deps as JSON between fence markers."""
+        return f"Evidence follows.\n<<EVIDENCE t>>\n{deps.model_dump_json()}\n<<END EVIDENCE t>>"
+
     def __init__(self, scripts: dict[str, Script], retries: int = 2) -> None:
         self.scripts = scripts
         self.retries = retries
