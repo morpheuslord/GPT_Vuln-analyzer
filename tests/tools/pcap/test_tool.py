@@ -113,10 +113,11 @@ async def test_get_stream_and_packets_lookups(tmp_path: Path) -> None:
     get_stream, get_packets = (t.function for t in tool.llm_tools(report, raw))
     ftp = next(c["conv_id"] for c in raw.data["aggregates"]["conversations"] if c["service"] == "ftp")
     text = get_stream(ftp)
-    assert "USER bob" in text and "hunter2" not in text and "«ip:" not in text or "hunter2" not in text
+    assert "USER bob" in text and "hunter2" not in text and "REDACTED-CRED" in text
     assert get_stream("c999").startswith("error")
     assert get_packets("c999", 0, 10)[0].startswith("error")
-    assert get_packets(ftp, 10_000, -5) == ["no payload-carrying packets in that range"] or get_packets(ftp, 10_000, -5)
+    assert get_packets(ftp, 10_000, -5) == ["no payload-carrying packets in that range"]
+    assert get_packets(ftp, 5, 0)  # inverted range is swapped, not an error
 
 
 async def test_get_packets_capped_at_50(tmp_path: Path) -> None:
