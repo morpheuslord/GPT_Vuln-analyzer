@@ -1,0 +1,149 @@
+name: GVA triage
+description: Run a GVA workflow (hybrid deterministic and LLM security triage) and report only what is new.
+author: morpheuslord
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  workflow:
+    description: Path to the workflow YAML, relative to the repository root.
+    required: true
+  scope:
+    description: Path to a scope file, relative to the repository root. Without one only passive tools run.
+    required: false
+    default: ""
+  providers:
+    description: Comma-separated LLM providers (openai, anthropic, google, ollama) or "all". Empty uses the server defaults.
+    required: false
+    default: ""
+  llm-mode:
+    description: "LLM analysis mode: blind-reveal, seeded or off."
+    required: false
+    default: "off"
+  fail-on:
+    description: "Fail the step when new findings reach this severity: info, low, medium, high or critical."
+    required: false
+    default: "high"
+  state-dir:
+    description: Directory holding the findings database. Cache it between runs so only new findings are reported.
+    required: false
+    default: ".gva"
+  report-dir:
+    description: Directory the SARIF, JSON and Markdown reports are written to.
+    required: false
+    default: "gva-report"
+  image-tag:
+    description: Tag of the ghcr.io/morpheuslord/gva image to run.
+    required: false
+    default: "3.0.0"
+
+outputs:
+  sarif-path:
+    description: Path of the SARIF report, for github/codeql-action/upload-sarif.
+    value: ${{ steps.collect.outputs.sarif-path }}
+  json-path:
+    description: Path of the JSON report.
+    value: ${{ steps.collect.outputs.json-path }}
+  markdown-path:
+    description: Path of the Markdown report.
+    value: ${{ steps.collect.outputs.markdown-path }}
+  new-findings:
+    description: Number of findings that are new since the last run.
+    value: ${{ steps.collect.outputs.new-findings }}
+  exit-code:
+    description: "GVA exit code: 0 clean, 1 new findings at or above fail-on, 2 usage or scope error, 3 runtime failure."
+    value: ${{ steps.run.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Run GVA
+      id: run
+      shell: bash
+      env:
+        IN_WORKFLOW: ${{ inputs.workflow }}
+        IN_SCOPE: ${{ inputs.scope }}
+        IN_PROVIDERS: ${{ inputs.providers }}
+        IN_LLM_MODE: ${{ inputs.llm-mode }}
+        IN_FAIL_ON: ${{ inputs.fail-on }}
+        IN_STATE_DIR: ${{ inputs.state-dir }}
+        IN_REPORT_DIR: ${{ inputs.report-dir }}
+        IN_IMAGE_TAG: ${{ inputs.image-tag }}
+      run: |
+        set -uo pipefail
+        fail() { echo "::error::$1"; echo "exit-code=2" >> "$GITHUB_OUTPUT"; exit 2; }
+
+        # Inputs reach this script only through env vars and are checked before use.
+        safe_path() { [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]*$ && "$1" != *..* ]]; }
+        safe_path "$IN_WORKFLOW" || fail "workflow must be a relative path inside the repository"
+        [ -f "$IN_WORKFLOW" ] || fail "workflow file not found: $IN_WORKFLOW"
+        [ -z "$IN_SCOPE" ] || { safe_path "$IN_SCOPE" && [ -f "$IN_SCOPE" ]; } || fail "scope must be an existing relative file path"
+        safe_path "$IN_STATE_DIR" || fail "state-dir must be a relative path"
+        safe_path "$IN_REPORT_DIR" || fail "report-dir must be a relative path"
+        [[ "$IN_PROVIDERS" =~ ^[A-Za-z0-9_,-]*$ ]] || fail "providers may only hold letters, digits, commas and dashes"
+        [[ "$IN_LLM_MODE" =~ ^(blind-reveal|seeded|off)$ ]] || fail "llm-mode must be blind-reveal, seeded or off"
+        [[ "$IN_FAIL_ON" =~ ^(info|low|medium|high|critical)$ ]] || fail "fail-on must be info, low, medium, high or critical"
+        [[ "$IN_IMAGE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || fail "image-tag is not a valid image tag"
+
+        mkdir -p "$IN_STATE_DIR" "$IN_REPORT_DIR"
+
+        # Only the names of provider secrets are forwarded; Docker reads the values itself.
+        env_args=()
+        for name in OPENAI_API_KEY ANTHROPIC_API_KEY GOOGLE_API_KEY GEMINI_API_KEY OLLAMA_BASE_URL \
+                    IPGEOLOCATION_API_KEY IP2LOCATION_API_KEY AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY \
+                    AWS_SESSION_TOKEN AWS_REGION AWS_DEFAULT_REGION AWS_PROFILE; do
+          if [ -n "${!name:-}" ]; then env_args+=(-e "$name"); fi
+        done
+
+        args=(run "$IN_WORKFLOW" --llm-mode "$IN_LLM_MODE" --fail-on "$IN_FAIL_ON"
+              --output sarif --output json --output markdown
+              --out-dir "$IN_REPORT_DIR" --state "$IN_STATE_DIR/state.db" --no-color)
+        [ -z "$IN_SCOPE" ] || args+=(--scope "$IN_SCOPE")
+        [ -z "$IN_PROVIDERS" ] || args+=(--providers "$IN_PROVIDERS")
+
+        docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+          "${env_args[@]}" \
+          -v "$PWD:/work" -w /work \
+          "ghcr.io/morpheuslord/gva:$IN_IMAGE_TAG" "${args[@]}"
+        code=$?
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        exit 0
+
+    - name: Collect reports
+      id: collect
+      shell: bash
+      env:
+        IN_REPORT_DIR: ${{ inputs.report-dir }}
+      run: |
+        set -uo pipefail
+        # Newest file per format; names are checked so nothing odd can reach GITHUB_OUTPUT.
+        newest() { ls -t "$IN_REPORT_DIR"/gva-*."$1" 2>/dev/null | head -n 1; }
+        emit() {
+          local key="$1" path="$2"
+          if [[ "$path" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]*$ ]]; then echo "$key=$path" >> "$GITHUB_OUTPUT"; else echo "$key=" >> "$GITHUB_OUTPUT"; fi
+        }
+        json="$(newest json)"
+        emit sarif-path "$(newest sarif)"
+        emit json-path "$json"
+        emit markdown-path "$(newest md)"
+        count=0
+        if [ -n "$json" ] && command -v jq >/dev/null; then
+          # With no earlier run there is no diff, so every finding counts as new.
+          count="$(jq -r '((.diff.new // .findings) | length) // 0' "$json" 2>/dev/null || echo 0)"
+        fi
+        [[ "$count" =~ ^[0-9]+$ ]] || count=0
+        echo "new-findings=$count" >> "$GITHUB_OUTPUT"
+
+    - name: Apply the gate
+      shell: bash
+      env:
+        GVA_EXIT: ${{ steps.run.outputs.exit-code }}
+      run: |
+        # Reports are collected first so SARIF can still be uploaded when the gate trips.
+        case "$GVA_EXIT" in
+          0) ;;
+          1) echo "::error::GVA found new findings at or above the fail-on severity"; exit 1 ;;
+          2) echo "::error::GVA usage, configuration or scope error"; exit 2 ;;
+          *) echo "::error::GVA failed at runtime (exit code $GVA_EXIT)"; exit 3 ;;
+        esac
