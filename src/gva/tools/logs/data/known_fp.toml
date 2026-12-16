@@ -1,0 +1,7 @@
+# Bundled known-false-positive rules. A rule never hides a group that carries a critical
+# signal (IDS severity 1, or a successful login after a burst of failures).
+[[rule]]
+id = "fp-cron-hourly"
+reason = "Routine hourly cron jobs"
+[rule.match]
+program = "cron"
