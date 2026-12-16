@@ -112,9 +112,8 @@ class DnsCollector:
         txt: dict[str, list[str] | None] = {}
         hosts: dict[str, bool] = {}
         top = parser.select(obs.of("TXT"))
-        txt[obs.domain] = obs.of("TXT") if obs.status_of("TXT") not in FAILED else None
-        if obs.status_of("TXT") in FAILED:
-            txt.pop(obs.domain)
+        if obs.status_of("TXT") not in FAILED:
+            txt[obs.domain] = obs.of("TXT")
         frontier = [(obs.domain, t) for t in top[:1]]
         for _depth in range(SpfParser.MAX_DEPTH + 1):
             nxt: list[tuple[str, str]] = []
