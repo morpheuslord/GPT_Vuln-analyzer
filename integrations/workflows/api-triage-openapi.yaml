@@ -1,0 +1,24 @@
+# Triage an API from its OpenAPI document. Read-only checks only; state-changing tests need the
+# scope file to allow them and a non-production target.
+version: 1
+name: api-triage-openapi
+description: Triage one API from an OpenAPI spec.
+scope: ./scope.example.yaml
+llm: { mode: blind-reveal }
+inputs:
+  base_url: https://api.example.com/
+  spec_path: ./openapi.yaml
+steps:
+  - id: api
+    tool: api
+    with: { base_url: "${{ inputs.base_url }}", spec_path: "${{ inputs.spec_path }}" }
+    timeout: 300
+  - id: score
+    tool: score
+    needs: [api]
+report:
+  formats: [sarif, markdown]
+  out_dir: ./gva-report
+  diff_against: last_run
+  fail_on: high
+state: ./.gva/state.db

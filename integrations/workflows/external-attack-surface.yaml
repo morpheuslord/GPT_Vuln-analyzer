@@ -1,0 +1,37 @@
+# Find subdomains, resolve them, check TLS on the ones listening on 443, then score the findings.
+# Only new, changed and resolved findings are highlighted; the run exits 1 on new findings >= high.
+version: 1
+name: external-attack-surface
+description: Subdomains, DNS, TLS and scoring for one apex domain.
+scope: ./scope.example.yaml
+llm: { mode: blind-reveal, batch_hosts: 25 }
+inputs:
+  domain: example.com
+concurrency: 4
+steps:
+  - id: subs
+    tool: subdomains
+    with: { domain: "${{ inputs.domain }}", sources: [wordlist, crtsh] }
+  - id: live
+    tool: dns
+    needs: [subs]
+    for_each: "${{ steps.subs.output.hosts }}"
+    with: { domain: "${{ item }}" }
+    llm: off            # wide fan-out: keep the model out of it to control cost
+  - id: tls
+    tool: tls
+    needs: [live]
+    for_each: "${{ steps.live.output[?resolved && port_443_open].host }}"
+    with: { host: "${{ item }}" }
+    retries: 1
+    timeout: 120
+    continue_on_error: true
+  - id: score
+    tool: score
+    needs: [tls]
+report:
+  formats: [sarif, markdown, json]
+  out_dir: ./gva-report
+  diff_against: last_run
+  fail_on: high
+state: ./.gva/state.db
