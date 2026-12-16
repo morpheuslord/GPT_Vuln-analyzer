@@ -277,7 +277,7 @@ class VerbConsistencyOracle(Oracle):
 
     rule_id = "GVA-API-AUTH-002"
     oracle_tag = "verb"
-    DEFAULT_VERBS = {"GET", "HEAD", "OPTIONS"}
+    DEFAULT_VERBS: ClassVar[set[str]] = {"GET", "HEAD", "OPTIONS"}
 
     def evaluate(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]:
         hits = []

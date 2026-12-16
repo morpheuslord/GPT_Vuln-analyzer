@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from itertools import combinations
-from typing import Any
+from typing import Any, ClassVar
 
 from gva.tools.api.graph import DependencyGraph
 from gva.tools.api.models import ApiInputs, ApiSpec, Identity, Operation, ReplayRequest
@@ -133,7 +133,7 @@ class ProbePlanner:
                     reqs.append(self._make(op, f"{old}{tail}", self.anon, "version", Role.VERSION_OLD, oid))
         return reqs, skips
 
-    MARKERS = {"string": "gva-probe", "boolean": True, "integer": 0, "number": 0}
+    MARKERS: ClassVar[dict[str, Any]] = {"string": "gva-probe", "boolean": True, "integer": 0, "number": 0}
 
     def plan_mass_assignment(self) -> Plan:
         """Baseline GET, one readOnly-field write, re-read GET per field. State-changing: needs every gate."""

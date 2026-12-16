@@ -2,7 +2,6 @@ import json
 import re
 
 import httpx
-import pytest
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel

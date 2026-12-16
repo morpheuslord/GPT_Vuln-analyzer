@@ -1,5 +1,3 @@
-import pytest
-
 from gva.tools.api.graph import DependencyGraph
 from gva.tools.api.models import Identity
 from gva.tools.api.oracles import (
@@ -11,7 +9,7 @@ from gva.tools.api.oracles import (
     VerbConsistencyOracle,
 )
 from gva.tools.api.planner import ProbePlanner
-from tests.tools.api.conftest import identities, make_inputs, probe
+from tests.tools.api.conftest import make_inputs, probe
 
 
 async def hits(oracle_cls, flaws=(), **kw):

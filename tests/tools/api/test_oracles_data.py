@@ -4,7 +4,7 @@ from gva.tools.api.models import ReplayRecord, ReplayRequest
 from gva.tools.api.oracles import DataExposureOracle, LeakageOracle, MassAssignmentOracle, OracleContext
 from gva.tools.api.graph import DependencyGraph
 from gva.tools.api.planner import ProbePlanner
-from tests.tools.api.conftest import FakeGuard, identities, load_spec, make_inputs, probe
+from tests.tools.api.conftest import FakeGuard, load_spec, make_inputs, probe
 
 
 def record(body, status=200, headers=None, op="getOrder", text=None):
