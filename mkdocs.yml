@@ -1,0 +1,151 @@
+site_name: GVA
+site_description: Hybrid deterministic and LLM security triage. Finds, verifies, scores and explains. Never exploits.
+site_url: https://morpheuslord.github.io/GPT_Vuln-analyzer/
+repo_url: https://github.com/morpheuslord/GPT_Vuln-analyzer
+repo_name: morpheuslord/GPT_Vuln-analyzer
+edit_uri: edit/main/docs/
+copyright: Copyright &copy; GVA contributors. MIT licence.
+
+# The v3 design specs and plans live here but are not part of the site.
+exclude_docs: |
+  superpowers/
+
+theme:
+  name: material
+  language: en
+  font:
+    text: Inter
+    code: JetBrains Mono
+  logo: assets/gva-mark.svg
+  favicon: assets/gva-mark.svg
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.tabs.link
+    - content.action.edit
+
+extra_css:
+  - stylesheets/extra.css
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            show_source: false
+            show_root_heading: true
+            show_symbol_type_heading: true
+            members_order: source
+            docstring_section_style: list
+            separate_signature: true
+            show_signature_annotations: true
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/morpheuslord/GPT_Vuln-analyzer
+
+nav:
+  - Home: index.md
+  - Overview: overview.md
+  - Quickstart:
+      - Install with pip: quickstart/pip.md
+      - Run with Docker: quickstart/docker.md
+      - Use in CI: quickstart/ci.md
+  - Concepts:
+      - The hybrid pipeline: concepts/hybrid-pipeline.md
+      - Reconciliation states: concepts/reconciliation.md
+      - Scope and safety tiers: concepts/scope-and-safety.md
+      - Injection model: concepts/injection-model.md
+  - Tools:
+      - nmap: tools/nmap.md
+      - dns: tools/dns.md
+      - subdomains: tools/subdomains.md
+      - tls: tools/tls.md
+      - http: tools/http.md
+      - jwt: tools/jwt.md
+      - geo: tools/geo.md
+      - pcap: tools/pcap.md
+      - logs: tools/logs.md
+      - config: tools/config.md
+      - hashes: tools/hashes.md
+      - api: tools/api.md
+      - score: tools/score.md
+      - correlate: tools/correlate.md
+  - Ingest:
+      - Overview: ingest/index.md
+      - Local folders: ingest/local.md
+      - AWS: ingest/aws.md
+      - Google Cloud: ingest/gcp.md
+      - Azure: ingest/azure.md
+      - Log formats: ingest/formats.md
+      - Automapping: ingest/automapping.md
+      - Detectors: ingest/detectors.md
+  - Workflows:
+      - Reference and recipes: workflows/index.md
+  - Interfaces:
+      - CLI: interfaces/cli.md
+      - REST API: interfaces/api.md
+      - Terminal UI: interfaces/tui.md
+      - Web UI: interfaces/web.md
+  - Integrations:
+      - Overview: integrations/index.md
+      - n8n: integrations/n8n.md
+      - GitHub Action: integrations/github-action.md
+      - GitLab CI: integrations/gitlab.md
+  - Intel store: intel.md
+  - Evaluation:
+      - Why and how: evaluation.md
+      - Harness: evaluation-harness.md
+  - API reference: api-reference.md
+  - Research summary: research.md
+  - Contributing: contributing.md
