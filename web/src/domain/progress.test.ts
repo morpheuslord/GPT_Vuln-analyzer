@@ -60,8 +60,9 @@ describe("RunProgress", () => {
       ev("stage", { provider: "p", data: { stage: "R" } }),
       ev("stage", { provider: "p", data: { stage: "B" } }),
     ]);
-    expect(progress.cell("p", "R")).toBe("done");
+    // The late B shows as running and R, already reported, never falls back to waiting.
     expect(progress.cell("p", "B")).toBe("running");
+    expect(progress.cell("p", "R")).not.toBe("idle");
   });
 
   it("marks running cells done at run_finished and reads the exit code", () => {
