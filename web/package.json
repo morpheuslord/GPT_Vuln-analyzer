@@ -1,0 +1,68 @@
+{
+  "name": "gva-web",
+  "private": true,
+  "version": "3.0.0",
+  "type": "module",
+  "description": "Web UI for GVA, served by gva serve and opened by gva gui.",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "vite",
+    "dev:mock": "msw init mock --no-save && vite --mode mock --port 5179 --strictPort",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -b --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource/atkinson-hyperlegible-mono": "5.3.1",
+    "@fontsource/atkinson-hyperlegible-next": "5.3.1",
+    "@phosphor-icons/react": "2.1.10",
+    "@tanstack/react-query": "5.108.7",
+    "@tanstack/react-table": "8.21.3",
+    "@tanstack/react-virtual": "3.15.1",
+    "ajv": "8.20.0",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "cmdk": "1.1.1",
+    "radix-ui": "1.8.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "7.18.7",
+    "tailwind-merge": "3.7.3",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "^9.39.0",
+    "@playwright/test": "1.66.0",
+    "@tailwindcss/vite": "4.3.5",
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/jest-dom": "6.10.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
+    "@types/node": "22.19.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "5.2.0",
+    "axe-core": "4.14.1",
+    "eslint": "9.39.5",
+    "eslint-plugin-jsx-a11y": "6.10.2",
+    "eslint-plugin-react-hooks": "5.2.0",
+    "globals": "17.15.0",
+    "jsdom": "26.1.0",
+    "msw": "2.15.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.76.0",
+    "vite": "7.3.8",
+    "vitest": "4.1.12"
+  },
+  "msw": {
+    "workerDirectory": ["mock"]
+  }
+}

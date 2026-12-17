@@ -1,0 +1,107 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import { RUN_FAILED, RUN_LLM_OFF, RUN_RUNNING, RUN_WORKFLOW } from "@/mocks/fixtures";
+import { mockServer } from "@/mocks/node";
+import { expectNoAxeViolations } from "@/test/axe";
+import { renderRoute } from "@/test/render";
+
+import { HYPOTHESES_NOTE } from "./HypothesesPanel";
+
+const { server } = mockServer();
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => server.resetHandlers());
+afterAll(() => server.close());
+
+function tab(name: RegExp) {
+  return screen.getByRole("tab", { name });
+}
+
+describe("RunView", () => {
+  it("shows a finished workflow: header, ledger, hypotheses and disagreements apart", async () => {
+    renderRoute(`/runs/${RUN_WORKFLOW}`);
+    expect(await screen.findByRole("heading", { level: 1, name: "external-attack-surface" })).toBeInTheDocument();
+    await waitFor(() => expect(tab(/^Ledger/)).toHaveTextContent("Ledger 7"));
+    expect(tab(/^Hypotheses/)).toHaveTextContent("Hypotheses 2");
+    expect(tab(/^Disagreements/)).toHaveTextContent("Disagreements 2");
+    expect(screen.getByText("Finished")).toBeInTheDocument();
+    expect(screen.getByText("Exit code 1")).toBeInTheDocument();
+
+    const grid = screen.getByRole("grid", { name: "Findings" });
+    expect(within(grid).getByText("OpenSSH 8.2p1 matches CVE-2023-38408 candidates")).toBeInTheDocument();
+    // Hypotheses never sit in the ledger.
+    expect(within(grid).queryByText("Order IDs look sequential; possible IDOR")).toBeNull();
+  });
+
+  it("lists the parts that failed without hiding the rest", async () => {
+    renderRoute(`/runs/${RUN_WORKFLOW}`);
+    const failed = await screen.findByRole("region", { name: "Parts that failed" });
+    expect(failed).toHaveTextContent("openai: Rate limited after 2 retries; blind pass for step tls skipped.");
+  });
+
+  it("opens a finding from the address and from a click", async () => {
+    const { user, router } = renderRoute(`/runs/${RUN_WORKFLOW}?f=a91d3e55c0b7f821`);
+    const detail = await screen.findByTestId("finding-detail");
+    expect(within(detail).getByRole("heading", { level: 2 })).toHaveTextContent("OpenSSH 8.2p1");
+
+    await user.click(within(screen.getByRole("grid", { name: "Findings" })).getByText("DMARC policy is p=none"));
+    await waitFor(() => expect(router.state.location.search).toContain("f=1f9a0d7e6c3b5a20"));
+    expect(within(screen.getByTestId("finding-detail")).getByRole("heading", { level: 2 })).toHaveTextContent("DMARC policy is p=none");
+  });
+
+  it("switches tabs through the address so the back button works", async () => {
+    const { user, router } = renderRoute(`/runs/${RUN_WORKFLOW}`);
+    await waitFor(() => expect(tab(/^Hypotheses/)).toHaveTextContent("Hypotheses 2"));
+    await user.click(tab(/^Hypotheses/));
+    await waitFor(() => expect(router.state.location.search).toContain("tab=hypotheses"));
+    expect(screen.getAllByText(HYPOTHESES_NOTE).length).toBeGreaterThan(0);
+    expect(screen.getByRole("grid", { name: "Hypotheses" })).toHaveTextContent("Order IDs look sequential; possible IDOR");
+
+    await user.click(tab(/^Disagreements/));
+    await waitFor(() => expect(router.state.location.search).toContain("tab=disagreements"));
+    expect(screen.getByRole("list", { name: "Disagreements" })).toBeInTheDocument();
+  });
+
+  it("opens straight on a tab named in the address and ignores an unknown one", async () => {
+    renderRoute(`/runs/${RUN_WORKFLOW}?tab=disagreements`);
+    expect(await screen.findByRole("list", { name: "Disagreements" })).toBeInTheDocument();
+  });
+
+  it("falls back to the ledger for an unknown tab", async () => {
+    renderRoute(`/runs/${RUN_WORKFLOW}?tab=<script>`);
+    await waitFor(() => expect(tab(/^Ledger/)).toHaveAttribute("aria-selected", "true"));
+  });
+
+  it("follows a running run live from its events", async () => {
+    renderRoute(`/runs/${RUN_RUNNING}`);
+    expect(await screen.findByRole("heading", { level: 1, name: "tls" })).toBeInTheDocument();
+    expect(screen.getByText("Running")).toBeInTheDocument();
+    expect(screen.getByText("The run is still going. Findings appear here as the server reports them.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("cell-claude-R")).toHaveTextContent("running"));
+    expect(screen.getByText("No findings yet.")).toBeInTheDocument();
+  });
+
+  it("says when model analysis was off", async () => {
+    renderRoute(`/runs/${RUN_LLM_OFF}`);
+    expect(await screen.findByText("Model analysis was off for this run.")).toBeInTheDocument();
+    await waitFor(() => expect(tab(/^Ledger/)).toHaveTextContent("Ledger 3"));
+  });
+
+  it("shows why a run failed", async () => {
+    renderRoute(`/runs/${RUN_FAILED}`);
+    expect(await screen.findByText("The S3 source needs an MFA code. Send mfa_token with the run.")).toBeInTheDocument();
+    expect(screen.getByText("Failed")).toBeInTheDocument();
+  });
+
+  it("says when there is no such run and offers a way back", async () => {
+    renderRoute("/runs/r-00000000");
+    expect(await screen.findByRole("heading", { level: 1, name: "No such run" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to runs" })).toHaveAttribute("href", "#/");
+  });
+
+  it("has no axe violations", async () => {
+    const { container } = renderRoute(`/runs/${RUN_WORKFLOW}`);
+    await waitFor(() => expect(tab(/^Ledger/)).toHaveTextContent("Ledger 7"));
+    await expectNoAxeViolations(container);
+  });
+});

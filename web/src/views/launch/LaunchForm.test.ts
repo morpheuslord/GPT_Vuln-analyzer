@@ -1,0 +1,222 @@
+import { describe, expect, it } from "vitest";
+
+import type { ToolInfo } from "@/api/contract";
+import { TOOLS } from "@/mocks/fixtures";
+
+import { LaunchForm, ToolSchema } from "./LaunchForm";
+
+const USABLE = ["claude", "ollama"];
+
+function form(values: Partial<LaunchForm["values"]> = {}, usable: string[] = USABLE) {
+  return new LaunchForm(TOOLS, values, usable);
+}
+
+function fieldsOf(errors: { field: string }[]): string[] {
+  return errors.map((error) => error.field);
+}
+
+describe("ToolSchema", () => {
+  it("reads plain types, bounds, defaults and the target", () => {
+    const schema = new ToolSchema(TOOLS[0]!.input_schema);
+    const fields = schema.fields();
+    expect(fields.map((field) => [field.name, field.kind])).toEqual([
+      ["target", "string"],
+      ["profile", "integer"],
+      ["ports", "string"],
+      ["service_detection", "boolean"],
+    ]);
+    expect(fields[1]).toMatchObject({ minimum: 1, maximum: 10, defaultValue: 1, label: "Profile" });
+    expect(schema.primary()?.name).toBe("target");
+  });
+
+  it("uses the first required text field when there is no target", () => {
+    expect(new ToolSchema(TOOLS[1]!.input_schema).primary()?.name).toBe("host");
+    expect(new ToolSchema(TOOLS[3]!.input_schema).primary()).toBeNull();
+  });
+
+  it("follows Optional and local $ref enums", () => {
+    const schema = new ToolSchema({
+      type: "object",
+      $defs: { Mode: { enum: ["fast", "slow"], type: "string" } },
+      properties: {
+        mode: { $ref: "#/$defs/Mode" },
+        limit: { anyOf: [{ type: "integer", exclusiveMinimum: 0 }, { type: "null" }], default: null },
+        tags: { type: "array", items: { type: "string" } },
+        extra: { type: "object" },
+        some_flag: {},
+      },
+    });
+    const fields = Object.fromEntries(schema.fields().map((field) => [field.name, field]));
+    expect(fields.mode).toMatchObject({ kind: "enum", options: ["fast", "slow"] });
+    expect(fields.limit).toMatchObject({ kind: "integer", minimum: 1 });
+    expect(fields.tags?.kind).toBe("list");
+    expect(fields.extra?.kind).toBe("json");
+    expect(fields.some_flag).toMatchObject({ kind: "json", label: "Some flag" });
+  });
+
+  it("survives an absurd schema without throwing", () => {
+    const schema = new ToolSchema({ properties: { a: null, b: { $ref: "https://evil.example/x" }, c: { enum: [] } } } as never);
+    expect(() => schema.fields()).not.toThrow();
+    expect(new ToolSchema(undefined).fields()).toEqual([]);
+    expect(new ToolSchema({ properties: { x: { $ref: "#/$defs/missing" } } }).fields()[0]?.kind).toBe("json");
+  });
+});
+
+describe("LaunchForm", () => {
+  it("prefills a tool's defaults but leaves the target to the Target field", () => {
+    const next = form().withTool("nmap");
+    expect(next.values.inputs).toEqual({ profile: "1", ports: "1-1024", service_detection: true });
+    expect(next.inputFields().map((field) => field.name)).not.toContain("target");
+  });
+
+  it("builds the exact scan request", () => {
+    const next = form()
+      .withTool("nmap")
+      .with({ target: " 192.0.2.10 ", providers: ["claude"], llmMode: "blind-reveal" });
+    next.values.inputs.profile = "3";
+    expect(next.validate()).toEqual([]);
+    expect(next.toScanRequest()).toEqual({
+      tool: "nmap",
+      target: "192.0.2.10",
+      inputs: { profile: 3, ports: "1-1024", service_detection: true },
+      llm_mode: "blind-reveal",
+      allow_intrusive: false,
+      providers: ["claude"],
+    });
+  });
+
+  it("sends a scope only when the draft is chosen", () => {
+    const scope = { allow: { cidrs: ["192.0.2.0/24"] } };
+    const base = form().withTool("tls").with({ target: "www.example.com" });
+    expect(base.toScanRequest(scope as never).scope).toBeUndefined();
+    expect(base.with({ scopeChoice: "draft" }).toScanRequest(scope as never).scope).toEqual(scope);
+  });
+
+  it("refuses a scope draft with errors", () => {
+    const next = form().withTool("tls").with({ target: "www.example.com", scopeChoice: "draft" });
+    expect(fieldsOf(next.validate({ ok: false }))).toContain("scope");
+    expect(fieldsOf(next.validate({ ok: true }))).not.toContain("scope");
+  });
+
+  it("reports every missing or wrong value in page order", () => {
+    const next = form().withTool("nmap").with({ mfa: "12ab" });
+    next.values.inputs.profile = "11";
+    const errors = next.validate();
+    expect(fieldsOf(errors)).toEqual(["target", "input.profile", "mfa"]);
+    expect(errors[1]?.message).toBe("Use 10 or less.");
+    expect(errors[2]?.message).toBe("An MFA code is 6 to 8 digits.");
+  });
+
+  it.each([
+    ["1.5", "Enter a whole number."],
+    ["0", "Use 1 or more."],
+    ["1e3", "Enter a whole number."],
+    ["   ", null],
+  ])("checks integer %j", (raw, message) => {
+    const next = form().withTool("nmap").with({ target: "192.0.2.1" });
+    next.values.inputs.profile = raw;
+    const error = next.validate().find((item) => item.field === "input.profile");
+    expect(error?.message ?? null).toBe(message);
+  });
+
+  it("asks for a tool, refuses one that cannot run and needs a findings run for score", () => {
+    expect(fieldsOf(form().validate())).toEqual(["tool"]);
+    expect(form().withTool("pcap").validate()[0]?.message).toContain("missing extra");
+    expect(fieldsOf(form().withTool("score").validate())).toEqual(["findings"]);
+    const score = form().withTool("score").with({ findingsRunId: "r-7f3a91c2" });
+    expect(score.toScanRequest()).toMatchObject({ findings_run_id: "r-7f3a91c2" });
+    expect(score.toScanRequest().target).toBeUndefined();
+  });
+
+  it("needs consent for an intrusive tool and only sends it for one", () => {
+    const api = form().withTool("api").with({ target: "https://api.example.com/openapi.json" });
+    expect(api.requiresIntrusiveConsent()).toBe(true);
+    expect(fieldsOf(api.validate())).toEqual(["intrusive"]);
+    expect(api.with({ allowIntrusive: true }).toScanRequest().allow_intrusive).toBe(true);
+    const tls = form().withTool("tls").with({ target: "www.example.com", allowIntrusive: true });
+    expect(tls.toScanRequest().allow_intrusive).toBe(false);
+  });
+
+  it("switching tools drops consent and the findings run", () => {
+    const next = form().withTool("api").with({ allowIntrusive: true, findingsRunId: "r-1" }).withTool("tls");
+    expect(next.values.allowIntrusive).toBe(false);
+    expect(next.values.findingsRunId).toBe("");
+  });
+
+  it("forces model analysis off when no provider is usable", () => {
+    const off = form({ llmMode: "blind-reveal", providers: ["openai"] }, []);
+    expect(off.values.llmMode).toBe("off");
+    const request = off.withTool("tls").with({ target: "www.example.com" }).toScanRequest();
+    expect(request.llm_mode).toBe("off");
+    expect(request.providers).toBeUndefined();
+  });
+
+  it("never sends a provider the server cannot use", () => {
+    const next = form().withTool("tls").with({ target: "www.example.com", providers: ["openai", "claude"] });
+    expect(next.toScanRequest().providers).toEqual(["claude"]);
+    expect(fieldsOf(next.with({ providers: ["openai"] }).validate())).toEqual(["providers"]);
+  });
+
+  it("builds workflow requests from text or a path", () => {
+    const text = form({ mode: "workflow", workflowText: "name: eas\nsteps: []\n" }).with({
+      workflowInputs: [
+        { key: " domain ", value: "example.com" },
+        { key: "", value: "" },
+      ],
+    });
+    expect(text.validate()).toEqual([]);
+    expect(text.toWorkflowRequest()).toMatchObject({ workflow: "name: eas\nsteps: []\n", inputs: { domain: "example.com" } });
+
+    const path = form({ mode: "workflow", workflowSource: "path", workflowPath: "flows/eas.yml" });
+    expect(path.toWorkflowRequest()).toMatchObject({ workflow_path: "flows/eas.yml" });
+    expect(path.toWorkflowRequest().workflow).toBeUndefined();
+    expect(fieldsOf(path.with({ workflowPath: "flows/eas.json" }).validate())).toEqual(["workflowPath"]);
+  });
+
+  it("refuses duplicate and nameless workflow inputs", () => {
+    const base = form({ mode: "workflow", workflowText: "name: x" });
+    expect(
+      fieldsOf(base.with({ workflowInputs: [{ key: "", value: "orphan" }] }).validate()),
+    ).toEqual(["workflowInputs"]);
+    expect(
+      fieldsOf(
+        base.with({ workflowInputs: [{ key: "a", value: "1" }, { key: " a", value: "2" }] }).validate(),
+      ),
+    ).toEqual(["workflowInputs"]);
+  });
+
+  it("sends the MFA code once and never remembers it", () => {
+    const next = form().withTool("tls").with({ target: "www.example.com", mfa: "123456" });
+    expect(next.validate()).toEqual([]);
+    expect(next.toScanRequest().mfa_token).toBe("123456");
+    expect(next.remembered()).not.toHaveProperty("mfa");
+    expect(JSON.stringify(next.remembered())).not.toContain("123456");
+    expect(next.with({ mfa: "" }).toScanRequest()).not.toHaveProperty("mfa_token");
+  });
+
+  it.each(["12345", "123456789", "12 3456", "١٢٣٤٥٦", "123456\n"])("refuses the MFA code %j", (mfa) => {
+    expect(fieldsOf(form({ mfa }).withTool("tls").with({ target: "x", mfa }).validate())).toContain("mfa");
+  });
+
+  it("keeps hostile text as plain values", () => {
+    const hostile = "<script>alert(1)</script>";
+    const tools: ToolInfo[] = [
+      { ...TOOLS[0]!, name: hostile, summary: hostile, input_schema: { properties: { target: { type: "string", title: hostile } } } },
+    ];
+    const next = new LaunchForm(tools, {}, []).withTool(hostile).with({ target: hostile });
+    expect(next.primaryField()?.label).toBe(hostile);
+    expect(next.toScanRequest()).toMatchObject({ tool: hostile, target: hostile });
+  });
+
+  it("rejects JSON that does not parse", () => {
+    const tools: ToolInfo[] = [
+      { ...TOOLS[0]!, name: "j", input_schema: { properties: { body: { type: "object" } }, required: [] } },
+    ];
+    const next = new LaunchForm(tools, {}, []).withTool("j");
+    next.values.inputs.body = "{not json";
+    expect(next.validate()[0]?.message).toBe("This field takes JSON, and what is here does not parse.");
+    next.values.inputs.body = '{"a": [1, 2]}';
+    expect(next.validate()).toEqual([]);
+    expect(next.toScanRequest().inputs).toEqual({ body: { a: [1, 2] } });
+  });
+});
