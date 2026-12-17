@@ -28,7 +28,10 @@ async def fill_and_run(app, pilot, value="example.com"):
     await finish(app, pilot)
 
 
-@pytest.mark.parametrize(("key", "pane"), [("1", "launch"), ("2", "progress"), ("3", "ledger"), ("4", "diff"), ("5", "scope"), ("6", "intel")])
+@pytest.mark.parametrize(
+    ("key", "pane"),
+    [("1", "launch"), ("2", "progress"), ("3", "ledger"), ("4", "diff"), ("5", "scope"), ("6", "intel")],
+)
 async def test_number_keys_switch_views(key, pane):
     app = make_app()
     async with app.run_test(size=(120, 40)) as pilot:
@@ -176,14 +179,14 @@ async def test_providers_scope_and_mode_reach_the_request():
 
 
 async def test_hostile_tool_names_render_literally():
-    hostile = ToolInfo(name="[bold red]x[/]\x1b[31m‮", summary="[link=http://evil]hi[/link]\x1b]0;pwn\x07")
+    hostile = ToolInfo(name="[bold red]x[/]\x1b[31m\u202e", summary="[link=http://evil]hi[/link]\x1b]0;pwn\x07")
     app = make_app(FakeBackend(tools=[hostile]))
     async with app.run_test(size=(120, 40)) as pilot:
         await pilot.pause()
         plain = app.query_one(LaunchView).description_plain
         assert "[bold red]x[/]" in plain
         assert "[link=http://evil]hi[/link]" in plain
-        assert "\x1b" not in plain and "‮" not in plain and "pwn" not in plain
+        assert "\x1b" not in plain and "\u202e" not in plain and "pwn" not in plain
 
 
 async def test_no_tools_shows_empty_state():
@@ -273,7 +276,14 @@ async def test_hostile_provider_and_message_in_events_are_literal():
         await pilot.press("ctrl+r")
         await app.workers.wait_for_complete()
         run_id = app.run_state.run_id
-        app._on_event(RunEvent(run_id=run_id, kind="stage", provider="[bold]\x1b[31mevil\nrow", data={"stage": "B"}, message="\x1b]0;x\x07[red]m[/]"))
+        hostile = RunEvent(
+            run_id=run_id,
+            kind="stage",
+            provider="[bold]\x1b[31mevil\nrow",
+            data={"stage": "B"},
+            message="\x1b]0;x\x07[red]m[/]",
+        )
+        app._on_event(hostile)
         await pilot.pause()
         assert "\x1b" not in app.progress.grid_plain
         assert "[bold]evil row" in app.progress.grid_plain
@@ -288,3 +298,98 @@ async def test_progress_empty_state_before_any_run():
         await pilot.pause()
         assert "No run yet" in app.progress.title_plain
         assert "ctrl+r" in app.progress.summary_plain
+
+
+async def test_palette_lists_every_gva_action_and_drops_the_foreign_theme_picker():
+    app = make_app()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        titles = [command.title for command in app.get_system_commands(app.screen)]
+        for title, _, _ in GvaTuiApp.PALETTE:
+            assert title in titles
+        assert "Theme" not in titles
+        assert "Quit" in titles
+
+
+@pytest.mark.parametrize(
+    ("title", "check"),
+    [
+        ("Ledger view", lambda app: app.query_one(TabbedContent).active == "ledger"),
+        ("Scope view", lambda app: app.query_one(TabbedContent).active == "scope"),
+        ("Toggle theme", lambda app: app.theme == "chalk"),
+        ("Help", lambda app: isinstance(app.screen, HelpScreen)),
+        ("Toggle hypotheses", lambda app: app.ledger.show_hypotheses),
+        ("Cycle state filter", lambda app: app.ledger.state_filter is not None),
+        ("Show evidence", lambda app: app.ledger.evidence_open),
+        ("Filter findings", lambda app: app.query_one("#ledger-filter", Input).has_class("-shown")),
+        ("Reload intel", lambda app: app.query_one(TabbedContent).active == "intel"),
+    ],
+)
+async def test_palette_entries_do_what_they_say(title, check):
+    app = make_app()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        command = next(c for c in app.get_system_commands(app.screen) if c.title == title)
+        await command.callback()
+        await pilot.pause()
+        assert check(app)
+
+
+async def test_palette_run_entry_starts_the_highlighted_tool():
+    backend = FakeBackend()
+    app = make_app(backend)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        app.query_one("#fld0", Input).value = "example.com"
+        command = next(c for c in app.get_system_commands(app.screen) if c.title == "Run")
+        await command.callback()
+        await finish(app, pilot)
+        assert backend.requests[-1].name == "tls"
+
+
+async def test_palette_opens_from_ctrl_p():
+    app = make_app()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.press("ctrl+p")
+        await pilot.pause()
+        assert type(app.screen).__name__ == "CommandPalette"
+
+
+async def test_escape_on_the_ledger_still_cancels_a_run():
+    backend = FakeBackend(gate=asyncio.Event())
+    app = make_app(backend)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        app.query_one("#fld0", Input).value = "example.com"
+        await pilot.press("ctrl+r")
+        await pilot.pause()
+        await pilot.press("3")
+        await pilot.pause()
+        assert app.focused is app.query_one("#ledger-table")
+        await pilot.press("escape")
+        await finish(app, pilot)
+        assert backend.cancelled
+        assert app.progress.summary_plain == "Run cancelled."
+
+
+async def test_many_providers_are_capped_to_a_readable_grid():
+    events = [RunEvent(run_id="x", kind="stage", provider=f"p{i}", data={"stage": "B"}) for i in range(100)]
+    app = make_app(FakeBackend(events=events))
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        await fill_and_run(app, pilot)
+        assert len(app.run_state.rows) == app.run_state.MAX_ROWS
+        assert "other providers" in app.progress.grid_plain
+
+
+async def test_diff_failure_notice_is_literal_text():
+    class Broken(FakeBackend):
+        def diff(self, result):
+            raise RuntimeError("[bold]locked\x1b[2J")
+
+    app = make_app(Broken())
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        await fill_and_run(app, pilot)
+        notices = [n.message for n in app._notifications]
+        assert any("[bold]locked" in message and "\x1b" not in message for message in notices)

@@ -38,8 +38,31 @@ with code 2 when stdin or stdout is not a TTY.
 | `r` | Intel: reload |
 | `t` | Switch between the dark (harbour) and light (chalk) theme |
 | `?` | Help |
-| `ctrl+p` | Command palette |
+| `ctrl+p` | Command palette: every action above, by name |
 | `q` | Quit |
+
+## Scope
+
+A tool run gets the same checks as `gva scan`. With a scope file, the file is the scope; without
+one, the tool's main input becomes a one-target scope. The main input is checked against the
+scope before the run starts, the safety tier is checked by the runner, and the tool checks every
+address it resolves. Passive tools send nothing to a target, so their main input (a profile, a
+file) is not treated as one. A workflow takes its scope, providers and LLM mode from its own file;
+the launcher refuses to start one while those fields are filled in, rather than ignore them.
+
+## MFA codes
+
+Runs started from the TUI are not interactive: a tool cannot read the keyboard while the TUI owns
+the terminal. When a tool declares an `mfa_token` input, the launcher shows no plain field for it.
+Pressing `ctrl+r` opens a masked prompt instead; the code is typed there and passed to the tool as
+its `mfa_token` input. If the field is optional, leave the prompt empty to run without one, and
+`escape` cancels the run. If a run (or a workflow step) still stops because it needs a code, the
+prompt opens again and the run starts again with the code once you enter it.
+
+The code is held as a secret from the moment you press enter. It is never shown, logged, put in a
+notification or written to disk, and if a tool echoes it in an event or an error, the TUI shows
+`[redacted]` in its place. Do not type it into a workflow's `key=value` inputs; the launcher refuses
+that and points you to the prompt.
 
 ## Reading the ledger
 
@@ -66,5 +89,6 @@ capped, and nothing is parsed as markup, so `[bold red]x[/]` in a banner appears
 ## Limits
 
 - One run at a time. A second `ctrl+r` while one is running is refused.
-- MFA prompts are not asked inside the TUI yet; tools that need one fail with the usual
-  "prompt required" error. Pass a token through the tool's input instead.
+- Only MFA codes are asked for in a prompt. A tool that needs any other answer at run time fails
+  with the usual "prompt required" error; run it with `gva scan` in a terminal instead.
+- The palette's theme entry switches between the two GVA themes only.
