@@ -12,12 +12,20 @@ from gva.llm.quarantine import Quarantine
 
 
 class LogsEvidenceBuilder:
+    """Caps, strips verdicts and hides subjects before quarantine sees the report."""
+
     MAX_GROUPS = 40
     MAX_TEMPLATES = 20
     MAX_SUPPRESSED = 20
     HIDDEN_KEYS = ("severity", "reason")
 
     def view(self, report: DeterministicReport) -> DeterministicReport:
+        """The capped, verdict-free report a model sees.
+
+        Subjects become ``input``: a group subject holds its raw key (an address, a host or
+        a signature), and quarantine pseudonymises fact values and spans but not subjects.
+        The key is still in the value, where quarantine does clean it.
+        """
         by_kind: dict[str, list[Fact]] = {}
         for fact in report.facts:
             by_kind.setdefault(fact.kind, []).append(fact)
@@ -38,11 +46,13 @@ class LogsEvidenceBuilder:
                     value=f"{omitted} more groups or templates; call get_group or get_template_examples", source="logs",
                 )  # fmt: skip
             )
+        facts = [fact.model_copy(update={"subject": "input"}) for fact in facts]
         return DeterministicReport(tool=report.tool, subject=report.subject, facts=facts, findings=[])
 
     def build(
         self, report: DeterministicReport, untrusted: dict[str, str], quarantine: Quarantine, instructions: str
     ) -> tuple[EvidencePack, list[DetFinding]]:
+        """Quarantine the view, with only the spans of facts that made it into the view."""
         view = self.view(report)
         shown = {f.fact_id for f in view.facts}
         return quarantine.build(view, {k: v for k, v in untrusted.items() if k in shown}, instructions)

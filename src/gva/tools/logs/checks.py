@@ -49,6 +49,8 @@ class LogChecks:
         for group, verdict in ranked:
             subject = f"{group.key_kind}:{group.key}"
             decision = self.fps.matches(group, day)
+            if decision and verdict.severity >= Severity.HIGH:
+                decision = decision.model_copy(update={"overridden": True})  # suppression never hides a high
             value = group.model_dump(mode="json", exclude={"samples"})
             if decision and not decision.overridden:
                 suppressed += 1

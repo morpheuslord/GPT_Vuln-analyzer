@@ -37,16 +37,21 @@ class ActionGroup(BaseModel):
     success_after_failure: bool = False
     untimed: bool = False
     samples: list[str] = Field(default_factory=list)
+    # Names of the lists above that hit their cap, so a rule cannot read "all of them" from a partial list.
+    partial_lists: list[str] = Field(default_factory=list)
 
 
 class ActionGrouper:
     """Streams records in and keeps one open group per key until a gap closes it."""
 
-    MAX_GROUPS = 50_000
+    MAX_GROUPS = 20_000
     MAX_FIRST_LINES = 20
     MAX_LIST = 10
     MAX_SAMPLES = 5
     SAMPLE_CHARS = 300
+    VALUE_CHARS = 256
+    # Suricata severities run from 1 (most severe) upward; anything else is not a usable hint.
+    SEV_HINT_RANGE = range(1, 256)
 
     def __init__(self, window_seconds: int) -> None:
         self.window = window_seconds
@@ -97,15 +102,14 @@ class ActionGrouper:
         else:
             g.start_ts = r.ts if g.start_ts is None else min(g.start_ts, r.ts)
             g.end_ts = r.ts if g.end_ts is None else max(g.end_ts, r.ts)
-        self._remember(g.files, r.source_file, 5)
-        self._remember(g.signatures, r.signature)
-        if r.signature_id is not None and r.signature_id not in g.signature_ids and len(g.signature_ids) < self.MAX_LIST:
-            g.signature_ids.append(r.signature_id)
+        self._remember(g, "files", r.source_file, 5)
+        self._remember(g, "signatures", r.signature)
+        self._remember(g, "signature_ids", r.signature_id)
         for host in (r.host, r.src_ip, r.dst_ip):
-            self._remember(g.hosts, host)
-        self._remember(g.src_ips, r.src_ip)
-        self._remember(g.programs, r.program)
-        if r.sev_hint is not None:
+            self._remember(g, "hosts", host)
+        self._remember(g, "src_ips", r.src_ip)
+        self._remember(g, "programs", r.program)
+        if r.sev_hint in self.SEV_HINT_RANGE:  # a forged 0 or negative must not outrank a real 1
             g.top_sev_hint = r.sev_hint if g.top_sev_hint is None else min(g.top_sev_hint, r.sev_hint)
         if category:
             if category == "auth_success" and g.categories.get("auth_failure", 0) > 0:
@@ -114,9 +118,19 @@ class ActionGrouper:
         elif r.kind == "syslog" and not known:
             g.unseen += 1
 
-    def _remember(self, bucket: list[str], value: str | None, cap: int | None = None) -> None:
-        if value and value not in bucket and len(bucket) < (cap or self.MAX_LIST):
+    def _remember(self, g: ActionGroup, name: str, value: str | int | None, cap: int | None = None) -> None:
+        """Add a distinct value to one of the group's lists, noting when the list is full."""
+        if value is None or value == "":
+            return
+        if isinstance(value, str):
+            value = value[: self.VALUE_CHARS]
+        bucket: list[str | int] = getattr(g, name)
+        if value in bucket:
+            return
+        if len(bucket) < (cap or self.MAX_LIST):
             bucket.append(value)
+        elif name not in g.partial_lists:
+            g.partial_lists.append(name)
 
     def groups(self) -> list[ActionGroup]:
         """All groups, numbered ``g1``, ``g2``... in time then key order."""

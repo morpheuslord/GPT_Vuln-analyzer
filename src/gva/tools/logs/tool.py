@@ -53,7 +53,8 @@ class LogsTool(Tool[LogsInput]):
         )
 
     async def collect(self, inputs: LogsInput, ctx: RunContext) -> RawObservation:
-        suppression_text = inputs.suppression_file.read_text(encoding="utf-8") if inputs.suppression_file else None
+        suppression_file = inputs.suppression_file
+        suppression_text = FalsePositiveList.read_user_file(suppression_file) if suppression_file else None
         fps = FalsePositiveList(user_text=suppression_text)  # a bad rule file fails here, before any reading
         collector = LogCollector(inputs, datetime.now(UTC))
         scan = await asyncio.to_thread(collector.run)
@@ -99,9 +100,13 @@ class LogsTool(Tool[LogsInput]):
         templates = {t.template.template_id: t for t in scan.templates}
 
         def clean(key: str, text: str) -> str:
-            """Pass lookup output through the same quarantine as the pack (when one is attached)."""
+            """Pass lookup output through the same quarantine as the pack.
+
+            Without one (the pack was never built) nothing is returned: log text must never
+            reach a model unnormalised and with real addresses in it.
+            """
             if self._quarantine is None:
-                return text
+                return "error: lookups are unavailable until the evidence pack has been built"
             fact = Fact(fact_id=key, kind="logs.lookup", subject="lookup", value="", source="logs")
             view = DeterministicReport(tool="logs", subject="lookup", facts=[fact], findings=[])
             pack, _ = self._quarantine.build(view, {key: text}, "")

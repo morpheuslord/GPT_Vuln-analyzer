@@ -8,7 +8,7 @@ import tomllib
 from datetime import date
 from pathlib import Path
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from gva.errors import ConfigError
 from gva.tools.logs.grouping import ActionGroup
@@ -22,6 +22,10 @@ class SuppressionDecision(BaseModel):
 
 
 class _Rule(BaseModel):
+    """One rule; unknown match keys are an error so a typo cannot widen or silently disable it."""
+
+    model_config = ConfigDict(extra="forbid")
+
     id: str
     reason: str
     expires: date | None = None
@@ -37,18 +41,31 @@ class FalsePositiveList:
     DEFAULT = Path(__file__).parent / "data" / "known_fp.toml"
     BANNED_REGEX = {"", ".*", ".+", "^.*$", "^.+$", "(?s).*"}
     MAX_REGEX_LEN = 200
-    NESTED_QUANTIFIER = re.compile(r"\([^)]*[+*][^)]*\)[+*{]")
+    # A repeated group that itself repeats or branches, such as "(a+)+" or "(a|ab)*": the shapes
+    # that make Python's backtracking engine take exponential time.
+    NESTED_QUANTIFIER = re.compile(r"\([^)]*[+*|{][^)]*\)\s*[+*{]")
+
+    MAX_FILE_BYTES = 1024 * 1024
 
     def __init__(self, user_file: Path | None = None, user_text: str | None = None) -> None:
         if user_file is not None:
-            try:
-                user_text = user_file.read_text(encoding="utf-8")
-            except OSError as exc:
-                raise ConfigError(f"cannot read suppression rules {user_file.name}: {exc.strerror or exc}") from exc
+            user_text = self.read_user_file(user_file)
         self.rules = self._load(self.DEFAULT.read_text(encoding="utf-8"), self.DEFAULT.name)
         if user_text is not None:
             self.rules += self._load(user_text, user_file.name if user_file else "suppression rules")
         self._regex = {r.id: re.compile(r.signature_regex) for r in self.rules if r.signature_regex}
+
+    @classmethod
+    def read_user_file(cls, path: Path) -> str:
+        """Text of a user rule file; anything unreadable, not a regular file or oversized is a ``ConfigError``."""
+        try:
+            if not path.is_file():
+                raise ConfigError(f"suppression rules {path.name} is not a regular file")
+            if path.stat().st_size > cls.MAX_FILE_BYTES:
+                raise ConfigError(f"suppression rules {path.name} is larger than {cls.MAX_FILE_BYTES} bytes")
+            return path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise ConfigError(f"cannot read suppression rules {path.name}: {type(exc).__name__}") from exc
 
     def _load(self, text: str, name: str) -> list[_Rule]:
         try:
@@ -90,6 +107,17 @@ class FalsePositiveList:
         return None
 
     def _applies(self, rule: _Rule, g: ActionGroup) -> bool:
+        """True when every value the rule looks at is known and matches.
+
+        A list that hit its cap may hide a value the rule would not match, so it never
+        counts as "all match".
+        """
+        looked_at = {
+            "signature_ids": rule.signature_id is not None, "signatures": rule.signature_regex is not None,
+            "src_ips": rule.src_cidr is not None, "programs": rule.program is not None,
+        }  # fmt: skip
+        if any(looked_at[name] for name in g.partial_lists if name in looked_at):
+            return False
         if rule.signature_id is not None and set(g.signature_ids) != {rule.signature_id}:
             return False
         if rule.signature_regex is not None:
