@@ -68,14 +68,21 @@ what was skipped and why.
 ## Safety model
 
 - Safe methods only (GET, HEAD, OPTIONS, read-only GraphQL queries) by default. A GraphQL document with a
-  top-level `mutation` or `subscription` is refused.
+  top-level `mutation` or `subscription` is refused, whether it is sent as a POST body or as a `query` parameter.
+  GraphQL documents only ever go to the configured `graphql_path`. TRACE, CONNECT and unknown verbs are never sent.
 - State-changing probes (mass assignment, lifecycle) need all of: `allow_state_changing`, the
   `--allow-intrusive` flag, `allow_intrusive: true`, `allow_state_changing_api: true` and `non_production: true`
   in the scope file, and an identity marked `owned: true`. Missing any one refuses the run before a request is sent.
   Lifecycle probes only delete objects they created themselves.
 - Login, token, OAuth, password-reset, MFA and similar endpoints are never requested, even when the scope would
   allow them. No time-based SQL injection and no injection payloads are sent.
-- Redirects are never followed. A host that resolves outside the scope is refused after resolution.
+- Redirects are never followed; the report notes where each one pointed and whether that place is in scope. A host
+  that resolves outside the scope is refused after resolution.
+- Credentials are read from the identity's environment variable at send time and held as a secret. Every spelling of
+  a token a server echoes back (raw, JSON-escaped, URL-quoted, base64) is scrubbed from recorded bodies and headers.
+- Specs are hostile input: size, node count, nesting and `$ref` expansion are capped, and only local `#/` references
+  are followed; remote `$ref` URLs are never fetched. In passive mode, bodies of login, token and similar answers
+  are dropped and each request's own credential is scrubbed from its response.
 - The scope's `limits.requests_per_second` is the rate limit; `max_requests` and `max_id_walk` cap volume.
 - The LLM has no HTTP tool. `request_replay` takes an operation id, two identity labels and an object label
   (`obj-N`); the executor applies every rule above, and only the owner-versus-other oracle decides whether a
@@ -89,6 +96,10 @@ were state-changing actions, which a read-only checker cannot see; this tool's d
 Traffic-learned ownership (passive mode) had a 33.65% false-positive rate on synthetic data, so `TRAF-001`
 hits are candidates to confirm with a controlled replay. LLM logic hypotheses came in around 66% accuracy, so
 they are always shown as hypotheses. gRPC is not supported.
+
+The host is resolved and checked against the scope before each request, but the HTTP client resolves it again when
+it connects. A DNS answer that changes between the two lookups (DNS rebinding) is not caught; scope a fixed address
+range with `cidrs` when that matters.
 
 ## Examples
 
