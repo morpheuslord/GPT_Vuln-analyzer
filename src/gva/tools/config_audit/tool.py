@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack
 from gva.core.findings import Claim, VerificationStatus
@@ -31,12 +32,22 @@ KIND_WORDS = {"shadow": "shadowing", "redundan": "redundancy", "correlat": "corr
 
 
 class ConfigAuditInput(BaseModel):
+    """Files to audit. ``paths`` also takes one string, split on the OS path separator (``:`` on Linux)."""
+
     model_config = ConfigDict(extra="forbid")
 
     paths: list[Path] = Field(min_length=1, max_length=50, json_schema_extra={"primary": True})
     kind: Literal["auto", "iptables", "nftables", "sshd", "batfish"] = "auto"
-    batfish_host: str | None = None
+    batfish_host: str | None = Field(default=None, max_length=253)
     max_rules_per_chain: int = Field(default=2000, ge=1, le=20000)
+
+    @field_validator("paths", mode="before")
+    @classmethod
+    def _split_single_string(cls, value: Any) -> Any:
+        # The CLI hands every --input value over as one string.
+        if isinstance(value, str | Path):
+            return [p for p in str(value).split(os.pathsep) if p]
+        return value
 
 
 class ConfigAuditTool(Tool[ConfigAuditInput]):
@@ -55,7 +66,7 @@ class ConfigAuditTool(Tool[ConfigAuditInput]):
         self._cache: tuple[RawObservation, list[ParsedFile]] | None = None
 
     async def collect(self, inputs: ConfigAuditInput, ctx: RunContext) -> RawObservation:
-        files = [self._read(path, inputs.kind) for path in inputs.paths]
+        files = await asyncio.to_thread(lambda: [self._read(path, inputs.kind) for path in inputs.paths])
         bf_result: dict[str, Any] | None = None
         bf_files = {f["name"]: f["text"] for f in files if f["kind"] == "batfish"}
         if bf_files:
@@ -71,19 +82,30 @@ class ConfigAuditTool(Tool[ConfigAuditInput]):
 
     @staticmethod
     def _read(path: Path, kind: str) -> dict[str, str]:
-        if not path.exists():
-            raise ConfigError(f"{path.name}: file not found")
-        if not path.is_file():
-            raise ConfigError(f"{path.name}: not a regular file")
-        if path.stat().st_size > MAX_FILE_BYTES:
+        """Read one regular file of at most ``MAX_FILE_BYTES``; anything else is a ``ConfigError``.
+
+        The size is enforced on the bytes actually read, so a file that grows after the check
+        or a /proc file that reports size 0 cannot slip past the cap.
+        """
+        try:
+            if not path.exists():
+                raise ConfigError(f"{path.name}: file not found")
+            if not path.is_file():
+                raise ConfigError(f"{path.name}: not a regular file")
+            with path.open("rb") as handle:
+                data = handle.read(MAX_FILE_BYTES + 1)
+        except OSError as exc:
+            raise ConfigError(f"{path.name}: cannot be read ({type(exc).__name__})") from None
+        if len(data) > MAX_FILE_BYTES:
             raise ConfigError(f"{path.name}: larger than {MAX_FILE_BYTES // (1024 * 1024)} MiB")
-        text = path.read_bytes().decode("utf-8", errors="replace")
+        text = data.decode("utf-8", errors="replace")
         detected = detect_format(text) if kind == "auto" else kind
         if detected not in KINDS:
             raise ConfigError(f"{path.name}: cannot tell what kind of config this is; pass kind explicitly")
         return {"name": path.name, "kind": detected, "text": text}
 
     def _parsed(self, raw: RawObservation) -> list[ParsedFile]:
+        """Parse once per observation; ``analyse``, ``evidence_pack`` and ``recheck`` share the result."""
         if self._cache is None or self._cache[0] is not raw:
             self._cache = (raw, self._builder.parse(raw))
         return self._cache[1]

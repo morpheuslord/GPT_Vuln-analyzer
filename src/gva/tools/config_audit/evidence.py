@@ -15,12 +15,16 @@ class ConfigEvidenceBuilder:
     """
 
     def untrusted_spans(self, report: DeterministicReport, parsed: list[ParsedFile]) -> dict[str, str]:
+        """Span ID (the rule's fact ID) -> raw rule text, for every rule fact in the report."""
         spans: dict[str, str] = {}
         for fact in report.facts:
             if fact.kind != "fw.rule" or not isinstance(fact.value, dict):
                 continue
             entry = parsed[int(str(fact.fact_id).split(":")[1])]
-            rule = entry.policy.find(str(fact.value["rule_id"])) if entry.policy else None
+            rule_id = str(fact.value["rule_id"])
+            rule = entry.policy.find(rule_id) if entry.policy else None
             if rule is not None:
                 spans[fact.fact_id] = rule.text
+            elif rule_id in entry.batfish_lines:
+                spans[fact.fact_id] = entry.batfish_lines[rule_id]
         return spans

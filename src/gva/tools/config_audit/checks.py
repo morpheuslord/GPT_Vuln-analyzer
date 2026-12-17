@@ -28,6 +28,7 @@ class ParsedFile:
     policy: FirewallPolicy | None = None
     sshd: SshdConfig | None = None
     anomalies: list[Anomaly] = field(default_factory=list)
+    batfish_lines: dict[str, str] = field(default_factory=dict)
     issues: list[SshdIssue] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
@@ -39,6 +40,12 @@ class AnomalyRule:
     title: str
     severity: Severity
     remediation: str
+
+
+def _printable(text: str, limit: int = 120) -> str:
+    """A short, single-line, control-free copy of a config value for finding text."""
+    cleaned = "".join(ch if ch.isprintable() else " " for ch in text[: limit * 2])
+    return cleaned[:limit] + ("..." if len(cleaned) > limit else "")
 
 
 class ConfigReportBuilder:
@@ -66,6 +73,7 @@ class ConfigReportBuilder:
         data: dict[str, Any] = raw.data
         analyzer = FirewallAnalyzer(max_rules_per_chain=int(data.get("max_rules_per_chain", 2000)))
         parsed: list[ParsedFile] = []
+        batfish_done = False
         for index, item in enumerate(data["files"]):
             entry = ParsedFile(index=index, name=item["name"], kind=item["kind"])
             if entry.kind in ("iptables", "nftables"):
@@ -79,9 +87,11 @@ class ConfigReportBuilder:
                 entry.issues = self._sshd_auditor.audit(entry.sshd)
                 entry.skipped = list(entry.sshd.skipped)
                 entry.warnings = entry.sshd.warnings[:MAX_WARNINGS]
-            elif entry.kind == "batfish":
+            elif entry.kind == "batfish" and not batfish_done:
+                # Batfish answers for the whole snapshot at once, so its result hangs off the first file.
                 bf = BatfishResult.model_validate(data.get("batfish") or {})
-                entry.anomalies, entry.warnings = bf.anomalies, bf.warnings
+                entry.anomalies, entry.batfish_lines, entry.warnings = bf.anomalies, bf.lines, bf.warnings
+                batfish_done = True
             parsed.append(entry)
         return parsed
 
@@ -131,8 +141,8 @@ class ConfigReportBuilder:
             value.update(table=rule.table, chain=rule.chain, position=rule.position, action=rule.action,
                          line_no=rule.line_no, opaque=rule.opaque)  # fmt: skip
         else:
-            # Batfish names a rule by its own text rather than by position.
-            value["text"] = rule_id
+            # A Batfish line: its text is untrusted and travels as a quarantined span, not in the fact.
+            value["source"] = "batfish"
         facts[fact_id] = Fact(fact_id=fact_id, kind="fw.rule", subject=rule_id, value=value, source=entry.kind)
         return fact_id
 
@@ -166,12 +176,13 @@ class ConfigReportBuilder:
             source="sshd",
         )  # fmt: skip
         how = "the OpenSSH default is in effect" if issue.defaulted else "it is set in the file"
+        observed = _printable(issue.observed)
         return DetFinding(
             rule_id=issue.check_id,
             rule_source="gva.config_audit.sshd",
             rule_version=RULE_VERSION,
             title=issue.title,
-            description=f"{issue.directive}: observed {issue.observed!r}, expected {issue.expected} ({how}).",
+            description=f"{issue.directive}: observed {observed!r}, expected {issue.expected} ({how}).",
             severity=issue.severity,
             subject=f"{entry.name}:{issue.directive}",
             fact_refs=[fact_id],
