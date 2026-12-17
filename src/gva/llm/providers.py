@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, ClassVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, SecretStr
 
 from gva.errors import ConfigError, ProviderError
 
@@ -55,13 +55,14 @@ class ProviderRegistry:
         "local": "ollama",
     }
 
-    # Current economical model per provider (December 2026); each is overridable in settings.
+    # Current economical model per provider (December 2026, as listed by the installed
+    # pydantic-ai); each is overridable in settings.
     PROVIDERS: ClassVar[dict[str, ProviderInfo]] = {
-        "openai": ProviderInfo(key="openai", label="OpenAI", needs_key=True, default_model="gpt-5.6-luna"),
+        "openai": ProviderInfo(key="openai", label="OpenAI", needs_key=True, default_model="gpt-6-luna"),
         "claude": ProviderInfo(
             key="claude", label="Anthropic Claude", needs_key=True, default_model="claude-haiku-5-5"
         ),
-        "gemini": ProviderInfo(key="gemini", label="Google Gemini", needs_key=True, default_model="gemini-3.6-flash"),
+        "gemini": ProviderInfo(key="gemini", label="Google Gemini", needs_key=True, default_model="gemini-3.8-flash"),
         "ollama": ProviderInfo(
             key="ollama", label="Ollama (local)", needs_key=False, default_model="llama3", low_capacity=True
         ),
@@ -122,11 +123,29 @@ class ProviderRegistry:
         if info.needs_key and api_key is None:
             raise ProviderError(f"{info.label} is not configured (missing API key).")
         try:
-            # Past the check above only Ollama can lack a key; it ignores the value but the client wants one.
-            return self._construct(info.key, model_id, api_key or "ollama", config.base_url)
+            # Past the check above only Ollama can lack a key. It ignores the value, but the client
+            # wants one, and without it the OpenAI client would read OPENAI_API_KEY and send that
+            # key to the Ollama server.
+            return self._construct(info.key, model_id, api_key or SecretStr("ollama"), config.base_url)
         except Exception as exc:
             # SDK errors can quote the key back, so only the type of failure is passed on.
             raise ProviderError(f"Could not set up {info.label} ({type(exc).__name__}).") from None
+
+    def redact(self, text: str) -> str:
+        """``text`` with every configured secret (provider keys, geo keys, API token) replaced by ``***``.
+
+        Provider errors raised during a run (HTTP errors, SDK messages) can quote a key back;
+        pass their text through here before logging or storing it.
+        """
+        settings = self._settings
+        keys = [self._config(info).api_key for info in self.PROVIDERS.values()]
+        keys += [settings.api_token, settings.geo.geoip_api_key, settings.geo.ip2location_api_key]
+        for secret in keys:
+            value = secret.get_secret_value().strip() if secret is not None else ""
+            # Very short values would blank out ordinary words, and no real key is that short.
+            if len(value) >= 8:
+                text = text.replace(value, "***")
+        return text
 
     def info(self, key: str) -> ProviderInfo:
         """Static facts for one provider key. Unknown keys raise ``ConfigError``."""
@@ -140,16 +159,19 @@ class ProviderRegistry:
         config: ProviderSettings = getattr(self._settings, self.SETTINGS_FIELDS[info.key])
         return config
 
-    def _api_key(self, info: ProviderInfo) -> str | None:
-        """The provider's key, or None when it is unset or blank."""
+    def _api_key(self, info: ProviderInfo) -> SecretStr | None:
+        """The provider's key (still wrapped, so it never shows in a repr), or None when it is unset or blank."""
         secret = self._config(info).api_key
         value = secret.get_secret_value().strip() if secret is not None else ""
-        return value or None
+        return SecretStr(value) if value else None
 
-    def _construct(self, key: str, model_id: str, api_key: str, base_url: str | None) -> Model:
-        """Create the model object. Imports are lazy so an absent SDK only matters when used."""
+    def _construct(self, key: str, model_id: str, api_key: SecretStr, base_url: str | None) -> Model:
+        """Create the model object. Imports are lazy so an absent SDK only matters when used.
+
+        Keys are handed over as ``SecretStr``; the providers unwrap them only for the HTTP client.
+        """
         if key == "openai":
-            # GPT-5.x reasoning models need the Responses API for tools and structured output.
+            # Current GPT reasoning models need the Responses API for tools and structured output.
             from pydantic_ai.models.openai import OpenAIResponsesModel
             from pydantic_ai.providers.openai import OpenAIProvider
 
@@ -158,7 +180,7 @@ class ProviderRegistry:
             from pydantic_ai.models.anthropic import AnthropicModel
             from pydantic_ai.providers.anthropic import AnthropicProvider
 
-            return AnthropicModel(model_id, provider=AnthropicProvider(api_key=api_key))
+            return AnthropicModel(model_id, provider=AnthropicProvider(api_key=api_key, base_url=base_url))
         if key == "gemini":
             from pydantic_ai.models.google import GoogleModel
             from pydantic_ai.providers.google import GoogleProvider

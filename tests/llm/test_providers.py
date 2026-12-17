@@ -168,6 +168,41 @@ def test_provider_errors_never_echo_the_key(monkeypatch: pytest.MonkeyPatch) -> 
     assert "Anthropic" in str(caught.value)
 
 
+def test_redact_hides_every_configured_secret() -> None:
+    settings = Settings(
+        openai=ProviderSettings(api_key=SecretStr("sk-openai-secret")),
+        gemini=ProviderSettings(api_key=SecretStr("  gm-padded-secret  ")),
+        geo={"geoip_api_key": SecretStr("geoip-secret-1")},
+        api_token=SecretStr("token-1234567"),
+    )
+    registry = ProviderRegistry(settings)
+    message = (
+        "401 for sk-openai-secret, retried with gm-padded-secret; "
+        "geo lookup used geoip-secret-1 and the server token token-1234567"
+    )
+    cleaned = registry.redact(message)
+    for secret in ("sk-openai-secret", "gm-padded-secret", "geoip-secret-1", "token-1234567"):
+        assert secret not in cleaned
+    assert cleaned.count("***") == 4
+    assert registry.redact("plain text, nothing secret") == "plain text, nothing secret"
+    assert ProviderRegistry(Settings()).redact("nothing configured") == "nothing configured"
+
+
+def test_redact_leaves_very_short_values_alone() -> None:
+    # A one-letter "key" would otherwise blank out every "a" in an error message.
+    registry = ProviderRegistry(settings_with(openai={"api_key": SecretStr("a")}))
+    assert registry.redact("a bad request") == "a bad request"
+
+
+def test_ollama_never_borrows_the_openai_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Without an explicit key the OpenAI client would read OPENAI_API_KEY and send it to
+    # whatever host OLLAMA_BASE_URL points at.
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-should-stay-home")
+    model = ProviderRegistry(Settings()).build_model("ollama")
+    assert isinstance(model, OpenAIChatModel)
+    assert model.client.api_key == "ollama"
+
+
 # --- AgentFactory ----------------------------------------------------------------------------
 
 
@@ -249,6 +284,32 @@ def test_reconcile_prompt_carries_blind_claims_and_det_findings(factory: AgentFa
     assert "secret-host" not in seeded and "TOOL-SPECIFIC GUIDANCE" not in seeded
     revealed = factory.prompt(ReconcileDeps(pack=make_pack(), blind=good_blind(), det_findings=[det]))
     assert "Looked at the banner." in revealed
+
+
+def test_reconcile_prompt_hides_pseudonymised_values_inside_finding_text(factory: AgentFactory) -> None:
+    # Rule findings are written from the raw scan, so their prose can name the real host.
+    det = DetFinding(
+        rule_id="R1",
+        rule_source="echo",
+        rule_version="1",
+        title="Old Apache on Secret-Host.Internal.Example.com",
+        description="secret-host.internal.example.com answers with an old banner.",
+        remediation="Upgrade Apache on SECRET-HOST.internal.example.com.",
+        severity=Severity.HIGH,
+        subject="«host:1»",
+        fact_refs=["f1"],
+        rule_confidence=0.9,
+    )
+    prompt = factory.prompt(ReconcileDeps(pack=make_pack(), det_findings=[det]))
+    assert "secret-host" not in prompt.lower()
+    assert prompt.count("«host:1»") >= 4
+    # A longer name that merely contains the original is left as it is.
+    near = det.model_copy(update={"title": "see secret-host.internal.example.com.evil.test"})
+    assert "secret-host.internal.example.com.evil.test" in factory.prompt(
+        ReconcileDeps(pack=make_pack(), det_findings=[near])
+    )
+    # The caller's finding is not changed.
+    assert det.title == "Old Apache on Secret-Host.Internal.Example.com"
 
 
 async def test_low_capacity_two_step_path(validator: ClaimValidator) -> None:
