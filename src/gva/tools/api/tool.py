@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from pydantic import ValidationError
 
@@ -18,7 +18,7 @@ from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.errors import ConfigError
 from gva.scope import SafetyTier
 from gva.tools.api.checks import ApiChecks
-from gva.tools.api.executor import HttpTransport, ReplayExecutor, ReplayRefused
+from gva.tools.api.executor import HttpTransport, RateLimiter, ReplayExecutor, ReplayRefused
 from gva.tools.api.graph import DependencyGraph
 from gva.tools.api.llm import ReplayBroker, ReplaySession
 from gva.tools.api.models import ApiInputs, ApiObservation, ApiSpec, Identity, ReplayRecord, ReplayRequest
@@ -51,8 +51,8 @@ class ApiTool(Tool[ApiInputs]):
         # Both are test seams: an in-process transport, and a fake environment for token lookup.
         self._transport = transport
         self._env = os.environ if env is None else env
-        self.sessions: dict[str, Any] = {}
-        self.brokers: dict[str, Any] = {}
+        self.sessions: dict[str, ReplaySession] = {}
+        self.brokers: dict[str, ReplayBroker] = {}
 
     async def collect(self, inputs: ApiInputs, ctx: RunContext) -> RawObservation:
         subject = inputs.base_url.rstrip("/")
@@ -75,11 +75,13 @@ class ApiTool(Tool[ApiInputs]):
 
     @staticmethod
     def _load_spec(path: Path) -> ApiSpec:
+        # Read at most one byte past the parser's cap, so a huge file is refused without loading all of it.
         try:
-            text = Path(path).read_text(encoding="utf-8", errors="replace")
+            with Path(path).open("rb") as handle:
+                data = handle.read(SpecParser.MAX_CHARS + 1)
         except OSError as exc:
             raise ConfigError(f"cannot read spec file: {exc.__class__.__name__}") from exc
-        return SpecParser().parse_text(text, str(path))
+        return SpecParser().parse_text(data.decode("utf-8", errors="replace"), str(path))
 
     async def _probe(self, inputs: ApiInputs, ctx: RunContext, obs: ApiObservation) -> None:
         guard = ctx.guard
@@ -91,11 +93,13 @@ class ApiTool(Tool[ApiInputs]):
         target = guard.check_target(inputs.base_url)
         await ctx.resolve(target.host or target.value)
         if not any(i.kind == "anonymous" for i in inputs.identities):
-            inputs = inputs.model_copy(update={"identities": [*inputs.identities, ANON]})
-        limits = getattr(getattr(guard, "scope", None), "limits", None)
-        rps = float(getattr(limits, "requests_per_second", 5.0))
-        executor = ReplayExecutor(guard, inputs, obs.spec, ctx.resolve, rps=rps, transport=self._transport,
-                                  env=self._env)
+            taken = {i.label for i in inputs.identities}
+            anon = ANON if ANON.label not in taken else ANON.model_copy(update={"label": "gva-anon"})
+            inputs = inputs.model_copy(update={"identities": [*inputs.identities, anon]})
+        # The scope file's rate limit governs every request, the LLM's replays included.
+        limiter = RateLimiter(guard.limits.requests_per_second)
+        executor = ReplayExecutor(guard, inputs, obs.spec, ctx.resolve, transport=self._transport, env=self._env,
+                                  limiter=limiter)
         try:
             if inputs.spec_url:
                 obs.spec = await self._fetch_spec(inputs, executor, obs)
@@ -104,16 +108,25 @@ class ApiTool(Tool[ApiInputs]):
         finally:
             obs.records, obs.refusals = executor.records, executor.refusals
             await executor.aclose()
-        self.sessions[obs.base_url] = ReplaySession(guard, ctx.resolve, inputs, obs.spec, rps, executor.policy)
+        self.sessions[obs.base_url] = ReplaySession(guard, ctx.resolve, inputs, obs.spec, limiter, executor.policy)
 
     async def _fetch_spec(self, inputs: ApiInputs, executor: ReplayExecutor, obs: ApiObservation) -> ApiSpec | None:
-        url = urlsplit(str(inputs.spec_url))
-        if url.hostname != urlsplit(inputs.base_url).hostname:
-            raise ConfigError("spec_url must be on the same host as base_url")
-        request = ReplayRequest(op_id="spec", method="GET", path=url.path or "/", identity="anon", oracle="spec",
-                                purpose="baseline")
+        """Fetch the spec through the executor, so it gets the same scope, rate and size limits as any probe.
+
+        The executor sends ``base_url + path``, so the spec URL must sit under ``base_url``; its remainder is the path.
+        """
+        base = inputs.base_url.rstrip("/")
+        spec_url = str(inputs.spec_url)
+        if not spec_url.startswith(base + "/"):
+            raise ConfigError("spec_url must be on the same host as base_url and under its path")
+        rest = urlsplit(spec_url[len(base):])
+        anon = next(i.label for i in inputs.identities if i.kind == "anonymous")
+        request = ReplayRequest(op_id="spec", method="GET", path=rest.path or "/", query=dict(parse_qsl(rest.query)),
+                                identity=anon, oracle="spec", purpose="baseline")
         try:
-            await executor.execute(request)
+            record = await executor.execute(request)
+            if not record.ok:
+                raise ConfigError(f"spec_url answered {record.status or record.error}")
             return SpecParser().parse_text(executor.last_text, "spec_url")
         except (ReplayRefused, ConfigError) as exc:
             obs.skipped.append(f"could not load spec_url: {exc}")
@@ -165,8 +178,11 @@ class ApiTool(Tool[ApiInputs]):
         session = self.sessions.get(raw.subject)
         if session is None:
             return []
-        broker = ReplayBroker(session, ApiObservation.model_validate(raw.data), self._transport, self._env)
-        self.brokers[raw.subject] = broker
+        # One broker per subject, so every provider shares one replay budget and recheck sees every replay.
+        broker = self.brokers.get(raw.subject)
+        if broker is None:
+            broker = ReplayBroker(session, ApiObservation.model_validate(raw.data), self._transport, self._env)
+            self.brokers[raw.subject] = broker
         return broker.tools()
 
     def recheck(self, claim: Claim, report: DeterministicReport, raw: RawObservation) -> VerificationStatus | None:

@@ -7,6 +7,7 @@ oracle (code, not the model) decides whether a replay confirms anything.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
@@ -16,7 +17,7 @@ from pydantic_ai import Tool as AgentTool
 
 from gva.core.findings import Claim, VerificationStatus
 from gva.tools.api.checks import ApiChecks
-from gva.tools.api.executor import HttpTransport, ReplayExecutor, ReplayPolicy, ReplayRefused
+from gva.tools.api.executor import HttpTransport, RateLimiter, ReplayExecutor, ReplayPolicy, ReplayRefused
 from gva.tools.api.graph import DependencyGraph
 from gva.tools.api.models import ApiInputs, ApiObservation, ApiSpec, ReplayRequest
 from gva.tools.api.oracles import OracleContext, OwnerVsOtherOracle, Role
@@ -34,7 +35,7 @@ class ReplaySession:
     resolve: Callable[[str], Awaitable[list[str]]]
     inputs: ApiInputs
     spec: ApiSpec | None
-    rps: float
+    limiter: RateLimiter
     policy: ReplayPolicy
 
 
@@ -101,8 +102,8 @@ class ReplayBroker:
             return ReplayOutcome(error=exc.reason, replays_left=self.remaining)
         self.remaining -= 1
         s = self.session
-        executor = ReplayExecutor(s.guard, s.inputs, s.spec, s.resolve, rps=s.rps, transport=self.transport,
-                                  env=self.env, policy=s.policy)
+        executor = ReplayExecutor(s.guard, s.inputs, s.spec, s.resolve, transport=self.transport, env=self.env,
+                                  limiter=s.limiter, policy=s.policy)
         try:
             owner = await executor.execute(self._request(op_id, path, victim, Role.OWNER, ref))
             other = await executor.execute(self._request(op_id, path, actor, Role.OTHER, ref))
@@ -124,10 +125,19 @@ class ReplayBroker:
         return ReplayRequest(op_id=op_id, method="GET", path=path, identity=identity, oracle="llm",
                              object_ref=ref, purpose=role.value)
 
+    # A replay only tests object-level access, so it can only settle a claim about object-level access.
+    ACCESS_WORDS = re.compile(r"bola|idor|object[- ]level|access|authori[sz]|owner|another (user|identity)", re.I)
+
     def recheck(self, claim: Claim) -> VerificationStatus | None:
-        """VERIFIED only when a replay of the claimed operation was confirmed by the oracle; never from wording."""
-        text = f"{claim.subject} {claim.title}"
-        matched = [r for op_id, subject, r in self.results if op_id in text or subject in text]
+        """VERIFIED only when a replay of the claimed operation was confirmed by the oracle; never from wording.
+
+        The claim must name the replayed operation as its subject (``GET /path`` or the operation id) and be
+        about object-level access. Wording can only stop a match, never create one.
+        """
+        subject = claim.subject.strip()
+        if not self.ACCESS_WORDS.search(f"{claim.title} {claim.reasoning}"):
+            return None
+        matched = [r for op_id, replayed, r in self.results if subject in (op_id, replayed)]
         if "confirmed" in matched:
             return VerificationStatus.VERIFIED
         if matched and all(r == "not_confirmed" for r in matched):

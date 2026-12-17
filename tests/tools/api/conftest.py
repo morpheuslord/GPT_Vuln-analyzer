@@ -1,4 +1,4 @@
-"""Shared fakes: the scope guard is a stand-in so these tests do not depend on Task 3 landing."""
+"""Shared fakes. ``FakeGuard`` switches single gates on and off; tests that need the real rules use ``ScopeGuard``."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import httpx
 import pytest
 
 from gva.errors import ScopeViolation
+from gva.scope import Limits, Scope
 from gva.tools.api.executor import ReplayExecutor
 from gva.tools.api.models import ApiInputs, Identity
 
@@ -24,10 +25,11 @@ BASE = "http://api.test"
 class FakeGuard:
     """Duck-typed ScopeGuard: allows one host, with switches for the safety gates."""
 
-    def __init__(self, hosts=("api.test",), intrusive=False, state_changing=False):
+    def __init__(self, hosts=("api.test",), intrusive=False, state_changing=False, rps=10_000.0):
         self.hosts, self.intrusive, self.state_changing = set(hosts), intrusive, state_changing
-        # Real guards expose the scope's rate limit; tests run it flat out.
-        self.scope = SimpleNamespace(limits=SimpleNamespace(requests_per_second=10_000.0))
+        # Same public accessors as ScopeGuard; tests run the rate limit flat out unless they say otherwise.
+        self.limits = Limits(requests_per_second=rps)
+        self.scope = Scope(limits=self.limits)
 
     def check_target(self, target):
         host = urlsplit(target).hostname or target

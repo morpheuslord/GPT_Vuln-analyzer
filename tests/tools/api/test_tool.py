@@ -3,13 +3,13 @@ import json
 
 import httpx
 import pytest
+from vuln_app import VulnApp
 
 from gva.core.evidence import DeterministicReport
 from gva.errors import ScopeViolation
 from gva.tools.api.models import ApiInputs
 from gva.tools.api.tool import ApiTool
-from tests.tools.api.conftest import ENV, FIXTURES, BASE, FakeCtx, FakeGuard, full_inputs, make_inputs
-from vuln_app import VulnApp
+from tests.tools.api.conftest import BASE, ENV, FIXTURES, FakeCtx, FakeGuard, full_inputs, make_inputs
 
 # Flaws that do not mask each other (leak_404 needs a correct authz check, v1_open needs a closed v2).
 ALL_READ_FLAWS = {"anon_leak", "leak_404", "verb_gap", "excess_fields", "stack_trace", "hierarchy",
@@ -172,3 +172,50 @@ def test_entry_point_resolves_api_tool():
 
 def test_raw_data_is_json_serialisable():
     json.dumps(ApiInputs(base_url=BASE, har_path="x.har").model_dump(mode="json"))
+
+
+async def test_rate_limit_comes_from_the_scope_limits():
+    app = VulnApp()
+    tool = ApiTool(transport=httpx.ASGITransport(app=app), env=ENV)
+    # Two requests only, so the real 4-per-second spacing costs a quarter of a second.
+    inputs = make_inputs(spec_path=FIXTURES / "vuln_spec.yaml", max_requests=2)
+    await tool.collect(inputs, FakeCtx(FakeGuard(rps=4.0)))
+    assert tool.sessions[BASE].limiter._interval == pytest.approx(0.25)
+
+
+async def test_spec_url_must_sit_under_base_url():
+    app = VulnApp()
+    tool = ApiTool(transport=httpx.ASGITransport(app=app), env=ENV)
+    inputs = ApiInputs(base_url=BASE + "/v2", spec_url=BASE + "/openapi.json", identities=make_inputs().identities)
+    with pytest.raises(Exception, match="under its path"):
+        await tool.collect(inputs, FakeCtx())
+    assert app.requests == []
+
+
+async def test_spec_url_error_answer_is_skipped_not_parsed():
+    app = VulnApp()
+    tool = ApiTool(transport=httpx.ASGITransport(app=app), env=ENV)
+    inputs = ApiInputs(base_url=BASE, spec_url=BASE + "/missing.json", identities=make_inputs().identities)
+    raw = await tool.collect(inputs, FakeCtx())
+    assert raw.data["spec"] is None and any("spec_url" in s for s in raw.data["skipped"])
+
+
+async def test_user_labelled_anon_does_not_clash_with_the_added_anonymous_identity():
+    from gva.tools.api.models import Identity
+
+    app = VulnApp()
+    tool = ApiTool(transport=httpx.ASGITransport(app=app), env=ENV)
+    ids = [Identity(label="anon", token_env="ALICE_TOKEN", owns={"orders": ["1"]}),
+           Identity(label="bob", token_env="BOB_TOKEN", owns={"orders": ["3"]})]
+    await tool.collect(ApiInputs(base_url=BASE, spec_path=FIXTURES / "vuln_spec.yaml", identities=ids), FakeCtx())
+    labels = [i.label for i in tool.sessions[BASE].inputs.identities]
+    assert len(labels) == len(set(labels)) and "gva-anon" in labels
+
+
+async def test_huge_spec_file_refused_without_reading_it_all(tmp_path):
+    from gva.errors import ConfigError
+
+    big = tmp_path / "big.yaml"
+    big.write_bytes(b"openapi: 3.0.0\n" + b"#" * 6_000_000)
+    with pytest.raises(ConfigError, match="too large"):
+        await ApiTool(env=ENV).collect(ApiInputs(base_url=BASE, spec_path=big), FakeCtx())

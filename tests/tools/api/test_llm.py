@@ -5,12 +5,12 @@ import httpx
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
+from vuln_app import VulnApp
 
 from gva.core.evidence import EvidencePack, Severity
 from gva.core.findings import Claim, VerificationStatus
 from gva.tools.api.tool import ApiTool
 from tests.tools.api.conftest import ENV, FakeCtx, full_inputs
-from vuln_app import VulnApp
 
 
 class FakeQuarantine:
@@ -161,3 +161,21 @@ def test_llm_mode_off_needs_no_broker():
                          collected_at=datetime.now(UTC))
     assert fresh.llm_tools(fresh.analyse(raw), raw) == []
     assert fresh.recheck(claim(), fresh.analyse(raw), raw) is None
+
+
+async def test_replay_budget_is_shared_across_providers():
+    tool, raw, report, first, _ = await setup(max_llm_replays=1)
+    [second] = tool.llm_tools(report, raw)
+    assert (await first.function("getOrder", "bob", "alice", "obj-1")).error is None
+    assert (await second.function("getOrder", "bob", "alice", "obj-1")).error == "replay budget exhausted"
+
+
+async def test_recheck_needs_the_exact_subject_and_an_access_claim():
+    tool, raw, report, agent_tool, _ = await setup({"bola"})
+    await agent_tool.function("getOrder", "bob", "alice", "obj-1")
+    assert tool.recheck(claim(subject="getOrder"), report, raw) is VerificationStatus.VERIFIED
+    # Naming the operation inside another subject, or claiming a different kind of bug, settles nothing.
+    assert tool.recheck(claim(subject="POST /v2/orders and GET /v2/orders/{id}"), report, raw) is None
+    unrelated = Claim(reasoning="the server is slow", subject="GET /v2/orders/{id}", title="Missing rate limit",
+                      evidence_refs=[], severity=Severity.MEDIUM, confidence=0.5)
+    assert tool.recheck(unrelated, report, raw) is None
