@@ -1,7 +1,8 @@
-"""``gva serve`` command."""
+"""``gva serve`` command, driven through the real root app."""
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -10,63 +11,85 @@ import typer
 from typer.testing import CliRunner
 
 from gva.interfaces.cli import serve as serve_module
+from gva.interfaces.cli.app import app as root_app
 from tests.interfaces.api.conftest import FakeEngine, FakeRegistry, FakeRunner
 
 
 @pytest.fixture
-def cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[typer.Typer, dict[str, Any]]:
-    seen: dict[str, Any] = {}
+def seen(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
+    """Patch everything ``gva serve`` builds; record what uvicorn would have been asked to do."""
+    calls: dict[str, Any] = {}
     runner = FakeRunner()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GVA_API_TOKEN", raising=False)
     monkeypatch.setattr("gva.interfaces.cli.app.build_runner", lambda settings: runner)
     monkeypatch.setattr("gva.workflow.engine.WorkflowEngine", lambda settings, r: FakeEngine(runner))
     monkeypatch.setattr("gva.store.findings_db.FindingsDB", lambda path: object())
     monkeypatch.setattr("gva.core.tool.registry", FakeRegistry())
-    monkeypatch.setattr("uvicorn.run", lambda app, host, port: seen.update(host=host, port=port))
+    monkeypatch.setattr("uvicorn.run", lambda app, host, port: calls.update(host=host, port=port))
+    return calls
+
+
+def invoke(*args: str) -> Any:
+    return CliRunner().invoke(root_app, list(args))
+
+
+def test_serve_is_registered_on_the_root_app_once() -> None:
+    names = [command.name for command in root_app.registered_commands]
+    assert names.count("serve") == 1
+    serve_module.register(root_app)  # what main() does again through the gva.cli entry point
+    assert [command.name for command in root_app.registered_commands].count("serve") == 1
+
+
+def test_register_adds_serve_to_a_fresh_app() -> None:
     app = typer.Typer()
     serve_module.register(app)
-
-    @app.command("noop")
-    def noop() -> None:  # keeps Typer in multi-command mode
-        pass
-
-    return app, seen
+    assert [command.name for command in app.registered_commands] == ["serve"]
 
 
-def test_defaults_bind_loopback_8000(cli) -> None:  # type: ignore[no-untyped-def]
-    app, seen = cli
-    assert CliRunner().invoke(app, ["serve"]).exit_code == 0
+def test_defaults_bind_loopback_8000(seen: dict[str, Any]) -> None:
+    assert invoke("serve").exit_code == 0
     assert seen == {"host": "127.0.0.1", "port": 8000}
 
 
-def test_non_loopback_without_token_refused(cli) -> None:  # type: ignore[no-untyped-def]
-    app, seen = cli
-    res = CliRunner().invoke(app, ["serve", "--host", "0.0.0.0"])
-    assert res.exit_code != 0 and not seen
-    assert "GVA_API_TOKEN" in str(res.exception)
+def test_ipv6_loopback_passed_to_uvicorn_without_brackets(seen: dict[str, Any]) -> None:
+    assert invoke("serve", "--host", "[::1]").exit_code == 0
+    assert seen["host"] == "::1"
 
 
-def test_non_loopback_with_token_ok_and_token_not_printed(cli, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    app, seen = cli
+@pytest.mark.parametrize("host", ["0.0.0.0", "::", "10.0.0.5", "example.com"])
+def test_non_loopback_without_token_exit_2_clear_message(seen: dict[str, Any], host: str) -> None:
+    res = invoke("serve", "--host", host)
+    assert res.exit_code == 2 and not seen
+    assert "GVA_API_TOKEN" in res.output
+
+
+def test_non_loopback_with_token_ok_and_token_not_printed(seen: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GVA_API_TOKEN", "tok-123456")
-    res = CliRunner().invoke(app, ["serve", "--host", "0.0.0.0", "--port", "9000"])
-    assert res.exit_code == 0 and seen["port"] == 9000 and "tok-123456" not in res.output
+    res = invoke("serve", "--host", "0.0.0.0", "--port", "9000")
+    assert res.exit_code == 0 and seen == {"host": "0.0.0.0", "port": 9000}
+    assert "tok-123456" not in res.output
 
 
-@pytest.mark.parametrize("port", ["0", "65536", "-1", "abc"])
-def test_bad_port_is_usage_error(cli, port: str) -> None:  # type: ignore[no-untyped-def]
-    app, _ = cli
-    assert CliRunner().invoke(app, ["serve", "--port", port]).exit_code == 2
+@pytest.mark.parametrize("port", ["0", "65536", "-1", "abc", "99999999999999999999"])
+def test_bad_port_is_usage_error(seen: dict[str, Any], port: str) -> None:
+    assert invoke("serve", "--port", port).exit_code == 2 and not seen
 
 
-def test_wildcard_cors_with_token_refused(cli, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    app, seen = cli
+def test_wildcard_cors_with_token_refused(seen: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GVA_API_TOKEN", "t")
-    res = CliRunner().invoke(app, ["serve", "--cors-origin", "*"])
-    assert res.exit_code != 0 and not seen
+    res = invoke("serve", "--cors-origin", "*")
+    assert res.exit_code == 2 and not seen and "CORS" in res.output
 
 
-def test_print_openapi_writes_json_and_does_not_serve(cli, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
-    app, seen = cli
+def test_missing_web_extra_gives_install_hint(seen: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "uvicorn", None)  # makes `import uvicorn` fail
+    res = invoke("serve")
+    assert res.exit_code == 2 and not seen
+    assert serve_module.WEB_HINT in res.output
+
+
+def test_print_openapi_writes_json_and_does_not_serve(seen: dict[str, Any], tmp_path: Path) -> None:
     out = tmp_path / "openapi.json"
-    assert CliRunner().invoke(app, ["serve", "--print-openapi", str(out)]).exit_code == 0
-    assert '"/scans"' in out.read_text() and not seen
+    assert invoke("serve", "--print-openapi", str(out)).exit_code == 0
+    assert '"/scans"' in out.read_text(encoding="utf-8") and not seen
