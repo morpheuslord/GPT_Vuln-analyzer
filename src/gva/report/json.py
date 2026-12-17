@@ -5,6 +5,7 @@ Owned by Foundation Task 11.
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 from gva.report.base import ReportWriter
@@ -18,6 +19,21 @@ class JsonWriter(ReportWriter):
 
     format = "json"
     extension = "json"
+    SCHEMA = "gva.report/1"
 
     def render(self, result: RunResult, diff: Diff | None) -> str:
-        raise NotImplementedError("Task 11")
+        document = {
+            "schema": self.SCHEMA,
+            "run": {
+                "run_id": result.run_id,
+                "kind": result.kind,
+                "name": result.name,
+                "started": result.started.isoformat(),
+                "finished": result.finished.isoformat(),
+            },
+            "findings": [f.model_dump(mode="json") for f in result.ledger.findings],
+            "hypotheses": [f.model_dump(mode="json") for f in result.ledger.hypotheses],
+            "diff": diff.model_dump(mode="json") if diff else None,
+            "errors": self.errors(result),
+        }
+        return json.dumps(document, indent=2, ensure_ascii=False)
