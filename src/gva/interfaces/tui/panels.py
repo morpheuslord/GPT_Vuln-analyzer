@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import ClassVar
 
 from rich.text import Text
 from textual.app import ComposeResult
-from textual.binding import Binding
+from textual.binding import Binding, BindingType
 from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Input, Static
@@ -22,7 +23,7 @@ from gva.interfaces.tui.theme import Look
 class HelpScreen(ModalScreen[None]):
     """The keymap, one keypress away."""
 
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "close", "Close"),
         Binding("question_mark", "close", "Close", show=False),
         Binding("q", "close", "Close", show=False),
@@ -40,7 +41,7 @@ class HelpScreen(ModalScreen[None]):
         ("/", "Ledger: filter by text"),
         ("r", "Intel: reload the snapshot ages"),
         ("t", "Switch between the dark and light theme"),
-        ("ctrl+p", "Command palette"),
+        ("ctrl+p", "Command palette: every action by name"),
         ("q", "Quit"),
     )
 
@@ -83,10 +84,14 @@ class DiffView(VerticalScroll):
         out = Text()
         if self.diff is None:
             out.append("No comparison yet.\n", style=palette.text)
-            out.append("Finish a run and its findings are compared with the previous run of the same name.", style=palette.muted)
+            out.append(
+                "Finish a run and its findings are compared with the previous run of the same name.",
+                style=palette.muted,
+            )
         else:
             out.append(Safe.text(f"Changes in {self.run_name}\n\n", style="bold"))
-            for heading, rows in (("New", self.diff.new), ("Unchanged", self.diff.unchanged), ("Resolved", self.diff.resolved)):
+            sections = (("New", self.diff.new), ("Unchanged", self.diff.unchanged), ("Resolved", self.diff.resolved))
+            for heading, rows in sections:
                 self._section(out, heading, rows)
             if not (self.diff.new or self.diff.unchanged or self.diff.resolved):
                 out.append("No findings in either run.\n", style=palette.muted)
@@ -181,7 +186,7 @@ class IntelView(VerticalScroll):
         self.plain = ""
         self.snapshots: list[SnapshotAge] = []
 
-    BINDINGS = [Binding("r", "reload", "Reload")]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("r", "reload", "Reload")]
 
     def compose(self) -> ComposeResult:
         yield Static(id="intel-text")

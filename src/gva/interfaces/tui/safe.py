@@ -27,8 +27,14 @@ class Safe:
     )
     # C0 and C1 controls except newline and tab, plus DEL.
     _CONTROLS: ClassVar[re.Pattern[str]] = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
-    # Zero-width characters, bidi embeddings, overrides and isolates, the BOM.
-    _INVISIBLES: ClassVar[re.Pattern[str]] = re.compile(r"[​-‏‪-‮⁠-⁩﻿]")
+    # Zero-width characters, bidi marks, embeddings, overrides and isolates, the Arabic letter
+    # mark, the Mongolian vowel separator, the BOM, and Unicode tag characters (invisible text
+    # that can smuggle instructions past a reader).
+    _INVISIBLES: ClassVar[re.Pattern[str]] = re.compile(
+        r"[\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\U000e0000-\U000e007f]"
+    )
+    # Unicode line and paragraph separators; some terminals treat them as a line break.
+    _SEPARATORS: ClassVar[re.Pattern[str]] = re.compile(r"[\u2028\u2029]")
 
     @classmethod
     def clean(cls, value: Any, limit: int | None = None, oneline: bool = False) -> str:
@@ -49,6 +55,7 @@ class Safe:
         text = cls._ESCAPES.sub("", text)
         text = cls._CONTROLS.sub("", text)
         text = cls._INVISIBLES.sub("", text)
+        text = cls._SEPARATORS.sub("\n", text)
         if oneline:
             text = text.replace("\n", " ").replace("\t", " ")
         # Lone surrogates cannot be encoded by the terminal driver.

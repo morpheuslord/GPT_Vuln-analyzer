@@ -47,7 +47,7 @@ def test_controls_removed_newline_and_tab_kept():
 
 
 def test_bidi_and_zero_width_removed():
-    assert Safe.clean("a‮b⁦c​d﻿e") == "abcde"
+    assert Safe.clean("a\u202eb\u2066c\u200bd\ufeffe") == "abcde"
 
 
 def test_truncation_is_visible():
@@ -87,3 +87,17 @@ def test_truncated_escape_at_the_cut_does_not_leak():
 def test_oneline_flattens_newlines_and_tabs():
     assert Safe.clean("a\nb\tc", oneline=True) == "a b c"
     assert Safe.text("a\nb", oneline=True).plain == "a b"
+
+
+def test_tag_characters_and_other_invisibles_removed():
+    smuggled = "ok" + "".join(chr(0xE0000 + ord(c)) for c in "run rm") + "\u061c\u180e!"
+    assert Safe.clean(smuggled) == "ok!"
+
+
+def test_unicode_line_separators_become_newlines_or_spaces():
+    assert Safe.clean("a\u2028b\u2029c") == "a\nb\nc"
+    assert Safe.clean("a\u2028b", oneline=True) == "a b"
+
+
+def test_eight_bit_csi_cannot_start_a_sequence():
+    assert "\x9b" not in Safe.clean("\x9b31mred")

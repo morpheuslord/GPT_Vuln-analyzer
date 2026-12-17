@@ -95,7 +95,9 @@ def make_finding(
         det_finding=det,
         llm_views=views or [],
         verification=VerificationStatus.NOT_CHECKED,
-        confidence=Confidence(rule=0.9 if has_rule else None, llm_verbalized=0.7, provider_agreement="2/3", self_consistency=None),
+        confidence=Confidence(
+            rule=0.9 if has_rule else None, llm_verbalized=0.7, provider_agreement="2/3", self_consistency=None
+        ),
         needs_review=needs_review,
         summary=summary,
         cwe=None,
@@ -121,12 +123,24 @@ def all_state_findings() -> tuple[list[Finding], list[Finding]]:
     findings = [
         make_finding("Agreed issue", ReconciliationState.AGREE, Severity.CRITICAL, views=[make_view()]),
         make_finding("Rules only issue", ReconciliationState.DET_ONLY, Severity.MEDIUM),
-        make_finding("Disputed issue", ReconciliationState.DET_DISPUTED, Severity.LOW, views=[make_view(stance=Stance.DISPUTE)]),
+        make_finding(
+            "Disputed issue", ReconciliationState.DET_DISPUTED, Severity.LOW, views=[make_view(stance=Stance.DISPUTE)]
+        ),
         make_finding("Models found this", ReconciliationState.LLM_ONLY_SUPPORTED, Severity.HIGH, views=[make_view()]),
-        make_finding("Needs a human", ReconciliationState.CONFLICT, Severity.HIGH, needs_review=True, views=[make_view()]),
+        make_finding(
+            "Needs a human", ReconciliationState.CONFLICT, Severity.HIGH, needs_review=True, views=[make_view()]
+        ),
     ]
-    hypotheses = [make_finding("Maybe an admin panel", ReconciliationState.LLM_ONLY_UNVERIFIED, Severity.INFO, views=[make_view()])]
+    hypothesis = make_finding(
+        "Maybe an admin panel", ReconciliationState.LLM_ONLY_UNVERIFIED, Severity.INFO, views=[make_view()]
+    )
+    hypotheses = [hypothesis]
     return findings, hypotheses
+
+
+DEFAULT_FACT = Fact(
+    fact_id="f1", kind="proto", subject="example.com", value="TLSv1.0", source="tls", raw_span="Protocol: TLSv1.0"
+)
 
 
 def make_result(
@@ -140,7 +154,7 @@ def make_result(
     report = DeterministicReport(
         tool=name,
         subject="example.com",
-        facts=facts if facts is not None else [Fact(fact_id="f1", kind="proto", subject="example.com", value="TLSv1.0", source="tls", raw_span="Protocol: TLSv1.0")],
+        facts=facts if facts is not None else [DEFAULT_FACT],
         findings=[],
     )
     return RunResult(
@@ -172,9 +186,23 @@ class FakeBackend(TuiBackend):
     ) -> None:
         self.result = result or make_result(*all_state_findings())
         self._tools = tools if tools is not None else [
-            ToolInfo(name="tls", summary="TLS checks", tier="safe_active", fields=[FieldInfo(name="host", required=True, primary=True)]),
-            ToolInfo(name="nmap_deep", summary="Root scan", tier="intrusive", fields=[FieldInfo(name="target", required=True, primary=True)]),
-            ToolInfo(name="pcap", summary="Packet capture", status="Install the pcap extra: pip install 'gpt-vuln-analyzer[pcap]'"),
+            ToolInfo(
+                name="tls",
+                summary="TLS checks",
+                tier="safe_active",
+                fields=[FieldInfo(name="host", required=True, primary=True)],
+            ),
+            ToolInfo(
+                name="nmap_deep",
+                summary="Root scan",
+                tier="intrusive",
+                fields=[FieldInfo(name="target", required=True, primary=True)],
+            ),
+            ToolInfo(
+                name="pcap",
+                summary="Packet capture",
+                status="Install the pcap extra: pip install 'gpt-vuln-analyzer[pcap]'",
+            ),
         ]
         self._workflows = workflows or []
         self.scripted = events
@@ -226,7 +254,10 @@ class FakeBackend(TuiBackend):
     def scope_check(self, target: str, scope_path: Path | None) -> ScopeVerdict:
         if self._scope is not None:
             return self._scope(target, scope_path)
-        return ScopeVerdict(target=target, allowed=target.endswith("example.com"), detail="allow.domains matched" if target.endswith("example.com") else "not in allow list")
+        allowed = target.endswith("example.com")
+        return ScopeVerdict(
+            target=target, allowed=allowed, detail="allow.domains matched" if allowed else "not in allow list"
+        )
 
     def intel_status(self) -> list[SnapshotAge]:
         if isinstance(self._intel, Exception):

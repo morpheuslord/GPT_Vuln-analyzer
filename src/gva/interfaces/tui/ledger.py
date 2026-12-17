@@ -10,8 +10,9 @@ from __future__ import annotations
 from typing import ClassVar
 
 from rich.text import Text
+from textual.actions import SkipAction
 from textual.app import ComposeResult
-from textual.binding import Binding
+from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import DataTable, Input, Static
 
@@ -25,7 +26,7 @@ from gva.interfaces.tui.theme import Look, Palette
 class LedgerView(Horizontal):
     """Browse findings (or hypotheses) and read both analyses of each one."""
 
-    BINDINGS: ClassVar[list[Binding]] = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         Binding("e", "evidence", "Evidence"),
         Binding("h", "hypotheses", "Hypotheses"),
         Binding("d", "state_filter", "State filter"),
@@ -79,12 +80,17 @@ class LedgerView(Horizontal):
         self.evidence_open = False
         self.state_filter = None
         self.text_filter = ""
-        self.redraw()
+        self._rebuild(keep_cursor=False)
 
     def redraw(self) -> None:
+        """Draw again for the current theme, keeping the highlighted finding."""
+        self._rebuild(keep_cursor=True)
+
+    def _rebuild(self, keep_cursor: bool) -> None:
         """Rebuild the list and the statement for the current filters and theme."""
         palette = Look.palette(self.app)
         table = self.query_one("#ledger-table", DataTable)
+        cursor = table.cursor_row if keep_cursor and table.row_count else 0
         table.clear()
         self.visible = []
         if self.result is None:
@@ -110,7 +116,10 @@ class LedgerView(Horizontal):
                 key=str(index),
             )
         self._set_head(self._head_text(len(rows), len(source), palette))
-        self._show_statement(rows[0] if rows else None)
+        cursor = cursor if 0 <= cursor < len(rows) else 0
+        if rows:
+            table.move_cursor(row=cursor)
+        self._show_statement(rows[cursor] if rows else None)
 
     def _head_text(self, shown: int, total: int, palette: Palette) -> Text:
         kind = "Hypotheses, not findings" if self.show_hypotheses else "Findings"
@@ -121,7 +130,9 @@ class LedgerView(Horizontal):
             out.append_text(Safe.text(f"  text: {self.text_filter}", 60, style=palette.accent, oneline=True))
         if shown == 0:
             out.append("\n")
-            out.append("Nothing matches this filter." if total else f"No {'hypotheses' if self.show_hypotheses else 'findings'} in this run.", style=palette.muted)
+            noun = "hypotheses" if self.show_hypotheses else "findings"
+            message = "Nothing matches this filter." if total else f"No {noun} in this run."
+            out.append(message, style=palette.muted)
         return out
 
     def _set_head(self, text: Text) -> None:
@@ -177,7 +188,8 @@ class LedgerView(Horizontal):
             out.append("No rule fired. The models raised this on their own.", style=palette.muted)
             return out
         out.append_text(Safe.text(f"{det.rule_id}", 80, style="bold", oneline=True))
-        out.append_text(Safe.text(f"  {det.rule_source} v{det.rule_version}\n", 80, style=palette.muted, oneline=True))
+        out.append_text(Safe.text(f"  {det.rule_source} v{det.rule_version}", 80, style=palette.muted, oneline=True))
+        out.append("\n")
         out.append(f"rule confidence {det.rule_confidence:.2f}\n\n", style=palette.muted)
         out.append_text(Safe.text(det.description or finding.summary))
         facts = self._facts()
@@ -190,14 +202,15 @@ class LedgerView(Horizontal):
             out.append_text(Safe.text(det.remediation))
         ids = [x for x in ([finding.cwe] if finding.cwe else []) + finding.cves]
         if ids:
-            out.append_text(Safe.text("\n" + ", ".join(ids), 300, style=palette.muted, oneline=True))
+            out.append("\n")
+            out.append_text(Safe.text(", ".join(ids), 300, style=palette.muted, oneline=True))
         return out
 
     def _fact_line(self, ref: str, facts: dict[str, Fact], palette: Palette) -> Text:
         fact = facts.get(ref)
         if fact is None:
             return Text.assemble(Safe.text(ref, 60, oneline=True), ("  missing from this run\n", palette.muted))
-        return Text.assemble(Safe.text(f"{ref}  {fact.kind} = {fact.value}\n", 300, oneline=True))
+        return Text.assemble(Safe.text(f"{ref}  {fact.kind} = {fact.value}", 300, oneline=True), "\n")
 
     def _models_text(self, finding: Finding, palette: Palette) -> Text:
         out = Text("What the models argued\n\n", style="bold")
@@ -209,10 +222,17 @@ class LedgerView(Horizontal):
             out.append("\n")
         conf = finding.confidence
         if conf.llm_verbalized is not None:
-            out.append(f"Stated confidence {conf.llm_verbalized:.2f}, uncalibrated: it is what the model said, not a measured rate.\n", style=palette.muted)
+            out.append(
+                f"Stated confidence {conf.llm_verbalized:.2f}, uncalibrated: "
+                "it is what the model said, not a measured rate.\n",
+                style=palette.muted,
+            )
         if conf.provider_agreement:
-            out.append_text(Safe.text(f"Providers agreeing {conf.provider_agreement}\n", 40, style=palette.muted, oneline=True))
-        out.append_text(Safe.text(f"Verification {finding.verification.value.lower().replace('_', ' ')}", 40, style=palette.muted, oneline=True))
+            agreeing = Safe.text(f"Providers agreeing {conf.provider_agreement}", 40, style=palette.muted, oneline=True)
+            out.append_text(agreeing)
+            out.append("\n")
+        verification = finding.verification.value.lower().replace("_", " ")
+        out.append(f"Verification {verification}", style=palette.muted)
         return out
 
     def _view_text(self, view: ProviderView, palette: Palette) -> Text:
@@ -226,7 +246,9 @@ class LedgerView(Horizontal):
         out.append("\n")
         out.append_text(Safe.text(view.justification, style=f"italic {palette.text}"))
         if view.cited_fact_ids:
-            out.append_text(Safe.text("\ncites " + ", ".join(view.cited_fact_ids), 300, style=palette.muted, oneline=True))
+            out.append("\n")
+            cites = "cites " + ", ".join(view.cited_fact_ids)
+            out.append_text(Safe.text(cites, 300, style=palette.muted, oneline=True))
         out.append("\n")
         return out
 
@@ -243,7 +265,9 @@ class LedgerView(Horizontal):
             if fact is None:
                 out.append("  missing from this run\n\n", style=palette.muted)
                 continue
-            out.append_text(Safe.text(f"  {fact.kind}  {fact.subject}  from {fact.source}\n", 300, style=palette.muted, oneline=True))
+            where = f"  {fact.kind}  {fact.subject}  from {fact.source}"
+            out.append_text(Safe.text(where, 300, style=palette.muted, oneline=True))
+            out.append("\n")
             out.append_text(Safe.text(f"{fact.value}\n", 1000))
             if fact.raw_span:
                 out.append_text(Safe.text(f"{fact.raw_span}\n", 2000, style=palette.muted))
@@ -259,12 +283,12 @@ class LedgerView(Horizontal):
 
     def action_hypotheses(self) -> None:
         self.show_hypotheses = not self.show_hypotheses
-        self.redraw()
+        self._rebuild(keep_cursor=False)
 
     def action_state_filter(self) -> None:
         order: list[ReconciliationState | None] = [None, *self.STATE_ORDER]
         self.state_filter = order[(order.index(self.state_filter) + 1) % len(order)]
-        self.redraw()
+        self._rebuild(keep_cursor=False)
 
     def action_text_filter(self) -> None:
         box = self.query_one("#ledger-filter", Input)
@@ -273,9 +297,11 @@ class LedgerView(Horizontal):
 
     def action_close_filter(self) -> None:
         box = self.query_one("#ledger-filter", Input)
-        if box.has_class("-shown"):
-            box.remove_class("-shown")
-            self.query_one("#ledger-table", DataTable).focus()
+        if not box.has_class("-shown"):
+            # Nothing to close here: let escape reach the app, where it cancels a run.
+            raise SkipAction()
+        box.remove_class("-shown")
+        self.query_one("#ledger-table", DataTable).focus()
 
     def action_cursor_down(self) -> None:
         self.query_one("#ledger-table", DataTable).action_cursor_down()
@@ -286,8 +312,10 @@ class LedgerView(Horizontal):
     def on_input_changed(self, event: Input.Changed) -> None:
         event.stop()
         self.text_filter = event.value.strip()
-        self.redraw()
+        self._rebuild(keep_cursor=False)
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         event.stop()
-        self.action_close_filter()
+        box = self.query_one("#ledger-filter", Input)
+        box.remove_class("-shown")
+        self.query_one("#ledger-table", DataTable).focus()

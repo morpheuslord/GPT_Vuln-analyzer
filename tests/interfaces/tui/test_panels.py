@@ -104,7 +104,7 @@ async def test_scope_garbage_target_and_hostile_echo():
     app = make_app(scope=scope)
     async with app.run_test(size=(120, 40)) as pilot:
         await pilot.press("5")
-        plain = await check_scope(app, pilot, "[bold]\x1b[2J‮;rm -rf /")
+        plain = await check_scope(app, pilot, "[bold]\x1b[2J\u202e;rm -rf /")
         assert "\x1b" not in plain and "[bold]" in plain and "refused [x]" in plain
 
 

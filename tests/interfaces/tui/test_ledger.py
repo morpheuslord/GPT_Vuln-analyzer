@@ -72,7 +72,8 @@ async def test_finding_without_model_views_says_so():
 
 
 async def test_conflict_and_sycophancy_are_flagged_for_review():
-    f = make_finding("Clash", ReconciliationState.CONFLICT, needs_review=True, views=[make_view(possible_sycophancy=True, changed_from_blind=True)])
+    view = make_view(possible_sycophancy=True, changed_from_blind=True)
+    f = make_finding("Clash", ReconciliationState.CONFLICT, needs_review=True, views=[view])
     app = make_app()
     async with app.run_test(size=(160, 40)) as pilot:
         await open_ledger(app, pilot, make_result([f]))
@@ -166,15 +167,17 @@ async def test_finding_with_no_evidence():
 
 
 async def test_hostile_text_everywhere_is_literal_and_stripped():
-    nasty = "[bold red]x[/]\x1b[2J\x1b]0;pwn\x07‮"
+    nasty = "[bold red]x[/]\x1b[2J\x1b]0;pwn\x07\u202e"
     fact = Fact(fact_id="f1", kind="[k]\x1b[31m", subject=nasty, value=nasty, source=nasty, raw_span=nasty * 3)
     f = make_finding(title=nasty, subject=nasty, summary=nasty, views=[make_view(label=nasty, justification=nasty)])
     app = make_app()
     async with app.run_test(size=(160, 40)) as pilot:
         await open_ledger(app, pilot, make_result([f], facts=[fact]))
         await pilot.press("e")
-        for plain in (app.ledger.head_plain, app.ledger.statement_head_plain, app.ledger.rules_plain, app.ledger.models_plain, app.ledger.evidence_plain):
-            assert "\x1b" not in plain and "‮" not in plain and "\x07" not in plain
+        ledger = app.ledger
+        shown = (ledger.head_plain, ledger.statement_head_plain, ledger.rules_plain, ledger.models_plain)
+        for plain in (*shown, ledger.evidence_plain):
+            assert "\x1b" not in plain and "\u202e" not in plain and "\x07" not in plain
             assert "pwn" not in plain
         assert "[bold red]x[/]" in app.ledger.statement_head_plain
         assert "[bold red]x[/]" in app.ledger.models_plain
@@ -183,7 +186,10 @@ async def test_hostile_text_everywhere_is_literal_and_stripped():
 
 
 async def test_thousands_of_findings_render():
-    many = [make_finding(f"Finding {i}", ReconciliationState.DET_ONLY, Severity(i % 5), subject=f"h{i}.example.com") for i in range(5000)]
+    many = [
+        make_finding(f"Finding {i}", ReconciliationState.DET_ONLY, Severity(i % 5), subject=f"h{i}.example.com")
+        for i in range(5000)
+    ]
     app = make_app()
     async with app.run_test(size=(160, 40)) as pilot:
         await open_ledger(app, pilot, make_result(many))
@@ -212,9 +218,14 @@ async def test_theme_toggle_redraws_ledger_without_losing_selection():
     app = make_app()
     async with app.run_test(size=(160, 40)) as pilot:
         await open_ledger(app, pilot, make_result(findings, hyps))
+        await pilot.press("j")
+        await pilot.pause()
         await pilot.press("t")
+        await pilot.pause()
         assert app.theme == "chalk"
         assert len(app.ledger.visible) == 5
+        assert app.query_one("#ledger-table", DataTable).cursor_row == 1
+        assert app.ledger.statement_head_plain.startswith(app.ledger.visible[1].title)
 
 
 async def test_ledger_loads_after_a_real_run():

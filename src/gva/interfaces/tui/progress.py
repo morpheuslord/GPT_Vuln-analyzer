@@ -69,7 +69,8 @@ class ProgressView(Vertical):
         palette = Look.palette(self.app)
         out = Text()
         out.append(f"Finished. {count} finding{'s' if count != 1 else ''}", style="bold")
-        out.append(f", {hypotheses} hypothes{'es' if hypotheses != 1 else 'is'}. Press 3 for the ledger.", style=palette.text)
+        plural = "es" if hypotheses != 1 else "is"
+        out.append(f", {hypotheses} hypothes{plural}. Press 3 for the ledger.", style=palette.text)
         self._outcome = out
         self.redraw()
 

@@ -26,6 +26,9 @@ class RunState:
     STAGES: ClassVar[tuple[str, ...]] = ("D", "Q", "B", "R", "V", "A", "O")
     RULES_ROW: ClassVar[str] = "rules"
     MAX_NOTES: ClassVar[int] = 500
+    # More rows than this cannot be read on a screen anyway; later names share one row.
+    MAX_ROWS: ClassVar[int] = 24
+    OVERFLOW_ROW: ClassVar[str] = "other providers"
 
     def __init__(self, run_id: str | None = None) -> None:
         self.run_id = run_id
@@ -64,7 +67,10 @@ class RunState:
     def _row_for(self, event: RunEvent) -> str:
         row = event.provider or self.RULES_ROW
         if row not in self.rows:
-            self.rows.append(row)
+            if len(self.rows) >= self.MAX_ROWS - 1 and row != self.OVERFLOW_ROW:
+                row = self.OVERFLOW_ROW
+            if row not in self.rows:
+                self.rows.append(row)
         return row
 
     def _run_started(self, event: RunEvent) -> None:

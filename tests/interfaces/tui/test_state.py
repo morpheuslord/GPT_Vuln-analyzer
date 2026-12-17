@@ -131,6 +131,15 @@ def test_flood_keeps_notes_bounded():
 
 def test_hostile_provider_names_are_just_keys():
     state = RunState()
-    name = "[bold]\x1b[31m‮"
+    name = "[bold]\x1b[31m\u202e"
     state.apply(ev("stage", provider=name, data={"stage": "B"}))
     assert state.rows == [name]
+
+
+def test_rows_are_capped_and_the_rest_share_one_row():
+    state = RunState()
+    for i in range(RunState.MAX_ROWS * 3):
+        state.apply(ev("stage", provider=f"p{i}", data={"stage": "B"}))
+    assert len(state.rows) == RunState.MAX_ROWS
+    assert state.rows[-1] == RunState.OVERFLOW_ROW
+    assert state.status(RunState.OVERFLOW_ROW, "B").value == "running"
