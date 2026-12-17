@@ -18,10 +18,12 @@ import re
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 
 import httpx
+from pydantic import SecretStr
 
-from gva.errors import ScopeViolation
+from gva.errors import GVAError, ScopeViolation
 from gva.scope import SafetyTier
 from gva.tools.api.models import ApiInputs, ApiSpec, Identity, ReplayRecord, ReplayRequest
 from gva.tools.api.spec import SpecParser
@@ -32,6 +34,8 @@ if TYPE_CHECKING:
 # Re-exported so other modules can type a transport without importing the HTTP client themselves.
 HttpTransport = httpx.AsyncBaseTransport
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+# TRACE, CONNECT and made-up verbs are never sent, whatever the gates say.
+KNOWN_METHODS = SAFE_METHODS | {"POST", "PUT", "PATCH", "DELETE"}
 KEPT_HEADERS = {
     "content-type", "allow", "www-authenticate", "location", "server", "x-powered-by", "content-length",
     "access-control-allow-origin",
@@ -139,13 +143,26 @@ class ReplayPolicy:
             except KeyError:
                 pass
 
+    def _is_graphql_path(self, path: str) -> bool:
+        return self.inputs.graphql_path is not None and path == self.inputs.graphql_path
+
     def _check_method(self, req: ReplayRequest, identity: Identity) -> None:
         method = req.method.upper()
+        if method not in KNOWN_METHODS:
+            raise ReplayRefused(f"method {req.method[:16]!r} is never sent")
         if req.graphql_query is not None:
+            # A GraphQL body only goes to the operator's GraphQL endpoint: on any other path a POST with
+            # {"query": ...} would be an ordinary state-changing write that skipped the gates below.
+            if not self._is_graphql_path(req.path):
+                raise ReplayRefused("GraphQL documents may only be sent to the configured graphql_path")
             if method != "POST" or not GraphQLGate.read_only(req.graphql_query):
                 raise ReplayRefused("only read-only GraphQL queries are allowed")
             return
         if method in SAFE_METHODS:
+            # Some servers run a mutation sent as GET /graphql?query=..., so the same gate applies there.
+            documents = [v for k, v in req.query.items() if k.lower() == "query"]
+            if self._is_graphql_path(req.path) and not all(GraphQLGate.read_only(d) for d in documents):
+                raise ReplayRefused("only read-only GraphQL queries are allowed")
             return
         if not self.inputs.allow_state_changing:
             raise ReplayRefused("state-changing requests are not enabled")
@@ -171,6 +188,7 @@ class ReplayExecutor:
 
     MAX_READ = 256 * 1024
     MAX_RECORDED = 8 * 1024
+    MAX_HEADER = 512
 
     def __init__(
         self,
@@ -202,6 +220,7 @@ class ReplayExecutor:
     async def execute(self, req: ReplayRequest) -> ReplayRecord:
         """Send one request if policy allows. A refusal raises ``ReplayRefused`` and is listed in ``refusals``."""
         identity = self._identities.get(req.identity)
+        self.last_text = ""
         try:
             self.policy.check(req, identity)
             assert identity is not None  # noqa: S101 - check() already refused a missing identity
@@ -214,7 +233,7 @@ class ReplayExecutor:
             raise
         self.policy.sent += 1
         await self._limiter.acquire()
-        record = await self._send(req, url, auth, identity)
+        record = await self._send(req, url, auth)
         self.records.append(record)
         return record
 
@@ -228,25 +247,27 @@ class ReplayExecutor:
             await self._resolve(host)
         except ScopeViolation as exc:
             raise ReplayRefused(f"resolves outside scope: {exc}") from exc
+        except GVAError as exc:
+            # An unresolvable name cannot be checked against the scope, so nothing is sent.
+            raise ReplayRefused(f"could not resolve the target host: {type(exc).__name__}") from exc
 
-    def _auth_header(self, identity: Identity) -> tuple[str, str] | None:
+    def _auth_header(self, identity: Identity) -> tuple[str, SecretStr] | None:
+        """The identity's auth header, read from its environment variable at send time and kept as a SecretStr."""
         if identity.kind == "anonymous" or identity.token_env is None:
             return None
         token = self._env.get(identity.token_env, "")
         if not token:
             raise ReplayRefused(f"token environment variable {identity.token_env} is not set")
         value = f"{identity.scheme} {token}" if identity.scheme else token
-        return identity.header, value
+        return identity.header, SecretStr(value)
 
-    async def _send(
-        self, req: ReplayRequest, url: str, auth: tuple[str, str] | None, identity: Identity
-    ) -> ReplayRecord:
+    async def _send(self, req: ReplayRequest, url: str, auth: tuple[str, SecretStr] | None) -> ReplayRecord:
         headers = {"accept": "application/json", "user-agent": "gva-api-triage"}
         if auth:
-            headers[auth[0]] = auth[1]
+            headers[auth[0]] = auth[1].get_secret_value()
         body = {"query": req.graphql_query} if req.graphql_query is not None else req.json_body
         started = time.perf_counter()
-        secrets = self._secrets(identity, auth)
+        secrets = self._secrets(auth)
         try:
             async with self._client.stream(
                 req.method.upper(), url, params=req.query or None, headers=headers,
@@ -262,36 +283,76 @@ class ReplayExecutor:
         except httpx.HTTPError as exc:
             return ReplayRecord(request=req, error=type(exc).__name__,
                                 elapsed_ms=(time.perf_counter() - started) * 1000)
+        finally:
+            headers.clear()  # drop the live credential as soon as the request is done
         text = self._scrub(raw.decode("utf-8", errors="replace"), secrets)
+        parsed, text = self._parse_json(text, secrets)
         self.last_text = text
-        kept = {k.lower(): self._scrub(v, secrets) for k, v in resp_headers.items() if k.lower() in KEPT_HEADERS}
+        kept = {
+            k.lower(): self._scrub(v, secrets)[: self.MAX_HEADER]
+            for k, v in resp_headers.items() if k.lower() in KEPT_HEADERS
+        }
         self._note_redirect(status, kept, url, req)
         return ReplayRecord(
-            request=req, status=status, headers=kept, body_json=self._parse_json(text),
-            body_text=text[: self.MAX_RECORDED], body_sha256=hashlib.sha256(raw).hexdigest(),
+            request=req, status=status, headers=kept, body_json=parsed,
+            body_text=text[: self.MAX_RECORDED], body_sha256=hashlib.sha256(text.encode()).hexdigest(),
             elapsed_ms=(time.perf_counter() - started) * 1000,
         )
 
     def _note_redirect(self, status: int, headers: dict[str, str], url: str, req: ReplayRequest) -> None:
+        """Redirects are never followed. Note where one pointed and whether that place is in scope."""
         location = headers.get("location")
-        if 300 <= status < 400 and location:
-            target = httpx.URL(url).join(location)
-            self.refusals.append(f"redirect not followed: {req.path} -> host {target.host}")
-
-    @staticmethod
-    def _parse_json(text: str) -> Any:
+        if not (300 <= status < 400 and location):
+            return
         try:
-            return json.loads(text)
-        except ValueError:
-            return None
+            target = httpx.URL(url).join(location)
+        except (httpx.InvalidURL, ValueError, TypeError):
+            self.refusals.append(f"redirect not followed: {req.path} -> unparseable Location header")
+            return
+        try:
+            self.policy.guard.check_target(str(target.copy_with(query=None, fragment=None)))
+            verdict = "in scope"
+        except ScopeViolation:
+            verdict = "out of scope"
+        self.refusals.append(f"redirect not followed: {req.path} -> host {target.host[:253]} ({verdict})")
+
+    @classmethod
+    def _parse_json(cls, text: str, secrets: list[str]) -> tuple[Any, str]:
+        """Parse a JSON body, refusing absurd nesting, and scrub secrets the JSON escaping hid from the text scrub.
+
+        A token written with JSON ``\\u`` escapes survives a plain text replace but shows up once parsed. When that
+        happens the recorded text is rebuilt from the scrubbed JSON so neither copy keeps the token.
+        """
+        try:
+            data = json.loads(text)
+        except (ValueError, RecursionError):
+            return None, text
+        if ReplayRecord.too_deep(data):
+            return None, text
+        clean = cls._scrub_json(data, secrets)
+        if clean != data:
+            text = json.dumps(clean, ensure_ascii=False)
+        return clean, text
+
+    @classmethod
+    def _scrub_json(cls, node: Any, secrets: list[str]) -> Any:
+        if isinstance(node, str):
+            return cls._scrub(node, secrets)
+        if isinstance(node, dict):
+            return {cls._scrub(str(k), secrets): cls._scrub_json(v, secrets) for k, v in node.items()}
+        if isinstance(node, list):
+            return [cls._scrub_json(v, secrets) for v in node]
+        return node
 
     @staticmethod
-    def _secrets(identity: Identity, auth: tuple[str, str] | None) -> list[str]:
+    def _secrets(auth: tuple[str, SecretStr] | None) -> list[str]:
+        """Every spelling of the credential a server might echo: raw, bare token, JSON-escaped, URL-quoted, base64."""
         if auth is None:
             return []
-        value = auth[1]
+        value = auth[1].get_secret_value()
         token = value.split(" ", 1)[-1]
-        forms = {value, token, json.dumps(token)[1:-1], base64.b64encode(token.encode()).decode()}
+        encoded = base64.b64encode(token.encode()).decode()
+        forms = {value, token, json.dumps(token)[1:-1], quote(token, safe=""), encoded}
         return sorted((f for f in forms if len(f) >= 4), key=len, reverse=True)
 
     @staticmethod

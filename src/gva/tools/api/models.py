@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -163,9 +163,28 @@ class ReplayRecord(BaseModel):
     error: str | None = None
     elapsed_ms: float = 0.0
 
+    MAX_JSON_DEPTH: ClassVar[int] = 64
+
     @property
     def ok(self) -> bool:
         return self.status is not None and 200 <= self.status < 300
+
+    @classmethod
+    def too_deep(cls, data: Any) -> bool:
+        """True when a parsed body nests deeper than anything a real API returns (a nesting bomb).
+
+        Walked without recursion, so the check itself cannot blow the stack.
+        """
+        stack: list[tuple[Any, int]] = [(data, 0)]
+        while stack:
+            node, depth = stack.pop()
+            if depth > cls.MAX_JSON_DEPTH:
+                return True
+            if isinstance(node, dict):
+                stack.extend((v, depth + 1) for v in node.values())
+            elif isinstance(node, list):
+                stack.extend((v, depth + 1) for v in node)
+        return False
 
 
 class TrafficEntry(BaseModel):
