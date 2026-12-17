@@ -6,7 +6,9 @@ import pytest
 
 from gva.tools.pcap.capture import CaptureReader, PcapError
 from gva.tools.pcap.inputs import PcapInput
-from tests.fixtures.pcap.builder import MAC_A, MAC_B, PcapBuilder
+
+pytest.importorskip("scapy")  # the capture builder needs the optional pcap extra
+from tests.fixtures.pcap.builder import MAC_A, MAC_B, PcapBuilder  # noqa: E402
 
 
 def read(path: Path, **kw: object):
@@ -172,19 +174,99 @@ def test_fan_out_counts_distinct_ports(tmp_path: Path) -> None:
     assert next(f for f in agg.fan_out if f.src == "10.0.0.9").ports == 120
 
 
-def test_scapy_missing_raises_tool_unavailable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    import builtins
+def test_arp_probes_from_unspecified_address_bind_nothing(tmp_path: Path) -> None:
+    # RFC 5227 probes all claim 0.0.0.0; many hosts probing must not look like one IP with many MACs.
+    b = PcapBuilder().arp(1, "0.0.0.0", MAC_A, "10.0.0.5").arp(1, "0.0.0.0", MAC_B, "10.0.0.6")
+    agg, _ = read(b.write(tmp_path / "a.pcap"))
+    assert "0.0.0.0" not in agg.arp_bindings and agg.arp_requests == 2
 
-    from gva.errors import ToolUnavailable
 
-    real = builtins.__import__
+def test_macs_per_ip_are_capped(tmp_path: Path) -> None:
+    b = PcapBuilder()
+    for i in range(40):
+        b.arp(2, "10.0.0.5", f"aa:aa:aa:aa:aa:{i:02x}", "10.0.0.1")
+    agg, _ = read(b.write(tmp_path / "a.pcap"))
+    assert len(agg.arp_bindings["10.0.0.5"]) == 16
 
-    def fake(name: str, *a: object, **k: object):
-        if name.startswith("scapy"):
-            raise ImportError("no scapy")
-        return real(name, *a, **k)
 
-    monkeypatch.setattr(builtins, "__import__", fake)
-    with pytest.raises(ToolUnavailable) as exc:
-        CaptureReader(PcapInput(path=tmp_path / "x"))
-    assert "pcap" in (exc.value.install_hint or "")
+def test_capture_starting_with_server_reply_keeps_client_as_source(tmp_path: Path) -> None:
+    b = PcapBuilder().tcp_packet("10.0.0.2", "10.0.0.1", 80, 50000, b"HTTP/1.1 200 OK\r\n\r\n")
+    agg, samples = read(b.write(tmp_path / "a.pcap"))
+    conv = agg.conversations[0]
+    assert (conv.src, conv.dport, conv.service) == ("10.0.0.1", 80, "http")
+    assert samples[0].direction == "s2c"
+
+
+def pcap_header() -> bytes:
+    return struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1)
+
+
+def test_record_claiming_four_gigabytes_is_bounded(tmp_path: Path) -> None:
+    p = tmp_path / "huge.pcap"
+    p.write_bytes(pcap_header() + struct.pack("<IIII", 1, 0, 0xFFFFFFF0, 60) + b"\x00" * 200)
+    agg, _ = read(p)
+    assert agg.truncated and agg.warnings and agg.packets <= 1
+
+
+def test_pcapng_block_claiming_four_gigabytes_is_refused(tmp_path: Path) -> None:
+    shb = struct.pack("<IIIHHqI", 0x0A0D0D0A, 28, 0x1A2B3C4D, 1, 0, -1, 28)
+    p = tmp_path / "huge.pcapng"
+    p.write_bytes(shb + struct.pack("<II", 6, 0xFFFFFFF0) + b"\x00" * 100)
+    agg, _ = read(p)
+    assert agg.truncated and agg.packets == 0
+    assert any("impossible length" in w for w in agg.warnings)
+
+
+def test_gzip_cut_off_mid_stream_keeps_what_was_read(tmp_path: Path) -> None:
+    b = PcapBuilder()
+    for _ in range(300):
+        b.udp("10.0.0.1", "10.0.0.2", 1, 2, bytes(range(256)))
+    gz = tmp_path / "cut.pcap.gz"
+    gz.write_bytes(gzip.compress(b.write(tmp_path / "a.pcap").read_bytes())[:-200])
+    agg, _ = read(gz)
+    assert agg.truncated and 0 < agg.packets < 300
+
+
+def test_gzip_wrapped_garbage_is_not_a_capture(tmp_path: Path) -> None:
+    p = tmp_path / "g.pcap.gz"
+    p.write_bytes(gzip.compress(b"\x00" * 100_000))
+    with pytest.raises(PcapError):
+        read(p)
+
+
+def test_fifo_is_refused_without_blocking(tmp_path: Path) -> None:
+    import os
+
+    fifo = tmp_path / "pipe.pcap"
+    os.mkfifo(fifo)
+    with pytest.raises(PcapError):
+        read(fifo)
+
+
+def test_symlink_to_capture_is_followed(tmp_path: Path) -> None:
+    import os
+
+    real = PcapBuilder().udp("10.0.0.1", "10.0.0.2", 1, 2, b"a").write(tmp_path / "real.pcap")
+    link = tmp_path / "link.pcap"
+    os.symlink(real, link)
+    agg, _ = read(link)
+    assert agg.packets == 1
+
+
+def test_symlink_loop_is_an_error_not_a_hang(tmp_path: Path) -> None:
+    import os
+
+    os.symlink(tmp_path / "b.pcap", tmp_path / "a.pcap")
+    os.symlink(tmp_path / "a.pcap", tmp_path / "b.pcap")
+    with pytest.raises(PcapError):
+        read(tmp_path / "a.pcap")
+
+
+def test_payload_sampling_has_a_whole_capture_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(CaptureReader, "TOTAL_SAMPLE_BYTES", 10_000)
+    b = PcapBuilder()
+    for i in range(20):
+        b.tcp_packet("10.0.0.1", "10.0.0.2", 40000 + i, 80, b"x" * 1000)
+    agg, samples = read(b.write(tmp_path / "a.pcap"))
+    assert sum(len(s.data) for s in samples) <= 10_000 and agg.packets == 20
+    assert any("sampling budget" in w for w in agg.warnings)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -25,6 +27,8 @@ class Conversation(BaseModel):
 
 
 class DnsQueryStat(BaseModel):
+    """How often one name was asked for, and in which frame first."""
+
     name: str
     qtype: str
     count: int
@@ -44,7 +48,7 @@ class PayloadSample(BaseModel):
 
     conv_id: str
     frame: int
-    direction: str
+    direction: Literal["c2s", "s2c"]
     data: bytes
 
 
@@ -59,7 +63,7 @@ class CaptureAggregates(BaseModel):
     proto_counts: dict[str, int] = Field(default_factory=dict)
     top_talkers: list[tuple[str, int]] = Field(default_factory=list)
     port_counts: dict[str, int] = Field(default_factory=dict)
-    unique_ips: list[str] = Field(default_factory=list)
+    unique_ips: int = 0
     conversations: list[Conversation] = Field(default_factory=list)
     arp_bindings: dict[str, list[str]] = Field(default_factory=dict)
     arp_requests: int = 0

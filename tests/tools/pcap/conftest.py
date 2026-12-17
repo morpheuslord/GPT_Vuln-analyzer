@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from gva.core.evidence import DeterministicReport
 from gva.tools.pcap.aggregates import CaptureAggregates, PayloadSample
@@ -11,7 +12,9 @@ from gva.tools.pcap.capture import CaptureReader
 from gva.tools.pcap.checks import PcapChecks
 from gva.tools.pcap.credentials import CredentialDetector, CredentialHit
 from gva.tools.pcap.inputs import PcapInput
-from tests.fixtures.pcap.builder import PcapBuilder
+
+if TYPE_CHECKING:  # the builder needs Scapy; test modules that use it skip when it is missing
+    from tests.fixtures.pcap.builder import PcapBuilder
 
 
 def analyse(builder: PcapBuilder, tmp_path: Path) -> tuple[CaptureAggregates, list[PayloadSample], list[CredentialHit], DeterministicReport]:
