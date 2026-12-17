@@ -296,6 +296,14 @@ def test_refuted_claim_kept_as_hypothesis_with_status() -> None:
     assert hypothesis.needs_review is False
 
 
+def test_refuted_claim_lists_none_of_its_identifiers() -> None:
+    views = {"a": outcome("a", add(claim("Vulnerable to CVE-2099-0001 (CWE-79)")))}
+    verification = {Aggregator.claim_key("a", 0): VerificationStatus.REFUTED}
+    hypothesis = only_finding(Aggregator("s").aggregate(TOOL, [report()], views, verification).hypotheses)
+    assert hypothesis.cves == []
+    assert hypothesis.cwe is None
+
+
 def test_refine_without_matching_target_is_treated_as_an_addition() -> None:
     stray = item(Stance.REFINE, rule="NO-SUCH-RULE", the_claim=claim("Weak cipher order"))
     ledger = Aggregator("s").aggregate(TOOL, [report()], {"a": outcome("a", stray)}, {})
@@ -486,3 +494,11 @@ def test_identifiers_extracted_from_claim_text() -> None:
         claim("See cve-2024-1234 and CWE-79", refs=[]).model_copy(update={"remediation": "map to T1190 and T1059.001"})
     )
     assert found == {("cve", "CVE-2024-1234"), ("cwe", "CWE-79"), ("attack", "T1190"), ("attack", "T1059.001")}
+
+
+def test_identifiers_drop_trailing_punctuation_and_stay_within_one_string() -> None:
+    texts = ["Upgrade to cpe:2.3:a:f5:nginx:1.25.0:*:*:*:*:*:*:*.", "See CVE-2024-1234,", "CVE-", ""]
+    found = Aggregator.identifiers_in(texts)
+    assert found == {("cpe", "cpe:2.3:a:f5:nginx:1.25.0:*:*:*:*:*:*:*"), ("cve", "CVE-2024-1234")}
+    # Two strings are never read as one, so no identifier is stitched together across them.
+    assert Aggregator.identifiers_in(["CVE-2024", "-1234"]) == frozenset()

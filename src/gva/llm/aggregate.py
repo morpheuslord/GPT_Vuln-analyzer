@@ -75,6 +75,8 @@ class Aggregator:
     # Two titles name the same issue when this share of their words overlaps.
     SIMILARITY = 0.6
     _WORD = re.compile(r"[a-z0-9]+")
+    # Punctuation that ends a sentence, never an identifier.
+    _TRAILING = ".,;)]}'\""
     # When one provider says several things about a finding, its strongest stance is shown.
     _STANCE_RANK: ClassVar[dict[Stance, int]] = {Stance.DISPUTE: 0, Stance.REFINE: 1, Stance.AGREE: 2, Stance.ADD: 3}
 
@@ -86,18 +88,26 @@ class Aggregator:
         """The key stage V files a verdict under: item ``index`` of ``provider``'s reconciliation."""
         return f"{provider}#{index}"
 
-    @staticmethod
-    def identifiers(claim: Claim) -> frozenset[tuple[str, str]]:
-        """Every (kind, identifier) a claim names: CVE, CWE, CPE, ATT&CK and GHSA IDs.
+    @classmethod
+    def identifiers(cls, claim: Claim) -> frozenset[tuple[str, str]]:
+        """Every (kind, identifier) a claim names: CVE, CWE, CPE, ATT&CK and GHSA IDs."""
+        return cls.identifiers_in((claim.subject, claim.title, claim.reasoning, claim.remediation))
 
-        CVE and CWE IDs are upper-cased so the same ID written two ways counts once.
+    @classmethod
+    def identifiers_in(cls, texts: Iterable[str]) -> frozenset[tuple[str, str]]:
+        """Every (kind, identifier) in ``texts``, matched within one string at a time.
+
+        Trailing punctuation is dropped (a CPE at the end of a sentence keeps no full stop),
+        the same way the claim validator reads identifiers. CVE and CWE IDs are upper-cased so
+        the same ID written two ways counts once.
         """
-        text = "\n".join((claim.subject, claim.title, claim.reasoning, claim.remediation))
         found: set[tuple[str, str]] = set()
-        for kind, pattern in ClaimValidator.IDENTIFIER_PATTERNS.items():
-            for match in pattern.finditer(text):
-                value = match.group(0)
-                found.add((kind, value.upper() if kind in ("cve", "cwe") else value))
+        for text in texts:
+            for kind, pattern in ClaimValidator.IDENTIFIER_PATTERNS.items():
+                for match in pattern.finditer(text):
+                    value = match.group(0).rstrip(cls._TRAILING)
+                    if value:
+                        found.add((kind, value.upper() if kind in ("cve", "cwe") else value))
         return frozenset(found)
 
     def labels(self, providers: Iterable[str]) -> dict[str, str]:
@@ -286,7 +296,9 @@ class Aggregator:
         found = self.identifiers(lead)
         # The fingerprint key avoids model wording where it can: identifiers, then cited evidence.
         names = sorted(value for _, value in found) or refs or sorted(set(self._WORD.findall(lead.title.lower())))
-        cwes = sorted(value for kind, value in found if kind == "cwe")
+        # A refuted claim's identifiers are not vouched for, so they are not listed as its CWE or CVEs.
+        listed: frozenset[tuple[str, str]] = frozenset() if status is VerificationStatus.REFUTED else found
+        cwes = sorted(value for kind, value in listed if kind == "cwe")
 
         return Finding(
             fingerprint=self._fingerprint(tool, lead.subject, "llm:" + ",".join(names), seen_keys),
@@ -318,7 +330,7 @@ class Aggregator:
             needs_review=needs_review,
             summary=lead.reasoning,
             cwe=cwes[0] if cwes else None,
-            cves=sorted(value for kind, value in found if kind == "cve"),
+            cves=sorted(value for kind, value in listed if kind == "cve"),
         )
 
     @staticmethod
