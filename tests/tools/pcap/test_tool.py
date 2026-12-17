@@ -1,4 +1,3 @@
-import builtins
 import json
 from pathlib import Path
 
@@ -6,13 +5,14 @@ import pytest
 
 from gva.core.run import RunContext
 from gva.core.tool import RawObservation
-from gva.errors import ToolUnavailable
 from gva.scope import SafetyTier
 from gva.tools.pcap.capture import PcapError
 from gva.tools.pcap.inputs import PcapInput
 from gva.tools.pcap.tool import PcapTool
-from tests.fixtures.pcap.builder import MAC_A, MAC_B, PcapBuilder
-from tests.tools.pcap.conftest import FakeQuarantine
+
+pytest.importorskip("scapy")  # the capture builder needs the optional pcap extra
+from tests.fixtures.pcap.builder import MAC_A, MAC_B, PcapBuilder  # noqa: E402
+from tests.tools.pcap.conftest import FakeQuarantine  # noqa: E402
 
 CTX: RunContext = None  # type: ignore[assignment]  # collect never touches the context
 
@@ -35,20 +35,6 @@ def test_spec_is_passive_with_pcap_extra() -> None:
     spec = PcapTool.spec
     assert spec.name == "pcap" and spec.tier == SafetyTier.PASSIVE and spec.extra == "pcap"
     assert spec.required_modules == ("scapy",)
-
-
-def test_check_available_without_scapy_has_hint(monkeypatch: pytest.MonkeyPatch) -> None:
-    real = builtins.__import__
-
-    def fake(name: str, *a: object, **k: object):
-        if name == "scapy":
-            raise ImportError
-        return real(name, *a, **k)
-
-    monkeypatch.setattr(builtins, "__import__", fake)
-    with pytest.raises(ToolUnavailable) as exc:
-        PcapTool().check_available()
-    assert "[pcap]" in (exc.value.install_hint or "")
 
 
 async def test_end_to_end_report(tmp_path: Path) -> None:
@@ -170,3 +156,33 @@ async def test_packet_cap_marks_report_partial(tmp_path: Path) -> None:
     report = PcapTool().analyse(raw)
     assert report.checks_skipped and report.warnings
     assert report.fact("pcap-totals").value["complete"] is False  # type: ignore[index]
+
+
+async def test_get_stream_refuses_before_the_pack_exists(tmp_path: Path) -> None:
+    tool, raw = await run(sample_capture(), tmp_path)
+    get_stream, _ = (t.function for t in tool.llm_tools(tool.analyse(raw), raw))
+    ftp = next(c["conv_id"] for c in raw.data["aggregates"]["conversations"] if c["service"] == "ftp")
+    assert get_stream(ftp).startswith("error")  # never raw, unquarantined payload text
+
+
+async def test_pack_ids_and_subjects_carry_no_addresses(tmp_path: Path) -> None:
+    # Quarantine rewrites fact values and spans only, so ids and subjects must be clean already.
+    b = sample_capture()
+    for port in range(1, 121):
+        b.tcp_packet("10.9.9.9", "192.168.1.1", 4444, port, flags="S")
+    tool, raw = await run(b, tmp_path)
+    report = tool.analyse(raw)
+    assert {"PCAP-SCAN-001", "PCAP-ARP-001"} <= {f.rule_id for f in report.findings}
+    pack, _ = tool.evidence_pack(report, raw, FakeQuarantine())  # type: ignore[arg-type]
+    for fact in pack.facts:
+        for address in ("10.9.9.9", "192.168.1.1", "192.168.1.10", "203.0.113"):
+            assert address not in fact.fact_id and address not in fact.subject
+
+
+async def test_cookie_in_traffic_never_reaches_spans(tmp_path: Path) -> None:
+    b = PcapBuilder().tcp_session(
+        "10.0.0.1", "10.0.0.2", 5000, 80, b"GET / HTTP/1.1\r\nCookie: session=abcSECRETdef\r\n\r\n", b"HTTP/1.1 200 OK\r\n\r\n"
+    )
+    tool, raw = await run(b, tmp_path)
+    assert "abcSECRETdef" not in raw.model_dump_json()
+    assert "abcSECRETdef".encode().hex() not in raw.model_dump_json()

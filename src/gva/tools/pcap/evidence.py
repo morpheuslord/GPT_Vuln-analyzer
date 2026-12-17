@@ -31,6 +31,7 @@ class PcapEvidenceBuilder:
 
     @staticmethod
     def conversation_line(conv: dict[str, Any] | Conversation) -> str:
+        """One compact line per conversation: id, endpoints, counts and frame range."""
         c = conv if isinstance(conv, Conversation) else Conversation.model_validate(conv)
         left = f"{c.src}:{c.sport}" if c.sport is not None else c.src
         right = f"{c.dst}:{c.dport}" if c.dport is not None else c.dst
@@ -57,7 +58,12 @@ class PcapEvidenceBuilder:
         return text[: self.STREAM_LOOKUP_CHARS]
 
     def view(self, report: DeterministicReport) -> DeterministicReport:
-        """The report as the model sees it: no findings, conversations as compact lines, capped."""
+        """The report as the model sees it: no findings, conversations as compact lines, capped.
+
+        Every fact's subject becomes ``capture``. Subjects hold raw addresses, and quarantine
+        pseudonymises fact values and spans but not subjects; each value already names what
+        the fact is about.
+        """
         convs = [f for f in report.facts if f.kind == "pcap.conversation"]
         flagged = {ref for finding in report.findings for ref in finding.fact_refs}
         convs.sort(key=lambda f: (f.fact_id not in flagged, -int(f.value["bytes"])))  # type: ignore[index,call-overload]
@@ -72,11 +78,13 @@ class PcapEvidenceBuilder:
                     source="pcap",
                 )  # fmt: skip
             )
+        facts = [fact.model_copy(update={"subject": "capture"}) for fact in facts]
         return DeterministicReport(tool=report.tool, subject=report.subject, facts=facts, findings=[])
 
     def build(
         self, report: DeterministicReport, untrusted: dict[str, str], quarantine: Quarantine, instructions: str
     ) -> tuple[EvidencePack, list[DetFinding]]:
+        """Quarantine the compact view, with only the spans of facts that made it into the view."""
         view = self.view(report)
         shown = {fact.fact_id for fact in view.facts}
         return quarantine.build(view, {k: v for k, v in untrusted.items() if k in shown}, instructions)

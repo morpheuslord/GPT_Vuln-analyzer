@@ -64,7 +64,7 @@ class PcapChecks:
             {
                 "packets": agg.packets, "bytes": agg.bytes, "duration_seconds": round(agg.duration, 3),
                 "first_ts": agg.first_ts, "last_ts": agg.last_ts, "conversations": len(agg.conversations),
-                "unique_ips": len(agg.unique_ips), "unparsed_packets": agg.unparsed_packets,
+                "unique_ips": agg.unique_ips, "unparsed_packets": agg.unparsed_packets,
                 "complete": not agg.truncated,
             },
         )  # fmt: skip
@@ -77,10 +77,10 @@ class PcapChecks:
             self._finding("PCAP-EAPOL-001", "EAPOL (802.1X/WPA handshake) frames present", Severity.INFO, "capture", [ref], 0.9)
 
     def _arp(self) -> None:
-        for ip, macs in sorted(self.agg.arp_bindings.items()):
-            if len(macs) < 2:
-                continue
-            ref = self._fact(f"pcap-arp-{ip}", "pcap.arp_binding", ip, {"ip": ip, "macs": macs})
+        # Fact ids are numbered, never built from addresses: ids reach the model unpseudonymised.
+        clashes = [(ip, macs) for ip, macs in sorted(self.agg.arp_bindings.items()) if len(macs) >= 2]
+        for n, (ip, macs) in enumerate(clashes, 1):
+            ref = self._fact(f"pcap-arp-{n}", "pcap.arp_binding", ip, {"ip": ip, "macs": macs})
             self._finding(
                 "PCAP-ARP-001", "IP address claimed by more than one MAC address", Severity.HIGH, ip, [ref], 0.8,
                 "Possible ARP spoofing or MAC cloning; a failover pair can also look like this.",
@@ -91,7 +91,7 @@ class PcapChecks:
 
     def _credentials(self) -> None:
         by_conv: dict[str, list[CredentialHit]] = {}
-        for hit in self.hits:
+        for hit in (h for h in self.hits if h.reportable):
             by_conv.setdefault(hit.conv_id, []).append(hit)
         for n, (conv_id, hits) in enumerate(sorted(by_conv.items(), key=lambda kv: int(kv[0][1:])), 1):
             conv = self._conv_by_id.get(conv_id)
@@ -109,10 +109,11 @@ class PcapChecks:
             )  # fmt: skip
 
     def _scans(self) -> None:
-        for fan in self.agg.fan_out:
-            if fan.ports < self.SCAN_FAN_OUT and fan.hosts < self.SCAN_FAN_OUT:
-                continue
-            ref = self._fact(f"pcap-fanout-{fan.src}", "pcap.fan_out", fan.src, {"hosts": fan.hosts, "ports": fan.ports})
+        wide = [fan for fan in self.agg.fan_out if fan.ports >= self.SCAN_FAN_OUT or fan.hosts >= self.SCAN_FAN_OUT]
+        for n, fan in enumerate(wide, 1):
+            ref = self._fact(
+                f"pcap-fanout-{n}", "pcap.fan_out", fan.src, {"src": fan.src, "hosts": fan.hosts, "ports": fan.ports}
+            )
             self._finding(
                 "PCAP-SCAN-001", "One source contacted a very wide range of ports or hosts", Severity.MEDIUM, fan.src, [ref], 0.7,
             )  # fmt: skip
@@ -156,7 +157,7 @@ class PcapChecks:
             )  # fmt: skip
 
     def _conversations(self) -> None:
-        flagged = {h.conv_id for h in self.hits}
+        flagged = {h.conv_id for h in self.hits if h.reportable}
         ranked = sorted(self.agg.conversations, key=lambda c: (-c.bytes, c.conv_id))
         chosen = {c.conv_id for c in ranked[: self.MAX_CONVERSATION_FACTS]} | flagged
         for conv in self.agg.conversations:

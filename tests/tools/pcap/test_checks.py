@@ -1,8 +1,12 @@
 from pathlib import Path
 
+import pytest
+
 from gva.core.evidence import Severity
-from tests.fixtures.pcap.builder import MAC_A, MAC_B, PcapBuilder
-from tests.tools.pcap.conftest import analyse
+
+pytest.importorskip("scapy")  # the capture builder needs the optional pcap extra
+from tests.fixtures.pcap.builder import MAC_A, MAC_B, PcapBuilder  # noqa: E402
+from tests.tools.pcap.conftest import analyse  # noqa: E402
 
 
 def rules(report) -> list[str]:

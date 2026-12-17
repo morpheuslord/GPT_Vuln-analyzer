@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, Any
 
 from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack, Fact
 from gva.core.tool import RawObservation, Tool, ToolSpec
-from gva.errors import ToolUnavailable
 from gva.scope import SafetyTier
 from gva.tools.pcap.aggregates import CaptureAggregates, PayloadSample
 from gva.tools.pcap.capture import CaptureReader
@@ -46,14 +45,6 @@ class PcapTool(Tool[PcapInput]):
         self.detector = CredentialDetector()
         self._quarantine: Quarantine | None = None
 
-    def check_available(self) -> None:
-        try:
-            import scapy  # noqa: F401
-        except ImportError as exc:
-            raise ToolUnavailable(
-                "the pcap tool needs Scapy", install_hint="pip install 'gpt-vuln-analyzer[pcap]'"
-            ) from exc
-
     def instructions(self) -> str:
         return (
             "You are triaging a packet capture. Facts hold exact totals, protocol mix, top talkers and one line per "
@@ -65,14 +56,15 @@ class PcapTool(Tool[PcapInput]):
         )
 
     async def collect(self, inputs: PcapInput, ctx: RunContext) -> RawObservation:
-        agg, samples = await asyncio.to_thread(CaptureReader(inputs).read)
+        # Loading Scapy and reading the file both block, so neither runs on the event loop.
+        agg, samples = await asyncio.to_thread(lambda: CaptureReader(inputs).read())
         services = {c.conv_id: c.service for c in agg.conversations}
         hits = self.detector.scan(samples, services)
-        masked = self._mask_samples(samples, hits)
+        masked = self.detector.mask_samples(samples, hits)  # the unmasked bytes go no further than this line
         by_conv: dict[str, list[PayloadSample]] = {}
         for sample in masked:
             by_conv.setdefault(sample.conv_id, []).append(sample)
-        hit_convs = {h.conv_id for h in hits}
+        hit_convs = {h.conv_id for h in hits if h.reportable}
         ranked = sorted(agg.conversations, key=lambda c: (c.conv_id not in hit_convs, -c.bytes))[: self.STREAM_SPANS]
         untrusted = {
             f"pcap-conv-{c.conv_id}": self.builder.stream_preview(by_conv[c.conv_id])
@@ -116,9 +108,13 @@ class PcapTool(Tool[PcapInput]):
         convs = {c["conv_id"]: c for c in raw.data["aggregates"]["conversations"]}
 
         def clean(key: str, text: str) -> str:
-            """Pass lookup output through the same quarantine as the pack (when one is attached)."""
+            """Pass lookup output through the same quarantine as the pack.
+
+            Without one (the pack was never built) nothing is returned: payload text must
+            never reach a model unnormalised and with real addresses in it.
+            """
             if self._quarantine is None:
-                return text
+                return "error: lookups are unavailable until the evidence pack has been built"
             fact = Fact(fact_id=key, kind="pcap.lookup", subject="lookup", value="", source="pcap")
             view = DeterministicReport(tool="pcap", subject="lookup", facts=[fact], findings=[])
             pack, _ = self._quarantine.build(view, {key: text}, "")
@@ -148,17 +144,9 @@ class PcapTool(Tool[PcapInput]):
 
         return [AgentTool(get_stream, takes_ctx=False), AgentTool(get_packets, takes_ctx=False)]
 
-    def _mask_samples(self, samples: list[PayloadSample], hits: list[CredentialHit]) -> list[PayloadSample]:
-        """Blank every located secret out of the payload slices before anything is stored."""
-        spots: dict[tuple[str, int], list[CredentialHit]] = {}
-        for hit in hits:
-            spots.setdefault((hit.conv_id, hit.frame), []).append(hit)
-        return [
-            s.model_copy(update={"data": self.detector.mask(s.data, spots.get((s.conv_id, s.frame), []))}) for s in samples
-        ]
-
     @staticmethod
     def _samples(raw: RawObservation) -> dict[str, list[PayloadSample]]:
+        """The stored (already masked) payload slices, grouped by conversation."""
         out: dict[str, list[PayloadSample]] = {}
         for s in raw.data["samples"]:
             out.setdefault(s["conv_id"], []).append(
