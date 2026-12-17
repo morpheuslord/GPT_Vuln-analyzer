@@ -76,6 +76,7 @@ async def test_forced_testssl_missing_gives_install_hint(monkeypatch: pytest.Mon
     with pytest.raises(ToolUnavailable) as err:
         await TlsTool().collect(TlsInput(target="example.com", engine="testssl"), ctx())  # type: ignore[arg-type]
     assert "container image" in (err.value.install_hint or "")
+    assert "Docker" in str(err.value) and "testssl.sh" in str(err.value)
 
 
 async def test_testssl_crash_falls_back_and_records_reason(server_factory: Any, tmp_path: Path) -> None:
@@ -152,6 +153,17 @@ async def test_recheck_cases(tmp_path: Path) -> None:
     assert tool.recheck(claim(remediation="Prefer ECDHE-RSA-AES128-GCM-SHA256"), report, raw) is None
     assert tool.recheck(claim("Wrong claim TLS-VULN-HEARTBLEED", ["tls.engine"]), report, raw) is VerificationStatus.REFUTED
     assert tool.recheck(claim("Compatibility matters here"), report, raw) is None
+    # Identifiers that merely look hyphenated are not cipher suites and must not trip the suite check.
+    assert tool.recheck(claim(remediation="Track CVE-2014-0160 and CWE-327-style issues"), report, raw) is None
+
+
+async def test_certificate_names_are_spans_keyed_by_fact(tmp_path: Path) -> None:
+    tool = TlsTool()
+    raw = await tool.collect(TlsInput(target="example.com", testssl_path=fake_testssl(tmp_path)), ctx())  # type: ignore[arg-type]
+    report = tool.analyse(raw)
+    known = {fact.fact_id for fact in report.facts}
+    assert raw.untrusted_strings and set(raw.untrusted_strings) <= known
+    assert "tls.cert.sans" in raw.untrusted_strings
 
 
 async def test_legacy_fixture_end_to_end(tmp_path: Path) -> None:

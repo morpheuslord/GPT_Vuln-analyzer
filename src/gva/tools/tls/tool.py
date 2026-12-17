@@ -21,7 +21,11 @@ from gva.tools.tls.models import TlsInput, TlsObservation
 from gva.tools.tls.profiles import ProfileCatalog
 from gva.tools.tls.testssl import INSTALL_HINT, TestsslError, TestsslParser, TestsslRunner
 
+# Cipher suite names in either spelling: IANA (TLS_ECDHE_RSA_WITH_...) or OpenSSL (ECDHE-RSA-AES128-GCM-SHA256).
 SUITE_NAME = re.compile(r"\bTLS_[A-Z0-9_]{6,}\b|\b[A-Z0-9]+(?:-[A-Z0-9]+){2,}\b")
+# A real suite name names a cipher or MAC; this keeps identifiers such as CVE-2014-0160 out.
+SUITE_PART = re.compile(r"AES|CHACHA20|3DES|DES|RC4|NULL|CAMELLIA|ARIA|SEED|IDEA|GCM|CBC|SHA|MD5|POLY1305")
+NOT_SUITES = ("TLS-", "CVE-", "CWE-", "RFC-", "CAPEC-")
 
 
 class TlsTool(Tool[TlsInput]):
@@ -44,7 +48,11 @@ class TlsTool(Tool[TlsInput]):
         obs, reason = await self._scan(inputs, host, port, ips)
         untrusted: dict[str, str] = {}
         if obs.certificate:
-            for fact_id, text in (("tls.cert.subject_cn", obs.certificate.subject_cn), ("tls.cert.issuer", obs.certificate.issuer)):
+            # Certificate names are chosen by whoever runs the server. Keys follow the span convention:
+            # each one is the ID of the fact that carries the text.
+            cert = obs.certificate
+            sans = "\n".join(cert.sans[:200])
+            for fact_id, text in (("tls.cert.subject_cn", cert.subject_cn), ("tls.cert.issuer", cert.issuer), ("tls.cert.sans", sans)):
                 if text:
                     untrusted[fact_id] = text
         data: dict[str, Any] = {
@@ -61,7 +69,7 @@ class TlsTool(Tool[TlsInput]):
         runner = TestsslRunner(inputs.testssl_path)
         located = runner.locate()
         if inputs.engine == "testssl" and located is None:
-            raise ToolUnavailable("testssl.sh was requested but is not installed", install_hint=INSTALL_HINT)
+            raise ToolUnavailable(f"testssl.sh was requested but is not installed: {INSTALL_HINT}.", INSTALL_HINT)
         reason: str | None = None
         if inputs.engine != "builtin":
             if located is not None:
@@ -75,7 +83,7 @@ class TlsTool(Tool[TlsInput]):
             else:
                 reason = "testssl.sh is not installed; the built-in engine was used"
         if inputs.starttls:
-            raise ToolUnavailable("STARTTLS needs testssl.sh", install_hint=INSTALL_HINT)
+            raise ToolUnavailable(f"STARTTLS scans need testssl.sh: {INSTALL_HINT}.", INSTALL_HINT)
         prober = BuiltinProber(ProfileCatalog.get(inputs.profile), inputs.timeout)
         return await prober.probe(host, port, ips), reason
 
@@ -112,7 +120,9 @@ class TlsTool(Tool[TlsInput]):
         profile = ProfileCatalog.get(raw.data["profile"])
         seen = {entry.name for entries in obs.ciphers.values() for entry in entries}
         for name in SUITE_NAME.findall(f"{claim.title} {claim.remediation} {claim.reasoning}"):
-            if name not in seen and not profile.allows_suite(name) and not name.startswith("TLS-"):
+            if name.startswith(NOT_SUITES) or not SUITE_PART.search(name):
+                continue
+            if name not in seen and not profile.allows_suite(name):
                 return VerificationStatus.REFUTED
         fired = {finding.rule_id for finding in report.findings}
         cited = re.findall(r"\bTLS-[A-Z0-9-]+\b", claim.title)

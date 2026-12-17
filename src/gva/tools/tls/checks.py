@@ -328,7 +328,7 @@ class TlsChecker:
                 continue
             severity, cve, title = VULNS.get(name, (Severity.MEDIUM, "", name.title()))
             self.out.finding(
-                f"TLS-VULN-{name}", "testssl.sh" if obs.engine == "testssl" else "GVA", f"{title} is exploitable",
+                f"TLS-VULN-{name}", "testssl.sh" if obs.engine == "testssl" else "GVA", f"Server reported vulnerable to {title}",
                 severity, [fid], description=result.detail[:300],
                 remediation="Patch the TLS library and disable the affected protocol or suite features.",
                 cves=[cve] if cve else [],

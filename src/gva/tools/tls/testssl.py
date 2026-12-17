@@ -21,7 +21,10 @@ from gva.tools.tls.models import PROTOCOLS, CertInfo, CipherEntry, TlsObservatio
 MAX_JSON_BYTES = 20_000_000
 MAX_ENTRIES = 5_000
 MAX_TEXT = 300
-INSTALL_HINT = "install testssl.sh (https://testssl.sh), set GVA_TESTSSL, or use the gva container image which bundles it"
+INSTALL_HINT = (
+    "install testssl.sh (https://testssl.sh) and put it on PATH, set GVA_TESTSSL to its path, "
+    "or use the gva Docker container image, which bundles it"
+)
 
 _PROTOCOL_IDS = {
     "SSLv2": "SSLv2", "SSLv3": "SSLv3", "TLS1": "TLSv1.0", "TLS1_1": "TLSv1.1", "TLS1_2": "TLSv1.2", "TLS1_3": "TLSv1.3",

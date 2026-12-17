@@ -190,6 +190,11 @@ def test_named_vulnerabilities(name: str) -> None:
     assert f"TLS-VULN-{name}" in ids(report)
 
 
+def test_vulnerability_titles_report_rather_than_claim_exploitation() -> None:
+    report = run(good(vulnerabilities={"ROBOT": VulnResult(vulnerable=True)}))
+    assert all("exploitable" not in f.title.lower() for f in report.findings)
+
+
 def test_heartbleed_is_critical_with_cve() -> None:
     finding = run(good(vulnerabilities={"HEARTBLEED": VulnResult(vulnerable=True)})).findings[0]
     assert finding.severity.name == "CRITICAL" and finding.cves == ["CVE-2014-0160"]

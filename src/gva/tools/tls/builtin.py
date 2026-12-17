@@ -79,7 +79,7 @@ class BuiltinProber:
 
     def _connect(self, ctx: ssl.SSLContext, host: str, ip: str) -> ssl.SSLSocket:
         if self._connections >= self.MAX_CONNECTIONS:
-            raise LocalRefusal("connection budget used up")
+            raise LocalRefusal(f"the {self.MAX_CONNECTIONS}-connection budget is used up")
         self._connections += 1
         raw = socket.create_connection((ip, self._port), timeout=self.timeout)
         try:
@@ -247,7 +247,8 @@ class BuiltinProber:
         try:
             ctx = self._context(None, "DEFAULT:@SECLEVEL=0")
             with self._connect(ctx, host, ip) as sock:
-                request = f"HEAD / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: gva\r\nConnection: close\r\n\r\n"
+                authority = f"[{host}]" if ":" in host else host
+                request = f"HEAD / HTTP/1.1\r\nHost: {authority}\r\nUser-Agent: gva\r\nConnection: close\r\n\r\n"
                 sock.sendall(request.encode("ascii", "ignore"))
                 data = b""
                 while b"\r\n\r\n" not in data and len(data) < self.HEADER_LIMIT:
