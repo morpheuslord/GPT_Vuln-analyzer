@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -Pn -sT -sV -T4 --top-ports 100 10.0.0.5" start="1765900000" version="7.95" xmloutputversion="1.05">
+<host><status state="up"/><address addr="10.0.0.7" addrtype="ipv4"/><address addr="00:11:22:33:44:55" addrtype="mac" vendor="Acme"/>
+<ports><port protocol="udp" portid="161"><state state="open|filtered"/><service name="snmp" method="table"/></port>
+<port protocol="udp" portid="53"><state state="open"/><service name="domain" product="ISC BIND" version="9.11.3"/></port></ports>
+<os><osmatch name="Linux 3.10 - 4.11" accuracy="94"/><osmatch name="Linux 4.15" accuracy="100"/></os></host>
+</nmaprun>

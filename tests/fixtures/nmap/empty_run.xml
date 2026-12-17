@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -Pn -sT -sV -T4 --top-ports 100 10.0.0.5" start="1765900000" version="7.95" xmloutputversion="1.05">
+<runstats><finished time="1" elapsed="0.5"/><hosts up="0" down="0" total="0"/></runstats>
+</nmaprun>

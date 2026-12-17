@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -Pn -sT -sV -T4 --top-ports 100 10.0.0.5" start="1765900000" version="7.95" xmloutputversion="1.05">
+<host><status state="up"/><address addr="10.0.0.5" addrtype="ipv4"/>
+<ports>
+<port protocol="tcp" portid="80"><state state="open"/><service name="http" product="Apache httpd" version="2.4.18"><cpe>cpe:/a:apache:http_server:2.4.18</cpe><cpe>cpe:/a:apache:http_server:2.4.18</cpe></service>
+<script id="http-title" output="first"/><script id="http-title" output="second"/><script id="../../etc" output="bad id"/></port>
+<port protocol="tcp" portid="80"><state state="open"/><service name="http" product="Other"/></port>
+<port protocol="evil/proto" portid="81"><state state="open"/></port>
+<port protocol="tcp" portid="70000"><state state="open"/></port>
+</ports></host>
+<host><status state="up"/><address addr="10.0.0.5" addrtype="ipv4"/>
+<ports>
+<port protocol="tcp" portid="22"><state state="open"/><service name="ssh" product="OpenSSH" version="9.6"/></port>
+<port protocol="tcp" portid="80"><state state="open"/><service name="http"/></port>
+</ports></host>
+<host><status state="up"/><address addr="10.0.0.5:tcp/80" addrtype="ipv4"/></host>
+</nmaprun>
