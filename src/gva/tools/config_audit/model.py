@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
@@ -12,6 +13,16 @@ PERMIT_ACTIONS = frozenset({"accept"})
 DENY_ACTIONS = frozenset({"drop", "reject"})
 
 MAX_RULE_TEXT = 2000
+MAX_NAME = 64
+# Table and chain names end up in rule IDs, finding titles and fact IDs, so anything outside
+# this plain set is replaced. Real iptables and nftables names fit it comfortably.
+_UNSAFE_NAME = re.compile(r"[^A-Za-z0-9_.-]")
+
+
+def safe_name(name: str) -> str:
+    """A table or chain name reduced to letters, digits, ``_``, ``.`` and ``-`` (at most 64 chars)."""
+    cleaned = _UNSAFE_NAME.sub("_", name)[:MAX_NAME]
+    return cleaned or "_"
 
 
 @dataclass(frozen=True)
@@ -68,8 +79,11 @@ class FirewallPolicy:
     source: str
     chains: dict[tuple[str, str], RuleChain] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    _by_id: dict[str, FwRule] = field(default_factory=dict, repr=False)
 
     def chain(self, table: str, name: str) -> RuleChain:
+        """The chain called ``name`` in ``table``, created on first use. Both names are made safe first."""
+        table, name = safe_name(table), safe_name(name)
         return self.chains.setdefault((table, name), RuleChain(table, name))
 
     def rules(self) -> Iterator[FwRule]:
@@ -81,4 +95,11 @@ class FirewallPolicy:
         return sum(len(c.rules) for c in self.chains.values())
 
     def find(self, rule_id: str) -> FwRule | None:
-        return next((r for r in self.rules() if r.rule_id == rule_id), None)
+        """Look a rule up by its ``table/chain#position`` ID.
+
+        The index is rebuilt whenever the rule count changed, so lookups stay cheap on files
+        with tens of thousands of rules without going stale while a parser is still adding.
+        """
+        if len(self._by_id) != self.rule_count:
+            self._by_id = {r.rule_id: r for r in self.rules()}
+        return self._by_id.get(rule_id)

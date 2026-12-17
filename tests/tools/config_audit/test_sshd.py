@@ -85,3 +85,16 @@ def test_protocol_1_is_critical():
 def test_allow_list_suppresses_info():
     assert "GVA-SSH-021" in ids(audit("Port 22\n"))
     assert "GVA-SSH-021" not in ids(audit("AllowUsers alice\n"))
+
+
+def test_usepam_checked_and_defaulted():
+    defaulted = next(i for i in audit("Port 22\n") if i.check_id == "GVA-SSH-022")
+    assert defaulted.defaulted and defaulted.observed == "no"
+    assert "GVA-SSH-022" not in ids(audit("UsePAM yes\n"))
+
+
+def test_huge_values_are_capped():
+    cfg = SshdParser().parse("Banner " + "x" * 100_000 + "\nMatch User " + "u" * 10_000 + "\n  X11Forwarding yes\n")
+    assert len(cfg.first("banner").value) <= 1024
+    override = next(i for i in SshdAuditor().audit(cfg) if i.check_id == "GVA-SSH-030")
+    assert len(override.observed) < 300

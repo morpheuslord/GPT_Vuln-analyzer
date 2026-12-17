@@ -135,8 +135,8 @@ class RuleParser(ConfigParser):
         target.rules.append(
             FwRule(
                 index=policy.rule_count,
-                table=table,
-                chain=chain,
+                table=target.table,
+                chain=target.name,
                 position=len(target.rules) + 1,
                 action=action,
                 box=Box.with_dims(**dims),
@@ -204,6 +204,7 @@ class IptablesParser(RuleParser):
         opaque = False
         action = "none"
         negate = False
+        after_target = False
         i = 2
         while i < len(tokens):
             tok = tokens[i]
@@ -217,6 +218,13 @@ class IptablesParser(RuleParser):
                 action = self.TERMINAL.get(target, "return" if target == "RETURN" else "jump")
                 if target == "LOG":
                     action = "log"
+                after_target = True
+                continue
+            if after_target and tok.startswith("--") and tok not in self.OPTION_DIMS:
+                # Options after the target belong to it (--reject-with, --log-prefix, --to-destination)
+                # and change what happens to a packet, not which packets match. Skip their values.
+                while i < len(tokens) and not tokens[i].startswith("-"):
+                    i += 1
                 continue
             if tok in ("-m", "--match"):
                 module = tokens[i] if i < len(tokens) else ""
@@ -364,7 +372,7 @@ class NftablesParser(RuleParser):
                 depth, parts = 0, []
                 while i < len(words):
                     depth += {"{": 1, "}": -1}.get(words[i], 0)
-                    if words[i] not in "{}":
+                    if words[i] not in ("{", "}"):
                         parts.append(words[i])
                     i += 1
                     if depth == 0:

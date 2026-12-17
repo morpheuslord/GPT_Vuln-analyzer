@@ -95,3 +95,24 @@ def test_ipv6_and_ranges_and_service_names():
 def test_zero_prefix_means_any():
     rule = parse("*filter\n-A INPUT -s 0.0.0.0/0 -j ACCEPT\n").chains[("filter", "INPUT")].rules[0]
     assert rule.box.dim("src").ranges == ((0, 2**128 - 1),)
+
+
+def test_target_options_do_not_make_rules_opaque():
+    text = (
+        "*filter\n-A INPUT -p tcp --dport 23 -j REJECT --reject-with tcp-reset\n"
+        '-A INPUT -j LOG --log-prefix "in: " --log-level 4\n'
+        "-A INPUT -p tcp --dport 25 -j REJECT --reject-with icmp-port-unreachable -m recent --set\n"
+    )
+    rules = parse(text).chains[("filter", "INPUT")].rules
+    assert not rules[0].opaque and rules[0].verdict == "deny"
+    assert rules[1].action == "log" and not rules[1].opaque
+    assert rules[2].opaque  # a match module after the target is still a match
+
+
+def test_hostile_table_and_chain_names_are_made_safe():
+    text = '*filter;rm -rf\n:INPUT ACCEPT [0:0]\n-A "chain with spaces\u202e" -j DROP\n-A ' + "C" * 500 + " -j DROP\n"
+    policy = parse(text)
+    ids = [r.rule_id for r in policy.rules()]
+    assert ids[0] == "filter_rm_-rf/chain_with_spaces_#1"
+    assert len(ids[1].split("/")[1]) == len("#1") + 64
+    assert all(policy.find(rule_id) is not None for rule_id in ids)

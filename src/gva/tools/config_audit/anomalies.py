@@ -23,6 +23,8 @@ AnomalyKind = Literal["shadowing", "redundancy", "correlation", "generalisation"
 POLICY_VERDICT = {"accept": "permit", "drop": "deny"}
 # Check the most selective dimensions first so most pairs are rejected after one comparison.
 CHECK_ORDER = tuple(DIMENSIONS.index(d) for d in ("dport", "src", "dst", "proto", "sport", "iif", "oif", "state"))
+# Work units: a bounding-box test costs one, a full box comparison on a fragment costs this many.
+BOX_COST = 4
 
 
 class Anomaly(BaseModel):
@@ -35,15 +37,44 @@ class Anomaly(BaseModel):
 
 
 class AnalysisResult(BaseModel):
+    """The anomalies found and the reasons any part of the policy was not analysed."""
+
     anomalies: list[Anomaly] = []
     skipped: list[str] = []
+
+
+class _BudgetSpent(Exception):
+    """Raised inside a chain run when the shared work budget is used up."""
+
+
+class WorkBudget:
+    """Counts box comparisons across a whole analysis so it always ends in bounded time.
+
+    The analysis is quadratic in the rules of a chain and can multiply further when a rule
+    breaks into many fragments. A per-chain rule limit alone does not bound many large chains,
+    so every pairwise test and fragment operation spends units from this shared budget.
+    No clock is involved, which keeps ``Tool.analyse`` deterministic.
+    """
+
+    def __init__(self, units: int) -> None:
+        self.left = units
+
+    def spend(self, units: int = 1) -> None:
+        self.left -= units
+        if self.left < 0:
+            raise _BudgetSpent
+
+    @property
+    def spent(self) -> bool:
+        return self.left < 0
 
 
 class _ChainRun:
     """The analysis of one chain. Holds the per-rule state so the passes stay short."""
 
-    def __init__(self, chain: RuleChain, max_pieces: int, max_anomalies: int) -> None:
+    def __init__(self, chain: RuleChain, max_pieces: int, max_anomalies: int, budget: WorkBudget) -> None:
         self.chain = chain
+        self.budget = budget
         self.rules = [r for r in chain.rules if not r.box.is_empty]
         self.bboxes = [tuple((s.ranges[0][0], s.ranges[-1][1]) for s in r.box.sets) for r in self.rules]
         self.max_pieces = max_pieces
@@ -55,6 +86,7 @@ class _ChainRun:
 
     def near(self, a: int, b: int) -> bool:
         """Cheap bounding-box test; false means the two rules cannot overlap."""
+        self.budget.spend()
         x, y = self.bboxes[a], self.bboxes[b]
         return not any(x[d][0] > y[d][1] or y[d][0] > x[d][1] for d in CHECK_ORDER)
 
@@ -76,6 +108,7 @@ class _ChainRun:
                     continue
                 nxt: list[Box] = []
                 hit = False
+                self.budget.spend(BOX_COST * len(pieces))
                 for piece in pieces:
                     if piece.overlaps(ri.box):
                         hit = True
@@ -138,6 +171,7 @@ class _ChainRun:
             rk = self.rules[k]
             if not pending or k in self.dead or rk.action in ("log", "none") or not self.near(i, k):
                 continue
+            self.budget.spend(BOX_COST * len(pending))
             if not any(p.overlaps(rk.box) for p in pending):
                 continue
             if rk.terminal and rk.verdict != ri.verdict:
@@ -162,6 +196,7 @@ class _ChainRun:
                 ri, region = self.rules[i], self.effective[i]
                 if not ri.terminal or ri.opaque or not region or ri.verdict == rj.verdict or not self.near(i, j):
                     continue
+                self.budget.spend(BOX_COST * len(region))
                 if not any(p.overlaps(rj.box) for p in region):
                     continue
                 if ri.box.subset_of(rj.box):
@@ -183,24 +218,44 @@ class _ChainRun:
 
 
 class FirewallAnalyzer:
-    """Runs the anomaly taxonomy over every chain of a ``FirewallPolicy``."""
+    """Runs the anomaly taxonomy over every chain of a ``FirewallPolicy``.
 
-    def __init__(self, max_rules_per_chain: int = 2000, max_pieces: int = 20000, max_anomalies: int = 2000) -> None:
+    ``max_work`` bounds the total number of box comparisons for one ``analyse`` call. When it
+    runs out, the chain being analysed keeps the anomalies already proven, and it and every
+    later chain are listed in ``skipped``; nothing raises and nothing hangs.
+    """
+
+    def __init__(
+        self,
+        max_rules_per_chain: int = 2000,
+        max_pieces: int = 20000,
+        max_anomalies: int = 2000,
+        max_work: int = 12_000_000,
+    ) -> None:
         self.max_rules_per_chain = max_rules_per_chain
         self.max_pieces = max_pieces
         self.max_anomalies = max_anomalies
+        self.max_work = max_work
 
     def analyse(self, policy: FirewallPolicy) -> AnalysisResult:
         result = AnalysisResult()
+        budget = WorkBudget(self.max_work)
         for chain in policy.chains.values():
+            name = f"{chain.table}/{chain.name}"
             if len(chain.rules) > self.max_rules_per_chain:
                 result.skipped.append(
-                    f"{chain.table}/{chain.name}: {len(chain.rules)} rules is over the limit of "
+                    f"{name}: {len(chain.rules)} rules is over the limit of "
                     f"{self.max_rules_per_chain}; anomaly analysis skipped"
                 )
                 continue
-            run = _ChainRun(chain, self.max_pieces, self.max_anomalies)
-            run.run()
+            if budget.spent:
+                result.skipped.append(f"{name}: analysis work budget used up; anomaly analysis skipped")
+                continue
+            run = _ChainRun(chain, self.max_pieces, self.max_anomalies, budget)
+            try:
+                run.run()
+            except _BudgetSpent:
+                run.skipped.append(f"{name}: analysis work budget used up; anomaly analysis incomplete")
             result.anomalies.extend(run.anomalies)
             result.skipped.extend(run.skipped)
         return result

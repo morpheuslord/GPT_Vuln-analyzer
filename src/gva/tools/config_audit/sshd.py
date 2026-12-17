@@ -21,6 +21,7 @@ WEAK_CIPHERS = ("cbc", "arcfour", "3des", "blowfish", "cast128", "rc4")
 WEAK_MACS = ("md5", "sha1", "umac-64", "-96")
 WEAK_KEX = ("sha1", "group1", "group-exchange-sha1")
 LIST_KEYWORDS = {"ciphers": WEAK_CIPHERS, "macs": WEAK_MACS, "kexalgorithms": WEAK_KEX}
+MAX_VALUE = 1024  # longer than any real directive value; keeps hostile lines from bloating the report
 
 
 @dataclass(frozen=True)
@@ -64,9 +65,9 @@ class SshdParser(ConfigParser):
             if not found:
                 cfg.warnings.append(f"line {line_no}: no value for {line[:40]!r}")
                 continue
-            keyword, value = found.group(1).lower(), found.group(2).strip().strip('"')
+            keyword, value = found.group(1).lower()[:64], found.group(2).strip().strip('"')[:MAX_VALUE]
             if keyword == "match":
-                current = SshdMatch(value, line_no)
+                current = SshdMatch(value[:200], line_no)
                 cfg.matches.append(current)
             elif keyword == "include":
                 cfg.skipped.append(f"line {line_no}: Include {value[:80]} was not followed")
@@ -178,6 +179,8 @@ class SshdAuditor:
                   _equals("yes"), Severity.MEDIUM),
         SshdCheck("GVA-SSH-017", "protocol", "SSH protocol 1 is enabled", "2", None,
                   lambda v: v.strip() == "2", Severity.CRITICAL),
+        SshdCheck("GVA-SSH-022", "usepam", "PAM is not used for authentication and session setup", "yes", "no",
+                  _equals("yes"), Severity.LOW),
     )
     ALGORITHM_IDS = {"ciphers": "GVA-SSH-018", "macs": "GVA-SSH-019", "kexalgorithms": "GVA-SSH-020"}
     ACCESS_LISTS = ("allowusers", "allowgroups", "denyusers", "denygroups")

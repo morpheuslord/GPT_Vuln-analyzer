@@ -116,6 +116,27 @@ def test_hundred_thousand_rules_bounded_time():
     assert result.skipped and not result.anomalies
 
 
+def test_many_large_chains_stop_at_the_work_budget():
+    chains = [f":C{c} - [0:0]" for c in range(40)]
+    rules = [f"-A C{c} -p tcp -s 10.0.{n % 250}.0/24 --dport {n} -j {'DROP' if n % 3 else 'ACCEPT'}"
+             for c in range(40) for n in range(1, 1500)]  # fmt: skip
+    text = "*filter\n" + "\n".join(chains + rules) + "\nCOMMIT\n"
+    start = time.monotonic()
+    result = FirewallAnalyzer(max_work=200_000).analyse(IptablesParser().parse(text))
+    assert time.monotonic() - start < 30
+    budget_notes = [s for s in result.skipped if "work budget" in s]
+    assert budget_notes and any("skipped" in s for s in budget_notes)
+
+
+def test_anomalies_found_before_the_budget_ran_out_are_kept():
+    rules = "-A INPUT -p tcp -j DROP\n-A INPUT -p tcp --dport 80 -j DROP\n" + "\n".join(
+        f"-A INPUT -p udp --dport {n} -j ACCEPT" for n in range(1, 400)
+    )
+    result = analyse(rules, max_work=2_000)
+    assert ("redundancy", ("filter/INPUT#2", "filter/INPUT#1")) in kinds(result)
+    assert any("work budget" in s for s in result.skipped)
+
+
 def test_piece_budget_is_reported_not_raised():
     holes = "\n".join(f"-A INPUT -p tcp --dport {n * 2} -j DROP" for n in range(60))
     result = analyse(holes + "\n-A INPUT -p tcp -j ACCEPT", max_pieces=5)

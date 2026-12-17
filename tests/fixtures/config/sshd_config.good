@@ -13,6 +13,7 @@ ClientAliveCountMax 2
 X11Forwarding no
 AllowTcpForwarding no
 PermitUserEnvironment no
+UsePAM yes
 LogLevel VERBOSE
 Banner /etc/issue.net
 StrictModes yes
