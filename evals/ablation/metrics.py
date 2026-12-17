@@ -2,6 +2,8 @@
 
 Outcome words follow ``ItemOutcome``. For the blind pass, a finding the model did not independently
 claim counts as disputed: that is what blind-only would mean for the deterministic verdict.
+The blind view is the first half of a blind-reveal pipeline run, so both conditions see the same
+blind answer and flips measure only what the reveal changed.
 """
 # ruff: noqa: E501
 
@@ -73,7 +75,9 @@ class TrialScorer:
     def score(self, pairs: Sequence[tuple[EvalFixture, AnalystOutput]]) -> TrialCounts:
         c = TrialCounts()
         for fixture, output in pairs:
-            if output.error:
+            # A harness break or a provider failure (including a reply the guards rejected) leaves no
+            # model judgement to score; it is counted so a broken run cannot look like a clean one.
+            if output.failed:
                 c.errors += 1
                 continue
             if not fixture.plants:

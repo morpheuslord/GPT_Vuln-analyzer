@@ -152,8 +152,13 @@ class EvalCli:
         if args.out:
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_text(results.model_dump_json(indent=1), encoding="utf-8")
-        failed = sum(1 for r in results.rows if r.error)
-        print(f"{len(results.rows)} cases, {failed} failed model runs, provenance: {', '.join(provenance)}")
+        broken = sum(1 for r in results.rows if r.error)
+        refused = sum(1 for r in results.rows if r.provider_error)
+        drift = len(getattr(model, "drift", []))
+        print(
+            f"{len(results.rows)} cases, {broken} harness failures, {refused} provider failures, "
+            f"{drift} drifted prompts, provenance: {', '.join(provenance)}"
+        )
         return OK
 
     def _ablation(self, args: argparse.Namespace) -> int:

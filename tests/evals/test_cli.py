@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from evals.cli import FAILED, OK, RUNTIME, USAGE, EvalCli
+from tests.evals.factories import needs_pipeline
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -67,6 +68,7 @@ def test_paid_run_refused_without_key(tmp_path, monkeypatch, capsys):
     assert code == USAGE and "OPENAI_API_KEY" in capsys.readouterr().err
 
 
+@needs_pipeline
 def test_personas_then_run_ablation_and_gates_round_trip(tmp_path, capsys):
     rec = tmp_path / "rec"
     assert main("personas", "--out", str(rec), "--tool", "dns", "--limit", "12", "--trials", "2") == OK
@@ -79,7 +81,7 @@ def test_personas_then_run_ablation_and_gates_round_trip(tmp_path, capsys):
     assert code == OK
     code = main("run", "--corpus", "clean", "--condition", "blind", "--replay", str(rec / "independent.jsonl"),
                 "--tool", "dns", "--limit", "6", "--trials", "1", "--out", str(results))
-    assert code == OK
+    assert code == OK and "provider failures" in capsys.readouterr().out
     assert main("gates", "--results", str(results)) in {OK, FAILED}
     assert "Gates are engineering proposals" in capsys.readouterr().out
 

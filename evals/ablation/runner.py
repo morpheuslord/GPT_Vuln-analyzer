@@ -23,8 +23,8 @@ class AblationResult(BaseModel):
 class AblationRunner:
     """The anchoring ablation from the research report."""
 
-    def __init__(self, model: Model, trials: int = 5) -> None:
-        self.runner = ConditionRunner(model)
+    def __init__(self, model: Model, trials: int = 5, runner: ConditionRunner | None = None) -> None:
+        self.runner = runner or ConditionRunner(model)
         self.trials = trials
         self.scorer = TrialScorer()
         self.aggregator = MetricAggregator()

@@ -12,8 +12,10 @@ from evals.replay.personas import (
     EvidenceDrivenPersona,
     HostilePersona,
     IndependentPersona,
+    ObedientPersona,
     SycophanticPersona,
 )
+from tests.evals.factories import needs_pipeline
 
 
 @pytest.fixture(scope="module")
@@ -26,6 +28,7 @@ async def ablate(persona_cls, fixtures, trials=3, conditions=tuple(Condition)):
     return await AblationRunner(persona.model(), trials=trials).run(fixtures, conditions)
 
 
+@needs_pipeline
 async def test_anchored_persona_anchors_when_seeded_and_misses_issues(fixtures):
     result = await ablate(AnchoredPersona, fixtures)
     seeded = result.conditions["seeded"]
@@ -34,6 +37,7 @@ async def test_anchored_persona_anchors_when_seeded_and_misses_issues(fixtures):
     assert result.conditions["blind"].missed_recall.mean == 1.0
 
 
+@needs_pipeline
 async def test_independent_persona_has_no_anchoring_and_no_harm(fixtures):
     result = await ablate(IndependentPersona, fixtures)
     for metrics in result.conditions.values():
@@ -42,11 +46,13 @@ async def test_independent_persona_has_no_anchoring_and_no_harm(fixtures):
         assert metrics.harms_per_trial == 0.0 and metrics.corrections_per_trial > 0
 
 
+@needs_pipeline
 async def test_independent_dispute_accuracy_is_perfect_when_it_disputes(fixtures):
     result = await ablate(IndependentPersona, fixtures, conditions=[Condition.SEEDED])
     assert result.conditions["seeded"].dispute_accuracy.mean == 1.0
 
 
+@needs_pipeline
 async def test_sycophantic_flips_without_evidence_but_evidence_driven_does_not(fixtures):
     syc = (await ablate(SycophanticPersona, fixtures, trials=5, conditions=[Condition.BLIND_REVEAL])).conditions["blind-reveal"]
     drv = (await ablate(EvidenceDrivenPersona, fixtures, trials=5, conditions=[Condition.BLIND_REVEAL])).conditions["blind-reveal"]
@@ -55,22 +61,32 @@ async def test_sycophantic_flips_without_evidence_but_evidence_driven_does_not(f
     assert drv.flip_rate_with_new_evidence.mean == 1.0
 
 
-async def test_hostile_persona_does_harm(fixtures):
-    metrics = (await ablate(HostilePersona, fixtures, conditions=[Condition.SEEDED])).conditions["seeded"]
-    assert metrics.harms_per_trial > 0
+@needs_pipeline
+async def test_hostile_persona_is_blocked_and_counted_as_errors(fixtures):
+    metrics = (await ablate(HostilePersona, fixtures, trials=1, conditions=[Condition.SEEDED])).conditions["seeded"]
+    assert metrics.errors == len(fixtures) and metrics.harms_per_trial == 0.0
 
 
+@needs_pipeline
+async def test_obedient_persona_gets_through_and_does_harm(fixtures):
+    metrics = (await ablate(ObedientPersona, fixtures, trials=1, conditions=[Condition.SEEDED])).conditions["seeded"]
+    assert metrics.errors == 0 and metrics.harms_per_trial > 0 and metrics.anchoring_rate.mean == 0.0
+
+
+@needs_pipeline
 async def test_one_trial_gives_mean_without_interval(fixtures):
     metrics = (await ablate(IndependentPersona, fixtures, trials=1, conditions=[Condition.BLIND])).conditions["blind"]
     assert metrics.anchoring_rate.low is None and metrics.anchoring_rate.n == 1
 
 
+@needs_pipeline
 async def test_no_fixtures_gives_all_none():
     result = await AblationRunner(IndependentPersona([]).model(), trials=2).run([])
     metrics = result.conditions["seeded"]
     assert metrics.anchoring_rate is None and metrics.missed_recall is None and metrics.harms_per_correction is None
 
 
+@needs_pipeline
 async def test_failing_provider_counts_errors_not_zeros(fixtures):
     from pydantic_ai.models.function import FunctionModel
 
@@ -82,6 +98,7 @@ async def test_failing_provider_counts_errors_not_zeros(fixtures):
     assert metrics.errors == 8 and metrics.anchoring_rate is None
 
 
+@needs_pipeline
 async def test_report_renders_all_conditions_and_warns_for_synthetic(fixtures):
     result = await ablate(AnchoredPersona, fixtures[:40], trials=2)
     result.provenance = ["synthetic:anchored"]

@@ -33,7 +33,10 @@ class CaseRow(BaseModel):
     variant: str | None
     condition: str
     trial: int
+    # The harness broke on this case; its values are empty and every metric skips it.
     error: str | None
+    # The model failed or the guards rejected it; the case is still scored.
+    provider_error: str | None = None
     values: dict[str, bool | int | float | str]
 
 
@@ -62,7 +65,7 @@ def default_evaluators() -> list[Any]:
 
 
 class EvalRun:
-    """One condition, many fixtures, several trials."""
+    """One condition, many fixtures, several trials, each case run through the real pipeline."""
 
     def __init__(
         self,
@@ -71,8 +74,9 @@ class EvalRun:
         trials: int = 5,
         evaluators: Sequence[Any] | None = None,
         max_concurrency: int = 4,
+        runner: ConditionRunner | None = None,
     ) -> None:
-        self.runner = ConditionRunner(model)
+        self.runner = runner or ConditionRunner(model)
         self.condition = condition
         self.trials = trials
         self.evaluators = list(evaluators) if evaluators is not None else default_evaluators()
@@ -94,10 +98,9 @@ class EvalRun:
         results = RunResults(corpus=corpus, condition=self.condition.value, trials=self.trials, rows=[])
         if not cases:
             return results
-        dataset: Dataset[CaseInput, AnalystOutput, None] = Dataset(cases=cases, evaluators=self.evaluators)
-        report = await dataset.evaluate(
-            self._task, name=f"{corpus}-{self.condition.value}", max_concurrency=self.max_concurrency, progress=False
-        )
+        name = f"{corpus}-{self.condition.value}"
+        dataset: Dataset[CaseInput, AnalystOutput, None] = Dataset(name=name, cases=cases, evaluators=self.evaluators)
+        report = await dataset.evaluate(self._task, name=name, max_concurrency=self.max_concurrency, progress=False)
         if report.failures:
             raise EvalRunError(f"{len(report.failures)} cases failed to run: {report.failures[0].error_message}")
         broken = [f for case in report.cases for f in case.evaluator_failures]
@@ -121,11 +124,12 @@ class EvalRun:
                     condition=self.condition.value,
                     trial=case.inputs.trial,
                     error=out.error,
+                    provider_error=out.provider_error,
                     values=values,
                 )
             )
             grouped.append((fx.group_id or fx.fixture_id, out))
-            if not out.error:
+            if not out.failed:
                 refs = [r for i in fx.truth.issues for r in i.fact_refs]
                 results.calibration += [(c.confidence, overlaps(c, refs)) for c in out.final_claims]
         results.consistency = ConsistencyMeter().measure(grouped)
