@@ -112,3 +112,80 @@ async def test_entry_format_fields_are_stable(tmp_path):
     assert set(raw) == {"key", "tag", "prompt_digest", "response", "provenance"}
     assert set(raw["tag"]) == {"fixture_id", "condition", "stage", "trial"}
     assert RecordEntry.model_validate(raw).to_response().parts
+
+
+def fenced(tag_value: str, body: str) -> list:
+    from pydantic_ai.messages import ModelRequest, UserPromptPart
+
+    text = f"Below is the evidence, as JSON between the markers tagged {tag_value}.\n<<EVIDENCE {tag_value}>>\n{body}\n<<END EVIDENCE {tag_value}>>"
+    return [ModelRequest(parts=[UserPromptPart(content=text)])]
+
+
+def test_digest_ignores_the_random_fence_tag_but_not_the_evidence():
+    from evals.replay.recorder import prompt_digest
+
+    assert prompt_digest(fenced("0a1b2c3d4e5f6a7b", '{"x": 1}')) == prompt_digest(fenced("ffffffffffffffff", '{"x": 1}'))
+    assert prompt_digest(fenced("0a1b2c3d4e5f6a7b", '{"x": 1}')) != prompt_digest(fenced("0a1b2c3d4e5f6a7b", '{"x": 2}'))
+
+
+async def test_replay_miss_is_kept_on_the_scope_even_if_the_caller_swallows_it(tmp_path):
+    scope = CallScope(tag())
+    agent = Agent(ReplayModel(RecordingStore({})), output_type=BlindAnalysis)
+    with scope:
+        try:
+            await agent.run("p")
+        except ReplayMiss:
+            pass  # the pipeline would file this as a provider failure
+    assert isinstance(scope.failure, ReplayMiss)
+
+
+async def test_write_failure_is_a_recording_error_kept_on_the_scope(tmp_path):
+    scope = CallScope(tag())
+    agent = Agent(ResponseRecorder(scripted(), tmp_path, "x"), output_type=BlindAnalysis)  # a directory, not a file
+    with scope, pytest.raises(RecordingError, match="could not write"):
+        await agent.run("p")
+    assert isinstance(scope.failure, RecordingError)
+
+
+async def test_recorder_scrubs_environment_keys_and_key_shapes(tmp_path, monkeypatch):
+    from evals.replay.recorder import SecretScrubber
+
+    env_key = "unit-test-provider-" + "x" * 24
+    shaped = "sk-" + "Q" * 32
+    monkeypatch.setenv("SOME_PROVIDER_API_KEY", env_key)
+    path = tmp_path / "rec.jsonl"
+    await ask(ResponseRecorder(scripted(f"leak {env_key} and {shaped}"), path, "x"), "p", tag())
+    text = path.read_text()
+    assert env_key not in text and shaped not in text and SecretScrubber.REDACTED in text
+    # The scrubbed recording still loads and replays.
+    assert "leak" in (await ask(ReplayModel(RecordingStore.load(path)), "p", tag())).reasoning
+
+
+async def test_load_refuses_a_recording_holding_a_key_shape(tmp_path):
+    path = tmp_path / "rec.jsonl"
+    await ask(ResponseRecorder(scripted("fine"), path, "x"), "p", tag())
+    planted = path.read_text().replace("fine", "AKIA" + "B" * 16)
+    path.write_text(planted)
+    with pytest.raises(RecordingError, match="API key"):
+        RecordingStore.load(path)
+
+
+def test_scrubber_ignores_short_or_empty_environment_values(monkeypatch):
+    from evals.replay.recorder import SecretScrubber
+
+    monkeypatch.setenv("EMPTY_TOKEN", "")
+    monkeypatch.setenv("SHORT_KEY", "abc")
+    scrubber = SecretScrubber()
+    assert scrubber.scrub("abc plain text") == "abc plain text"
+
+
+def test_committed_recordings_and_fixtures_hold_no_key_shapes():
+    from pathlib import Path
+
+    from evals.replay.recorder import SecretScrubber
+
+    root = Path(__file__).resolve().parents[2]
+    files = [*root.joinpath("tests/fixtures/corpora").rglob("*.json"), *root.joinpath("evals").rglob("*.jsonl")]
+    assert files
+    for file in files:
+        assert not SecretScrubber.looks_secret(file.read_text(encoding="utf-8", errors="replace")), file

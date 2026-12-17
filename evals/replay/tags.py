@@ -10,7 +10,9 @@ from pydantic import BaseModel
 class CallTag(BaseModel, frozen=True):
     fixture_id: str
     condition: str
-    stage: str  # "blind", "reveal", "seeded" or "judge"
+    # "pipeline" for a whole HybridPipeline run (its blind and reconcile requests are numbered
+    # in order under one tag), "judge" for the rubric judge.
+    stage: str
     trial: int
 
     @property
@@ -21,8 +23,10 @@ class CallTag(BaseModel, frozen=True):
 class CallScope:
     """Marks every model request made inside the ``with`` block as belonging to one tag.
 
-    A single agent run can make more than one request (output retries), so each request
-    gets its own numbered key under the tag.
+    One pipeline run makes several requests (the blind call, the reconcile call and any output
+    retries), so each request gets its own numbered key under the tag. The pipeline catches
+    every model error as a provider failure, so a recording problem is also kept in
+    ``failure``; the runner raises it after the run instead of scoring a silent failure.
     """
 
     _current: ContextVar["CallScope | None"] = ContextVar("gva_eval_call_scope", default=None)
@@ -31,6 +35,13 @@ class CallScope:
         self.tag = tag
         self._calls = 0
         self._token: Token[CallScope | None] | None = None
+        self.failure: Exception | None = None
+
+    def fail(self, error: Exception) -> Exception:
+        """Remember the first recording or replay failure in this scope and hand the error back to raise."""
+        if self.failure is None:
+            self.failure = error
+        return error
 
     def next_key(self) -> str:
         key = f"{self.tag.key}#{self._calls}"
