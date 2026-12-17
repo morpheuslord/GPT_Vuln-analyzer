@@ -178,3 +178,10 @@ def test_parse_window_values(text: str | None, expected: datetime | None) -> Non
 def test_parse_window_garbage(text: str) -> None:
     with pytest.raises(ConfigError):
         KeyPlanner.parse_window(text, NOW)
+
+
+async def test_root_without_trailing_slash_still_plans_by_date() -> None:
+    base = "AWSLogs/111122223333/CloudTrail/us-east-1"
+    tree = FakeTree([f"{base}/{d}" for d in days(date(2026, 12, 14), 3)])
+    plan = await KeyPlanner().plan("AWSLogs", utc(2026, 12, 16), None, tree.children)
+    assert plan == [f"{base}/2026/12/16/"]

@@ -98,6 +98,10 @@ class KeyPlanner:
                 self.warnings.append(f"could not plan by date ({type(exc).__name__}); listing everything")
                 return [root]
             for child in sorted(children, reverse=True):
+                if child == prefix + "/" and depth < _MAX_DEPTH:
+                    # A root given without its trailing slash ("AWSLogs"): step into the folder itself.
+                    pending.append((child, partial, depth + 1))
+                    continue
                 segment = self._segment(prefix, child)
                 if segment is None or segment in _SKIPPED_SEGMENTS:
                     continue
