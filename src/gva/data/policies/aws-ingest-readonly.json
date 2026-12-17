@@ -1,0 +1,39 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListTheLogPrefixOnly",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::<BUCKET>",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": ["<PREFIX>*"]
+        }
+      }
+    },
+    {
+      "Sid": "ReadLogObjects",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::<BUCKET>/<PREFIX>*"
+    },
+    {
+      "Sid": "FindTheBucketRegion",
+      "Effect": "Allow",
+      "Action": "s3:GetBucketLocation",
+      "Resource": "arn:aws:s3:::<BUCKET>"
+    },
+    {
+      "Sid": "DecryptTrailObjectsThroughS3Only",
+      "Effect": "Allow",
+      "Action": "kms:Decrypt",
+      "Resource": "<TRAIL_KMS_KEY_ARN>",
+      "Condition": {
+        "StringEquals": {
+          "kms:ViaService": "s3.<REGION>.amazonaws.com"
+        }
+      }
+    }
+  ]
+}
