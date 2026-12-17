@@ -33,7 +33,11 @@ class CorsResult(BaseModel):
 
 
 class CorsProber:
-    """Sends the probe origins. Origins use the reserved .invalid suffix so no real site is ever named."""
+    """Sends the probe origins as ``Origin`` headers on GET requests to the target, plus one OPTIONS preflight.
+
+    Origins are only header values: no request ever goes to them. The arbitrary-origin probe uses
+    the reserved ``.invalid`` suffix; the look-alike probes are built from the target's own name.
+    """
 
     MAX_ERRORS = 3
 

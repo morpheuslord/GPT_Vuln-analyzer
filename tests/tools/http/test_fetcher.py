@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import gzip
+import socket
+from typing import Any
 
+import httpcore
 import httpx
 import pytest
 import respx
 
 from gva.errors import ScopeViolation
-from gva.tools.http.fetcher import MAX_HEADERS, FetchError, SafeFetcher
+from gva.tools.http.fetcher import MAX_HEADERS, FetchError, PinnedBackend, SafeFetcher
 from tests.tools.fakes import FakeContext
 
 URL = "https://example.com/"
@@ -146,3 +149,68 @@ async def test_rate_limiter_spaces_requests(respx_mock: respx.MockRouter) -> Non
     await f.fetch("GET", URL)
     await f.fetch("GET", URL)
     assert slept and abs(slept[0] - 0.5) < 1e-9
+
+
+class RecordingBackend(httpcore.AsyncNetworkBackend):
+    """Stands in for the socket layer: records where a connection would go, then fails it."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, int]] = []
+
+    async def connect_tcp(self, host: str, port: int, timeout: float | None = None, local_address: str | None = None,
+                          socket_options: Any = None) -> httpcore.AsyncNetworkStream:  # fmt: skip
+        self.calls.append((host, port))
+        raise httpcore.ConnectError("test backend never connects")
+
+    async def sleep(self, seconds: float) -> None:
+        return None
+
+
+async def test_pinned_backend_connects_only_to_the_vetted_address() -> None:
+    inner = RecordingBackend()
+    backend = PinnedBackend(inner)
+    backend.pin("Example.com", "93.184.216.34")
+    with pytest.raises(httpcore.ConnectError):
+        await backend.connect_tcp("example.com", 443)
+    assert inner.calls == [("93.184.216.34", 443)]
+    with pytest.raises(httpcore.ConnectError, match="not checked against the scope"):
+        await backend.connect_tcp("unvetted.test", 443)
+    assert len(inner.calls) == 1
+    with pytest.raises(httpcore.ConnectError):
+        await backend.connect_unix_socket("/var/run/docker.sock")
+
+
+async def test_pinned_backend_accepts_the_punycode_spelling() -> None:
+    inner = RecordingBackend()
+    backend = PinnedBackend(inner)
+    backend.pin("bücher.example", "93.184.216.34")
+    with pytest.raises(httpcore.ConnectError):
+        await backend.connect_tcp("xn--bcher-kva.example", 443)
+    assert inner.calls == [("93.184.216.34", 443)]
+
+
+async def test_fetch_connects_to_the_resolved_address_without_its_own_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DNS rebinding: httpx must use the address the scope check saw, never a second lookup."""
+
+    def no_dns(*a: object, **k: object) -> None:
+        raise AssertionError("httpx did its own DNS lookup")
+
+    monkeypatch.setattr(socket, "getaddrinfo", no_dns)
+    inner = RecordingBackend()
+    ctx = FakeContext({"example.com"}, {"example.com": ["93.184.216.34"]})
+    f = SafeFetcher(ctx, rps=0, backend=PinnedBackend(inner))  # type: ignore[arg-type]
+    with pytest.raises(FetchError):
+        await f.fetch("GET", URL)
+    assert inner.calls == [("93.184.216.34", 443)]
+
+
+async def test_caller_cannot_add_credentials(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.get(URL).respond(200)
+    await fetcher().fetch("GET", URL, {"Cookie": "a=b", "AUTHORIZATION": "Bearer x", "Origin": "https://o.invalid"})
+    sent = route.calls.last.request.headers
+    assert "cookie" not in sent and "authorization" not in sent and sent["origin"] == "https://o.invalid"
+
+
+async def test_invalid_port_in_url_is_refused(respx_mock: respx.MockRouter) -> None:
+    with pytest.raises(ScopeViolation):
+        await fetcher().fetch("GET", "https://example.com:99999/")

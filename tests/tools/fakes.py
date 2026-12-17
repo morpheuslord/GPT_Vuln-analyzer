@@ -9,7 +9,7 @@ from typing import Any
 
 from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack
 from gva.errors import ScopeViolation
-from gva.scope import Target
+from gva.scope import Limits, Target
 
 DENY_RULES = {
     "TLS-OLD": re.compile(r"\b(enable|use|allow|support|keep|prefer)\b.{0,40}\b(ssl ?v?[23]|tls ?v?1\.[01])\b", re.I),
@@ -90,7 +90,9 @@ class FakeGuard:
 
     def __init__(self, allowed: set[str] | None = None) -> None:
         self.allowed = allowed
-        self.scope = SimpleNamespace(limits=SimpleNamespace(requests_per_second=0.0))
+        # A very high rate so tests never wait; the real guard reads it from the scope file.
+        self.limits = Limits(requests_per_second=1_000_000)
+        self.scope = SimpleNamespace(limits=self.limits)
         self.checked: list[str] = []
 
     def check_target(self, target: str) -> Target:

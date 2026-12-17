@@ -70,6 +70,15 @@ def test_spec() -> None:
     assert HttpTool.spec.tier is SafetyTier.SAFE_ACTIVE and HttpTool.spec.name == "http"
 
 
+def test_request_rate_comes_from_the_real_guard_limits() -> None:
+    from types import SimpleNamespace
+
+    from gva.scope import Limits, Scope, ScopeGuard, ScopeRules
+
+    guard = ScopeGuard(Scope(allow=ScopeRules(domains=["example.com"]), limits=Limits(requests_per_second=2.5)))
+    assert HttpTool._rate(SimpleNamespace(guard=guard)) == 2.5  # type: ignore[arg-type]
+
+
 async def test_reflected_origin_with_credentials_is_exploitable_by_probe(respx_mock: respx.MockRouter) -> None:
     mount(respx_mock, server("reflect_creds"))
     _, _, report = await run()

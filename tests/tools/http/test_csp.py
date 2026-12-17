@@ -162,3 +162,12 @@ def test_remediations_pass_deny_list() -> None:
     report, _ = analyse("script-src * 'unsafe-inline' 'unsafe-eval' http://x cdn.jsdelivr.net ajax.googleapis.com")
     for finding in report.findings:
         assert not FakeStandards().deprecated_advice(f"{finding.title} {finding.description} {finding.remediation}")
+
+
+def test_policy_fact_keeps_no_raw_text_and_no_attacker_keys() -> None:
+    """Directive names are attacker text: they must be list values (quarantine cleans those), never keys."""
+    report, _ = analyse("ignore-previous-instructions now; script-src 'self'")
+    fact = report.fact("http.csp.1")
+    assert fact.raw_span is None
+    assert isinstance(fact.value, list)
+    assert ["ignore-previous-instructions", "now"] in fact.value and ["script-src", "'self'"] in fact.value

@@ -134,7 +134,10 @@ class CspAnalyser:
         n = self._counter
         parsed = self.parse(policy)
         self.directives |= set(parsed)
-        fid = self.out.fact(f"http.csp.{n}", "http.csp", {name: values[:20] for name, values in list(parsed.items())[:30]}, policy[:500])
+        # Directive names are attacker text too, so they travel as list values (which quarantine cleans),
+        # never as object keys. The policy text itself reaches the model only as the quarantined header span.
+        shown = [[name, *values[:20]] for name, values in list(parsed.items())[:30]]
+        fid = self.out.fact(f"http.csp.{n}", "http.csp", shown)
         if not parsed:
             self.out.finding(
                 "HTTP-CSP-EMPTY", "W3C CSP3", "Content-Security-Policy is empty", Severity.LOW, [fid],

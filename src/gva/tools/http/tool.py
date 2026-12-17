@@ -69,9 +69,8 @@ class HttpTool(Tool[HttpInput]):
 
     @staticmethod
     def _rate(ctx: RunContext) -> float:
-        """Requests per second from the scope's limits, falling back to the documented default of 5."""
-        limits = getattr(getattr(ctx.guard, "scope", None), "limits", None)
-        return float(getattr(limits, "requests_per_second", 5.0))
+        """Requests per second allowed by the scope's limits."""
+        return float(ctx.guard.limits.requests_per_second)
 
     @staticmethod
     async def _second(fetcher: SafeFetcher, url: str, primary: HttpResponseRecord) -> dict[str, Any] | None:
