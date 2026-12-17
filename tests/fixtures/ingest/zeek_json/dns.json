@@ -1,0 +1,2 @@
+{"ts":1797408000.5,"uid":"CdnsA1","id.orig_h":"10.0.0.6","id.orig_p":53000,"id.resp_h":"10.0.0.53","id.resp_p":53,"proto":"udp","query":"example.com","qclass_name":"C_INTERNET","qtype_name":"A","rcode_name":"NOERROR"}
+{"ts":1797408000.7,"uid":"CdnsA2","id.orig_h":"10.0.0.7","id.orig_p":53001,"id.resp_h":"10.0.0.53","id.resp_p":53,"proto":"udp","query":"c2.badexample.net","qclass_name":"C_INTERNET","qtype_name":"TXT","rcode_name":"NXDOMAIN"}

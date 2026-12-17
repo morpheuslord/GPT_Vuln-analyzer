@@ -13,8 +13,10 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, Literal
-from xml.etree import ElementTree
+from xml.etree.ElementTree import ParseError
 
+from defusedxml import DefusedXmlException  # type: ignore[import-untyped]
+from defusedxml.ElementTree import fromstring as parse_xml  # type: ignore[import-untyped]
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from gva.errors import ToolUnavailable
@@ -42,6 +44,9 @@ class ParserSpec(BaseModel):
     delimiter: str | None = Field(None, min_length=1, max_length=1, description="Column separator")
     fields: list[str] | None = Field(None, max_length=512, description="Column names when the file has none")
     pattern: str | None = Field(None, max_length=2000, description="Regex with named groups, one record a line")
+    bare_records: bool = Field(
+        False, description="json_records only: a document without the record list is itself one record (JSON lines)"
+    )
 
     @field_validator("fields")
     @classmethod
@@ -67,6 +72,7 @@ class RecordParser(ABC):
     spec: ParserSpec
     errors: int = 0
     error_notes: list[str] = field(default_factory=list)
+    broken_at: int | None = None
 
     MAX_LINE: ClassVar[int] = 64 * 1024
     MAX_DEPTH: ClassVar[int] = 64
@@ -97,8 +103,13 @@ class RecordParser(ABC):
         return data if isinstance(data, str) else data.decode("utf-8", errors="replace")
 
     def lines(self, data: str | bytes) -> Iterator[tuple[int, str]]:
-        """Non-empty lines with their 1-based numbers; over-long lines are counted and skipped."""
-        for number, line in enumerate(self.as_text(data).splitlines(), start=1):
+        """Non-empty lines with their 1-based numbers; over-long lines are counted and skipped.
+
+        Only ``\n`` ends a line (a trailing ``\r`` is dropped). ``str.splitlines`` would also split
+        on form feeds, U+2028 and friends, which are legal inside a JSON string.
+        """
+        for number, line in enumerate(self.as_text(data).split("\n"), start=1):
+            line = line.removesuffix("\r")
             if len(line) > self.MAX_LINE:
                 self.fail(f"line {number}: longer than {self.MAX_LINE} characters")
                 continue
@@ -130,7 +141,11 @@ class RecordParser(ABC):
         return True
 
     def documents(self, data: str | bytes) -> Iterator[Any]:
-        """One or more JSON documents written back to back (Firehose writes them that way)."""
+        """One or more JSON documents written back to back (Firehose writes them that way).
+
+        When a document is broken (often because the object was cut off by a size cap), its
+        start offset is left in ``broken_at`` so a subclass can salvage the records before the cut.
+        """
         text = self.as_text(data)
         decoder = json.JSONDecoder()
         position, number = 0, 0
@@ -144,6 +159,11 @@ class RecordParser(ABC):
                 value, end = decoder.raw_decode(text, position)
             except (ValueError, RecursionError):
                 self.fail(f"document {number}: not valid JSON")
+                next_line = text.find("\n", position)
+                if self.spec.bare_records and next_line >= 0:
+                    position = next_line + 1  # one bad line in a JSON lines file
+                    continue
+                self.broken_at = position
                 return
             if self.depth_ok(value, text[position:end], f"document {number}"):
                 yield value
@@ -158,7 +178,13 @@ class RecordParser(ABC):
 
 
 class JsonRecordsParser(RecordParser):
-    """A JSON document holding a list of records (``Records`` in CloudTrail, ``records`` in Azure)."""
+    """A JSON document holding a list of records (``Records`` in CloudTrail, ``records`` in Azure).
+
+    A document cut off part way (a size cap, a half-written object) still yields the complete
+    records before the cut: they are read one by one from the start of the record list.
+    """
+
+    MAX_SALVAGED: ClassVar[int] = 1_000_000
 
     def parse(self, data: str | bytes) -> Iterator[ParsedRecord]:
         index = 0
@@ -169,6 +195,38 @@ class JsonRecordsParser(RecordParser):
                     index += 1
                 else:
                     self.fail(f"document {number}: a record is not a JSON object")
+        if self.broken_at is not None:
+            for record in self.salvage(self.as_text(data), self.broken_at):
+                yield ParsedRecord(index, record, self.dump(record))
+                index += 1
+
+    def salvage(self, text: str, start: int) -> Iterator[dict[str, Any]]:
+        """Complete records at the start of a broken document's record list."""
+        name = (self.spec.records_path or "").split(".")[-1]
+        if name:
+            match = re.compile(r'"' + re.escape(name) + r'"\s*:\s*\[').search(text, start)
+            if match is None:
+                return
+            position = match.end()
+        elif text.startswith("[", start):
+            position = start + 1
+        else:
+            return
+        decoder = json.JSONDecoder()
+        found = 0
+        while found < self.MAX_SALVAGED:
+            while position < len(text) and text[position] in " \t\r\n,":
+                position += 1
+            try:
+                value, end = decoder.raw_decode(text, position)
+            except (ValueError, RecursionError):
+                break
+            if isinstance(value, dict) and self.depth_ok(value, text[position:end], "salvaged record"):
+                found += 1
+                yield value
+            position = end
+        if found:
+            self.fail(f"kept {found} complete records from a broken document")
 
     def records_in(self, document: Any, number: int) -> list[Any]:
         if isinstance(document, list):
@@ -183,6 +241,8 @@ class JsonRecordsParser(RecordParser):
             node = node.get(part) if isinstance(node, dict) else None
         if isinstance(node, list):
             return node
+        if self.spec.bare_records:
+            return [document]
         self.fail(f"document {number}: no list at {self.spec.records_path!r}")
         return []
 
@@ -343,14 +403,17 @@ class RegexParser(RecordParser):
     compiled: re.Pattern[str] | None = None
 
     def parse(self, data: str | bytes) -> Iterator[ParsedRecord]:
-        assert self.compiled is not None
+        if self.compiled is None:
+            raise ValueError("a regex parser needs a compiled pattern")
         index = 0
         for number, line in self.lines(data):
             match = self.compiled.match(line)
             if match is None:
                 self.fail(f"line {number}: does not match the pattern")
                 continue
-            record: dict[str, JsonValue] = {k: v for k, v in match.groupdict().items()}
+            record: dict[str, JsonValue] = {
+                key: (self.null(value) if value is not None else None) for key, value in match.groupdict().items()
+            }
             yield ParsedRecord(index, record, line)
             index += 1
 
@@ -465,14 +528,15 @@ class EvtxParser(RecordParser):
                 index += 1
 
     def fields_from_xml(self, xml: str) -> dict[str, JsonValue] | None:
-        """Flatten one event's XML into the same shape ``windows_json`` reads."""
-        if "<!DOCTYPE" in xml or "<!ENTITY" in xml:
-            self.fail("evtx record carries a DTD")
-            return None
+        """Flatten one event's XML into the same shape ``windows_json`` reads.
+
+        defusedxml refuses DTDs, entity expansion and external references, so a crafted record
+        cannot blow up memory or reach the network.
+        """
         try:
-            root = ElementTree.fromstring(xml)
-        except ElementTree.ParseError:
-            self.fail("evtx record is not valid XML")
+            root = parse_xml(xml, forbid_dtd=True)
+        except (ParseError, DefusedXmlException, ValueError):
+            self.fail("evtx record is not valid, safe XML")
             return None
         system = root.find(f"{self.NS}System")
         fields: dict[str, JsonValue] = {}

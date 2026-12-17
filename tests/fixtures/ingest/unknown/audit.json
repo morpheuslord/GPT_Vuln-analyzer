@@ -1,0 +1,12 @@
+{"when":"2026-12-16T08:00:00Z","actor":"alice","verb":"read","object":"doc-0","client_ip":"198.51.100.1"}
+{"when":"2026-12-16T08:01:00Z","actor":"bob","verb":"write","object":"doc-1","client_ip":"198.51.100.2"}
+{"when":"2026-12-16T08:02:00Z","actor":"carol","verb":"delete","object":"doc-2","client_ip":"198.51.100.3"}
+{"when":"2026-12-16T08:03:00Z","actor":"alice","verb":"read","object":"doc-3","client_ip":"198.51.100.4"}
+{"when":"2026-12-16T08:04:00Z","actor":"bob","verb":"write","object":"doc-4","client_ip":"198.51.100.5"}
+{"when":"2026-12-16T08:05:00Z","actor":"carol","verb":"delete","object":"doc-5","client_ip":"198.51.100.6"}
+{"when":"2026-12-16T08:06:00Z","actor":"alice","verb":"read","object":"doc-6","client_ip":"198.51.100.7"}
+{"when":"2026-12-16T08:07:00Z","actor":"bob","verb":"write","object":"doc-7","client_ip":"198.51.100.8"}
+{"when":"2026-12-16T08:08:00Z","actor":"carol","verb":"delete","object":"doc-8","client_ip":"198.51.100.9"}
+{"when":"2026-12-16T08:09:00Z","actor":"alice","verb":"read","object":"doc-9","client_ip":"198.51.100.10"}
+{"when":"2026-12-16T08:10:00Z","actor":"bob","verb":"write","object":"doc-10","client_ip":"198.51.100.11"}
+{"when":"2026-12-16T08:11:00Z","actor":"carol","verb":"delete","object":"doc-11","client_ip":"198.51.100.12"}
