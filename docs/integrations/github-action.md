@@ -8,12 +8,12 @@ The root `action.yml` runs a GVA workflow from the `ghcr.io/morpheuslord/gva` im
 |---|---|---|
 | `workflow` | required | Workflow YAML, relative to the repository root |
 | `scope` | none | Scope file; without one only passive tools run |
-| `providers` | server defaults | Comma-separated LLM providers, or `all` |
+| `providers` | configured defaults | Comma-separated LLM providers (`openai`, `claude`, `gemini`, `ollama`), or `all` |
 | `llm-mode` | `off` | `blind-reveal`, `seeded` or `off` |
 | `fail-on` | `high` | Fail on new findings at or above this severity |
 | `state-dir` | `.gva` | Findings database location (cache it) |
 | `report-dir` | `gva-report` | Where reports are written |
-| `image-tag` | `3.0.0` | Image tag to run |
+| `image-tag` | `3.0.0` | Image tag to run, or a `sha256:` digest to pin the exact image |
 
 ## Outputs
 
@@ -74,5 +74,8 @@ jobs:
 ## Notes
 
 - Inputs are validated (relative paths only, fixed value sets) and passed to the container as separate arguments, never through a shell string.
-- Only the names of provider and cloud variables are forwarded to the container; Docker reads the values from the step environment.
+- Only the names of provider, geo-lookup (`GEOIP_API_KEY`, `IP2LOCATION_API_KEY`), AWS and `GVA_*` variables are forwarded to the container; Docker reads the values from the step environment, so no secret value is printed.
+- The action runs the image with Docker, so it needs a Linux runner.
+- Report outputs only name files written by this run; an older report left in `report-dir` is never reported as the current one.
+- Pin actions to a full commit SHA (with the version in a comment) rather than a moving tag, this action included: `uses: morpheuslord/GPT_Vuln-analyzer@<commit-sha> # v3.0.0`. The example above uses tags for readability.
 - Intrusive tiers need `allow_intrusive` in the scope file and are not enabled by this action.

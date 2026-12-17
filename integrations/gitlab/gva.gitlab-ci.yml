@@ -7,6 +7,9 @@
 #   variables:
 #     GVA_WORKFLOW: ci/gva-workflow.yaml
 #
+# Pin the include to a release tag or commit rather than main so upstream changes cannot alter
+# your pipeline.
+#
 # Provider keys (OPENAI_API_KEY, ANTHROPIC_API_KEY, ...) and cloud credentials belong in masked,
 # protected CI/CD variables. GVA reads them from the environment and never writes them to disk.
 
@@ -14,7 +17,7 @@ variables:
   GVA_IMAGE_TAG: "3.0.0"
   GVA_WORKFLOW: ""            # required: workflow YAML path in the repository
   GVA_SCOPE: ""               # optional scope file; without one only passive tools run
-  GVA_PROVIDERS: ""           # comma-separated providers, or empty for the defaults
+  GVA_PROVIDERS: ""           # comma-separated providers (openai, claude, gemini, ollama) or all; empty uses the defaults
   GVA_LLM_MODE: "off"         # blind-reveal | seeded | off
   GVA_FAIL_ON: "high"         # info | low | medium | high | critical
   GVA_STATE_DIR: ".gva"

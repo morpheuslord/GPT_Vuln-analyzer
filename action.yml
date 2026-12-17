@@ -14,7 +14,7 @@ inputs:
     required: false
     default: ""
   providers:
-    description: Comma-separated LLM providers (openai, anthropic, google, ollama) or "all". Empty uses the server defaults.
+    description: Comma-separated LLM providers (openai, claude, gemini, ollama) or "all". Empty uses the configured defaults.
     required: false
     default: ""
   llm-mode:
@@ -34,7 +34,7 @@ inputs:
     required: false
     default: "gva-report"
   image-tag:
-    description: Tag of the ghcr.io/morpheuslord/gva image to run.
+    description: Tag of the ghcr.io/morpheuslord/gva image to run, or an image digest (sha256:...) to pin it exactly.
     required: false
     default: "3.0.0"
 
@@ -84,17 +84,28 @@ runs:
         [[ "$IN_PROVIDERS" =~ ^[A-Za-z0-9_,-]*$ ]] || fail "providers may only hold letters, digits, commas and dashes"
         [[ "$IN_LLM_MODE" =~ ^(blind-reveal|seeded|off)$ ]] || fail "llm-mode must be blind-reveal, seeded or off"
         [[ "$IN_FAIL_ON" =~ ^(info|low|medium|high|critical)$ ]] || fail "fail-on must be info, low, medium, high or critical"
-        [[ "$IN_IMAGE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || fail "image-tag is not a valid image tag"
+        if [[ "$IN_IMAGE_TAG" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+          image="ghcr.io/morpheuslord/gva@$IN_IMAGE_TAG"
+        elif [[ "$IN_IMAGE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+          image="ghcr.io/morpheuslord/gva:$IN_IMAGE_TAG"
+        else
+          fail "image-tag is not a valid image tag or sha256 digest"
+        fi
 
         mkdir -p "$IN_STATE_DIR" "$IN_REPORT_DIR"
 
-        # Only the names of provider secrets are forwarded; Docker reads the values itself.
+        # Only the names of provider, geo and cloud variables are forwarded (plus any GVA_* setting);
+        # Docker reads the values itself, so no secret value appears in this script or its log.
         env_args=()
-        for name in OPENAI_API_KEY ANTHROPIC_API_KEY GOOGLE_API_KEY GEMINI_API_KEY OLLAMA_BASE_URL \
-                    IPGEOLOCATION_API_KEY IP2LOCATION_API_KEY AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY \
-                    AWS_SESSION_TOKEN AWS_REGION AWS_DEFAULT_REGION AWS_PROFILE; do
+        for name in OPENAI_API_KEY OPENAI_MODEL ANTHROPIC_API_KEY ANTHROPIC_MODEL GEMINI_API_KEY BARD_API_KEY \
+                    GEMINI_MODEL OLLAMA_BASE_URL OLLAMA_MODEL GEOIP_API_KEY IP2LOCATION_API_KEY \
+                    AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_REGION AWS_DEFAULT_REGION \
+                    AWS_PROFILE $(compgen -e | grep -E '^GVA_[A-Z0-9_]+$' || true); do
           if [ -n "${!name:-}" ]; then env_args+=(-e "$name"); fi
         done
+
+        # Reports older than this marker belong to an earlier run and are not reported as this run's.
+        touch "$RUNNER_TEMP/gva-run-start"
 
         args=(run "$IN_WORKFLOW" --llm-mode "$IN_LLM_MODE" --fail-on "$IN_FAIL_ON"
               --output sarif --output json --output markdown
@@ -105,7 +116,7 @@ runs:
         docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
           "${env_args[@]}" \
           -v "$PWD:/work" -w /work \
-          "ghcr.io/morpheuslord/gva:$IN_IMAGE_TAG" "${args[@]}"
+          "$image" "${args[@]}"
         code=$?
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"
         exit 0
@@ -117,8 +128,11 @@ runs:
         IN_REPORT_DIR: ${{ inputs.report-dir }}
       run: |
         set -uo pipefail
-        # Newest file per format; names are checked so nothing odd can reach GITHUB_OUTPUT.
-        newest() { ls -t "$IN_REPORT_DIR"/gva-*."$1" 2>/dev/null | head -n 1; }
+        # Newest file per format written by this run; names are checked so nothing odd can reach GITHUB_OUTPUT.
+        newest() {
+          find "$IN_REPORT_DIR" -maxdepth 1 -type f -name "gva-*.$1" -newer "$RUNNER_TEMP/gva-run-start" \
+            -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -n 1 | cut -d' ' -f2-
+        }
         emit() {
           local key="$1" path="$2"
           if [[ "$path" =~ ^[A-Za-z0-9_.][A-Za-z0-9_./-]*$ && "$path" != *..* ]]; then echo "$key=$path" >> "$GITHUB_OUTPUT"; else echo "$key=" >> "$GITHUB_OUTPUT"; fi
