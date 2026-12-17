@@ -64,7 +64,7 @@ def test_suricata_render_matches_expected_text() -> None:
 def test_suricata_msg_with_quote_semicolon_is_escaped() -> None:
     text = renderer.render(suricata(msg='evil"; sid:1; content:"x')).text
     assert text.count("\n") == 1 and text.endswith("sid:1000001; rev:1;)\n") and "\\;" in text
-    assert 'msg:"evil\\"\; sid:1\; content:\\"x";' in text
+    assert 'msg:"evil\\"\\; sid:1\\; content:\\"x";' in text
 
 
 def test_suricata_msg_with_newline_rejected() -> None:
@@ -138,6 +138,11 @@ def test_oversized_and_extra_fields_rejected() -> None:
         sigma(unexpected="x")
     with pytest.raises(ValueError):
         sigma(selection={"bad key!": "v"})
+
+
+def test_sigma_without_any_logsource_rejected() -> None:
+    with pytest.raises(ValueError, match="logsource"):
+        sigma(logsource_category=None)
 
 
 def test_unknown_attack_tag_dropped_and_malformed_tag_rejected() -> None:
