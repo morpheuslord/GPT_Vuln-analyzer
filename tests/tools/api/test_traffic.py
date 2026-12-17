@@ -20,7 +20,8 @@ def test_reads_har_and_jsonl(tmp_path):
     entries = TrafficReader().read(HAR)
     assert len(entries) == 6 and entries[0].method == "POST"
     lines = tmp_path / "t.jsonl"
-    lines.write_text('{"method":"GET","path":"/v2/orders/1","status":200,"credential":"Bearer q","body":"{\\"id\\":1}"}\n')
+    row = {"method": "GET", "path": "/v2/orders/1", "status": 200, "credential": "Bearer q", "body": '{"id":1}'}
+    lines.write_text(json.dumps(row) + "\n")
     one = TrafficReader().read(lines)
     assert one[0].object_ids == ["orders:1"] and one[0].body_json == {"id": 1}
 
@@ -61,7 +62,9 @@ def test_exposure_and_leak_found_in_traffic():
     assert {"GVA-API-TRAF-001", "GVA-API-LEAK-002", "GVA-API-DATA-001"} <= rules
 
 
-@pytest.mark.parametrize("text", ["", "not json", '{"log": {}}', '{"log": {"entries": [{"request": 1}]}}', "[1, 2]", "\x00\x01"])
+@pytest.mark.parametrize(
+    "text", ["", "not json", '{"log": {}}', '{"log": {"entries": [{"request": 1}]}}', "[1, 2]", "\x00\x01"]
+)
 def test_malformed_traffic_raises_config_error(tmp_path, text):
     f = tmp_path / "bad.har"
     f.write_text(text)
@@ -95,3 +98,44 @@ def test_traffic_mode_sends_no_http():
     reader = TrafficReader()
     reader.hits(reader.read(HAR), ctx())
     assert len(respx.calls) == 0
+
+
+def test_deeply_nested_har_is_config_error(tmp_path):
+    f = tmp_path / "deep.har"
+    f.write_text('{"log": ' + "[" * 100_000 + "]" * 100_000 + "}")
+    with pytest.raises(ConfigError):
+        TrafficReader().read(f)
+
+
+def test_nested_body_is_kept_as_text_only(tmp_path):
+    f = tmp_path / "t.jsonl"
+    f.write_text(json.dumps({"method": "GET", "path": "/a", "status": 200, "body": "[" * 5000 + "]" * 5000}))
+    [entry] = TrafficReader().read(f)
+    assert entry.body_json is None
+
+
+def test_credential_endpoint_bodies_are_dropped(tmp_path):
+    rows = [{"method": "POST", "path": "/v2/auth/login", "status": 200, "body": '{"access_token": "eyJhbGciOi.x.y"}'},
+            {"method": "POST", "path": "/oauth/token", "status": 200, "body": '{"refresh_token": "r-123456789"}'}]
+    f = tmp_path / "t.jsonl"
+    f.write_text("\n".join(json.dumps(r) for r in rows))
+    entries = TrafficReader().read(f)
+    assert all(e.body_text == "" and e.body_json is None for e in entries)
+    assert "eyJ" not in json.dumps([e.model_dump() for e in entries])
+
+
+def test_echoed_credential_is_scrubbed_from_bodies(tmp_path):
+    row = {"method": "GET", "path": "/v2/me", "status": 200, "credential": "Bearer tok-very-secret-1",
+           "body": '{"you": "Bearer tok-very-secret-1", "raw": "tok-very-secret-1"}'}
+    f = tmp_path / "t.jsonl"
+    f.write_text(json.dumps(row))
+    [entry] = TrafficReader().read(f)
+    assert "tok-very-secret-1" not in entry.model_dump_json() and entry.body_json["raw"] == "[REDACTED]"
+
+
+@pytest.mark.parametrize("credential", [5, ["a"], {"x": 1}, None, True])
+def test_odd_credential_values_do_not_crash(tmp_path, credential):
+    f = tmp_path / "t.jsonl"
+    f.write_text(json.dumps({"method": "GET", "path": "/a/1", "status": 200, "credential": credential}))
+    [entry] = TrafficReader().read(f)
+    assert entry.identity == "anon"

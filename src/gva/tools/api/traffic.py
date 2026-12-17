@@ -19,6 +19,7 @@ from gva.core.evidence import Severity
 from gva.errors import ConfigError
 from gva.tools.api.models import ReplayRecord, ReplayRequest, TrafficEntry
 from gva.tools.api.oracles import OracleContext, OracleHit
+from gva.tools.api.spec import SpecParser
 
 ID_SEGMENT = re.compile(r"^(\d+|[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}|[0-9a-fA-F]{12,})$")
 VERSION_SEGMENT = re.compile(r"^(v\d+(\.\d+)*|api)$", re.IGNORECASE)
@@ -46,7 +47,7 @@ class TrafficReader:
         try:
             raw = self._har_entries(json.loads(text)) if text.lstrip().startswith('{"log"') or '"log"' in text[:200] \
                 else self._jsonl_entries(text)
-        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
             raise ConfigError("malformed traffic file") from exc
         entries = []
         for item in raw[: self.max_entries]:
@@ -81,21 +82,39 @@ class TrafficReader:
         digest = hashlib.sha256(credential.encode()).hexdigest()
         return self._labels.setdefault(digest, f"cred-{len(self._labels) + 1}")
 
+    @staticmethod
+    def _scrub(text: str, credential: str | None) -> str:
+        """Remove the request's own credential from a recorded body (servers echo tokens back).
+
+        Very short values are left alone: replacing a one-letter "token" would shred every body.
+        """
+        if not credential:
+            return text
+        token = credential.split(" ", 1)[-1]
+        for secret in sorted({credential, token, json.dumps(token)[1:-1]}, key=len, reverse=True):
+            if len(secret) >= 8:
+                text = text.replace(secret, "[REDACTED]")
+        return text
+
     def _entry(self, item: dict[str, Any]) -> TrafficEntry | None:
         body = item.get("body")
         if not isinstance(item.get("path"), str) or not isinstance(item.get("status"), int):
             return None
+        path = item["path"]
+        credential = item.get("credential") if isinstance(item.get("credential"), str) else None
         text = body if isinstance(body, str) and len(body) <= self.MAX_BODY_CHARS and "\x00" not in body else ""
+        # Login, token and similar answers carry fresh credentials; their bodies are never kept.
+        text = "" if SpecParser.is_credential_path(path) else self._scrub(text, credential)
         try:
             parsed = json.loads(text) if text else None
-        except ValueError:
+        except (ValueError, RecursionError):
             parsed = None
-        path = item["path"]
+        if ReplayRecord.too_deep(parsed):
+            parsed = None
         segments = [s for s in path.split("/") if s]
         ids = [f"{segments[i - 1] if i else ''}:{s}" for i, s in enumerate(segments) if ID_SEGMENT.match(s)]
-        return TrafficEntry(method=str(item.get("method", "GET")).upper(), path=path, status=item["status"],
-                            identity=self._label(item.get("credential")), object_ids=ids, body_json=parsed,
-                            body_text=text[:8192])
+        return TrafficEntry(method=str(item.get("method", "GET")).upper()[:16], path=path[:2048], status=item["status"],
+                            identity=self._label(credential), object_ids=ids, body_json=parsed, body_text=text[:8192])
 
     @staticmethod
     def template(path: str) -> str:
