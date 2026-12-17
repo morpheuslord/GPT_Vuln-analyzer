@@ -26,7 +26,11 @@ def zone():
 
 
 def ctx(extra=None):
-    addrs = {"www.example.com": ["192.0.2.1"], "ns.example.com": ["192.0.2.2"], "guess.example.com": ["192.0.2.50"], **(extra or {})}
+    addrs = {
+        "www.example.com": ["192.0.2.1"], "ns.example.com": ["192.0.2.2"], "guess.example.com": ["192.0.2.50"],
+        # An unclaimed S3 bucket name still resolves to S3's front end, so the alias has an address.
+        "shop.example.com": ["192.0.2.60"], **(extra or {}),
+    }  # fmt: skip
     return FakeContext(make_guard(D, "*.example.com"), addrs)
 
 

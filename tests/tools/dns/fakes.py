@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import ipaddress
-from collections.abc import Sequence
-from typing import Any
-
-from gva.errors import ScopeViolation
+from gva.core.run import EventBus, RunContext
+from gva.errors import ToolUnavailable
+from gva.scope import Limits, Scope, ScopeGuard, ScopeRules
+from gva.settings import LLMMode
 from gva.tools.dns.client import AxfrResult, DnsAnswer, DnsClient
 
 
@@ -53,44 +52,54 @@ class FakeDnsClient(DnsClient):
         return self.axfr_results.get(server_ip, AxfrResult(status="refused"))
 
 
-class FakeGuard:
-    """Same refusals as ScopeGuard (domain rules and address ranges) without the real stub."""
-
-    def __init__(self, domains: tuple[str, ...], cidrs: tuple[str, ...]) -> None:
-        self.domains = [d.lower() for d in domains]
-        self.networks = [ipaddress.ip_network(c) for c in cidrs]
-
-    def check_target(self, target: str) -> str:
-        host = target.lower().rstrip(".")
-        for rule in self.domains:
-            if host == rule or (rule.startswith("*.") and host.endswith(rule[1:])):
-                return host
-        raise ScopeViolation(f"{target} is not in scope")
-
-    def check_resolved(self, name: str, ips: Sequence[str]) -> None:
-        for ip in ips:
-            address = ipaddress.ip_address(ip)
-            if not any(address in net for net in self.networks if net.version == address.version):
-                raise ScopeViolation(f"{name} resolves to {ip}, outside the scope")
+# Documentation and test networks the tests use for addresses, plus 1.0.0.0/8 for 1.1.1.1-style samples.
+TEST_NETS = ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "1.0.0.0/8", "2001:db8::/32")
 
 
-def make_guard(*domains: str, cidrs: tuple[str, ...] = ("0.0.0.0/0", "::/0")) -> FakeGuard:
-    """A guard that allows the given domains and (by default) every address."""
-    return FakeGuard(domains, cidrs)
+def make_guard(
+    *domains: str,
+    cidrs: tuple[str, ...] | None = None,
+    rps: float = 10_000.0,
+    ports: tuple[int, ...] = (),
+    max_hosts: int = 256,
+) -> ScopeGuard:
+    """A real ScopeGuard allowing ``domains`` and ``cidrs`` (the test networks by default).
+
+    The request rate is set very high so pacing never slows a test down; pass ``rps`` to test it.
+    """
+    return ScopeGuard(
+        Scope(
+            allow=ScopeRules(domains=list(domains), cidrs=list(cidrs or TEST_NETS), ports=list(ports)),
+            limits=Limits(requests_per_second=rps, max_hosts=max_hosts),
+        )
+    )
 
 
-class FakeContext:
-    """The slice of RunContext the dns tools use: ``guard``, ``settings`` and ``resolve``."""
+class FakeContext(RunContext):
+    """A real ``RunContext`` whose DNS lookups answer from a dict instead of the network.
 
-    def __init__(self, guard: FakeGuard, addresses: dict[str, list[str]] | None = None) -> None:
-        self.guard = guard
+    ``resolve`` is the real one, so name checks, ``check_resolved`` and the
+    ``ToolUnavailable`` for a name with no address all behave as in a run.
+    """
+
+    def __init__(self, guard: ScopeGuard, addresses: dict[str, list[str]] | None = None) -> None:
+        super().__init__(
+            run_id="test",
+            settings=None,  # type: ignore[arg-type]
+            guard=guard,
+            llm_mode=LLMMode.OFF,
+            providers=[],
+            events=EventBus(),
+        )
         self.addresses = {k.lower(): v for k, v in (addresses or {}).items()}
-        self.settings: Any = None
         self.resolved: list[str] = []
 
     async def resolve(self, host: str) -> list[str]:
-        host = host.lower().rstrip(".")
-        self.resolved.append(host)
-        ips = self.addresses.get(host, [])
-        self.guard.check_resolved(host, ips)
-        return ips
+        self.resolved.append(host.lower().rstrip("."))
+        return await super().resolve(host)
+
+    async def _lookup(self, name: str) -> list[str]:  # type: ignore[override]
+        ips = self.addresses.get(name.lower().rstrip("."), [])
+        if not ips:
+            raise ToolUnavailable(f"Could not resolve {name!r}: no A or AAAA records.")
+        return list(ips)

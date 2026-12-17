@@ -11,7 +11,7 @@ from tests.tools.dns.fakes import FakeContext, FakeDnsClient, make_guard
 D = "example.com"
 
 
-def make(zone, addresses, cidrs=("0.0.0.0/0",)):
+def make(zone, addresses, cidrs=None):
     client = FakeDnsClient(zone)
     ctx = FakeContext(make_guard(D, "*.example.com", cidrs=cidrs), addresses)
     return HostResolver(ctx, client), client, ctx
