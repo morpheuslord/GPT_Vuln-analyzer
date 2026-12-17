@@ -43,6 +43,13 @@ class ProviderSettings(BaseModel):
     base_url: str | None = None
 
 
+class GeoSettings(BaseModel):
+    """API keys for the optional geolocation sources used by the geo tool."""
+
+    geoip_api_key: SecretStr | None = None
+    ip2location_api_key: SecretStr | None = None
+
+
 class LegacyEnvSource(PydanticBaseSettingsSource):
     """Reads the names GVA 2.x used and maps them onto provider settings.
 
@@ -60,6 +67,8 @@ class LegacyEnvSource(PydanticBaseSettingsSource):
         ("gemini", "model"): ("GEMINI_MODEL",),
         ("ollama", "model"): ("OLLAMA_MODEL",),
         ("ollama", "base_url"): ("OLLAMA_BASE_URL",),
+        ("geo", "geoip_api_key"): ("GEOIP_API_KEY",),
+        ("geo", "ip2location_api_key"): ("IP2LOCATION_API_KEY",),
     }
 
     def __init__(self, settings_cls: type[BaseSettings], read_dotenv: bool = False) -> None:
@@ -119,6 +128,7 @@ class Settings(BaseSettings):
     anthropic: ProviderSettings = Field(default_factory=ProviderSettings)
     gemini: ProviderSettings = Field(default_factory=ProviderSettings)
     ollama: ProviderSettings = Field(default_factory=ProviderSettings)
+    geo: GeoSettings = Field(default_factory=GeoSettings)
 
     # None means auto: blind-reveal if any provider is usable, otherwise off.
     llm_mode: LLMMode | None = None
