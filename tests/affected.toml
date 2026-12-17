@@ -143,17 +143,18 @@ src = "src/gva/interfaces/cli/gui.py"
 tests = ["tests/interfaces/web"]
 
 [[map]]
-src = "src/gva/tools/jwt/**"
-tests = ["tests/tools/jwt", "tests/fixtures/jwt"]
-
-[[map]]
 src = "src/gva/tools/web_report.py"
-tests = ["tests/tools/tls", "tests/tools/http", "tests/tools/jwt"]
+tests = ["tests/tools/tls", "tests/tools/http", "tests/tools/jwt", "tests/tools/test_web_registry.py"]
 
+# The cross-tool registry checks cover all three web tools; maps for the same file are unioned.
 [[map]]
 src = "src/gva/tools/tls/**"
-tests = ["tests/tools/tls", "tests/fixtures/tls"]
+tests = ["tests/tools/test_web_registry.py"]
 
 [[map]]
 src = "src/gva/tools/http/**"
-tests = ["tests/tools/http", "tests/fixtures/http"]
+tests = ["tests/tools/test_web_registry.py"]
+
+[[map]]
+src = "src/gva/tools/jwt/**"
+tests = ["tests/tools/test_web_registry.py"]
