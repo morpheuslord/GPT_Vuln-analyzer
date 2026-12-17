@@ -80,7 +80,11 @@ class NetworkInfoClient:
             ok = isinstance(prefix, str) and ipaddress.ip_address(ip) in ipaddress.ip_network(prefix, strict=False)
         except ValueError:
             ok = False
-        return {"asn": self._asn(first.get("asn")), "holder": self._text(first.get("holder")), "prefix": prefix if ok else None}
+        return {
+            "asn": self._asn(first.get("asn")),
+            "holder": self._text(first.get("holder")),
+            "prefix": prefix if ok else None,
+        }
 
     async def peeringdb(self, asn: int) -> dict[str, Any]:
         """The network's own notes and aliases, where siblings are often named (free text, untrusted)."""
@@ -96,7 +100,8 @@ class NetworkInfoClient:
         if isinstance(rdap, GeoSourceError):
             info.warnings.append(str(rdap))
         elif isinstance(rdap, dict):
-            info.rdap_name, info.country, info.rir, info.remarks = rdap["name"], rdap["country"], rdap["rir"], rdap["remarks"]
+            info.rdap_name, info.country = rdap["name"], rdap["country"]
+            info.rir, info.remarks = rdap["rir"], rdap["remarks"]
         if isinstance(stat, GeoSourceError):
             info.warnings.append(str(stat))
         elif isinstance(stat, dict):

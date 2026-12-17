@@ -7,8 +7,10 @@ import re
 import tomllib
 from pathlib import Path
 
+from gva.scope import ScopeRules
 from gva.tools.geo.models import AsnInfo
 
+CGNAT = ipaddress.ip_network("100.64.0.0/10")
 DEFAULT_RANGES = Path(__file__).with_name("ranges.toml")
 _LABEL_SPLIT = re.compile(r"[.\-_]+")
 
@@ -27,17 +29,26 @@ class RangeClassifier:
 
     @staticmethod
     def special_use(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> list[str]:
-        """Flags for addresses that are not on the public internet. These are never sent to outside services."""
-        if ip.is_loopback:
-            return ["loopback"]
-        if ip.is_private and not ip.is_link_local:
-            return ["private"]
-        if ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved:
+        """Flags for addresses that are not on the public internet. These are never sent to outside services.
+
+        An IPv6 address that carries an IPv4 one (``::ffff:10.0.0.1``, NAT64, 6to4) is judged by the
+        IPv4 address inside it. Carrier-grade NAT space (100.64.0.0/10) counts as private, and any
+        other address Python does not consider globally routable counts as reserved.
+        """
+        inner = ScopeRules.unwrap_ipv6(ip) if isinstance(ip, ipaddress.IPv6Address) else ip
+        for address in dict.fromkeys((inner, ip)):
+            if address.is_loopback:
+                return ["loopback"]
+            if (address.is_private and not address.is_link_local) or address in CGNAT:
+                return ["private"]
+            if address.is_link_local or address.is_multicast or address.is_unspecified or address.is_reserved:
+                return ["reserved"]
+        if not (inner.is_global and ip.is_global):
             return ["reserved"]
         return []
 
     def classify(self, ip: str, asn_info: AsnInfo | None = None, rdns: str | None = None) -> list[str]:
-        """Flags among private, loopback, reserved, anycast, cloud, hosting and router_like. Garbage raises ValueError."""
+        """Flags among private, loopback, reserved, anycast, cloud and router_like. Garbage raises ValueError."""
         address = ipaddress.ip_address(ip)
         flags = self.special_use(address)
         if flags:

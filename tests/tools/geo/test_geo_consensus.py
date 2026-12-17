@@ -62,7 +62,9 @@ def test_swapped_lat_lon_disagrees():
 
 
 def test_city_name_case_and_diacritics():
-    verdict = consensus.decide([reading("a", city="Zürich", lat=47.37, lon=8.54), reading("b", city="zurich", lat=47.38, lon=8.55)])
+    verdict = consensus.decide(
+        [reading("a", city="Zürich", lat=47.37, lon=8.54), reading("b", city="zurich", lat=47.38, lon=8.55)]
+    )
     assert verdict.level == "city"
 
 

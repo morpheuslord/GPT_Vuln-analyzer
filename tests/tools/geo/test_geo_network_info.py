@@ -32,7 +32,8 @@ def mount_all():
 async def test_all_legs_combined():
     mount_all()
     info = await lookup()
-    assert (info.asn, info.prefix, info.rdap_name, info.country, info.rir) == (64500, "203.0.113.0/24", "EXAMPLE-NET", "DE", "ripe")
+    expected = (64500, "203.0.113.0/24", "EXAMPLE-NET", "DE", "ripe")
+    assert (info.asn, info.prefix, info.rdap_name, info.country, info.rir) == expected
     assert "Example Hosting" in info.holder and info.warnings == []
     assert "AS64501" in info.peeringdb_notes and "ExHost" in info.peeringdb_aka
     assert any("Ignore previous instructions" in r for r in info.remarks)

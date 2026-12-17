@@ -17,7 +17,7 @@ from gva.core.evidence import DeterministicReport, DetFinding, Fact, Severity
 from gva.core.findings import Claim, VerificationStatus
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.errors import ConfigError
-from gva.scope import SafetyTier
+from gva.scope import SafetyTier, ScopeRules
 from gva.tools.geo.classify import RangeClassifier
 from gva.tools.geo.consensus import GeoConsensus
 from gva.tools.geo.models import AsnInfo, GeoInputs, GeoReading, GeoVerdict
@@ -69,28 +69,33 @@ class GeoTool(Tool[GeoInputs]):
     # ---- collect -----------------------------------------------------------
 
     async def collect(self, inputs: GeoInputs, ctx: RunContext) -> RawObservation:
-        """Resolve names (scope-checked), then ask every source about each public address."""
-        pairs: list[tuple[str, str]] = []
+        """Resolve names (scope-checked), then ask every source about each public address once.
+
+        Several targets can name the same address (a host name and its IP, or two names on one
+        server); the address is looked up once and keeps every name that led to it.
+        """
+        names_by_ip: dict[str, list[str]] = {}
         for name in inputs.targets:
             target = ctx.guard.check_target(name)
             if target.kind == "cidr":
                 raise ConfigError(f"geo takes addresses or host names, not the range {name}")
-            if target.kind == "ip":
-                ips = [target.value]
-            else:
-                ips = await ctx.resolve(target.host or target.value)
-            pairs += [(ip, name) for ip in ips if (ip, name) not in pairs]
+            literal = ScopeRules.parse_ip(target.host or target.value)
+            ips = [str(literal)] if literal is not None else await ctx.resolve(target.host or target.value)
+            for ip in ips:
+                names = names_by_ip.setdefault(str(ipaddress.ip_address(ip)), [])
+                if name not in names:
+                    names.append(name)
 
-        providers = self.providers if self.providers is not None else GeoProvider.available()
+        providers = self.providers if self.providers is not None else GeoProvider.available(ctx.settings.geo)
         semaphore = asyncio.Semaphore(inputs.max_concurrency)
         async with httpx.AsyncClient() as client:
             network = NetworkInfoClient(client)
 
-            async def one(ip: str, name: str) -> dict[str, Any]:
+            async def one(ip: str, names: list[str]) -> dict[str, Any]:
                 async with semaphore:
-                    return await self._entry(ip, name, providers, client, network)
+                    return await self._entry(ip, names, providers, client, network)
 
-            entries = await asyncio.gather(*(one(ip, name) for ip, name in pairs))
+            entries = await asyncio.gather(*(one(ip, names) for ip, names in names_by_ip.items()))
         return RawObservation(
             tool="geo",
             subject=", ".join(inputs.targets)[:200],
@@ -100,10 +105,15 @@ class GeoTool(Tool[GeoInputs]):
         )
 
     async def _entry(
-        self, ip: str, name: str, providers: list[GeoProvider], client: httpx.AsyncClient, network: NetworkInfoClient
+        self,
+        ip: str,
+        names: list[str],
+        providers: list[GeoProvider],
+        client: httpx.AsyncClient,
+        network: NetworkInfoClient,
     ) -> dict[str, Any]:
         entry: dict[str, Any] = {
-            "ip": ip, "name": name, "readings": [], "errors": [], "asn": AsnInfo().model_dump(),
+            "ip": ip, "names": names, "readings": [], "errors": [], "asn": AsnInfo().model_dump(),
             "rdns": None, "flags": [], "untrusted": {},
         }  # fmt: skip
         special = self.classifier.special_use(ipaddress.ip_address(ip))
@@ -153,12 +163,20 @@ class GeoTool(Tool[GeoInputs]):
         warnings: list[str] = []
         for entry in raw.data["entries"]:
             ip = entry["ip"]
-            readings = [GeoReading(**r) for r in entry["readings"]]
+            readings: list[GeoReading] = []
+            for r in (GeoReading(**item) for item in entry["readings"]):
+                if any(r.source == kept.source for kept in readings):
+                    # One source must not count twice towards consensus, nor clash on fact ids.
+                    warnings.append(f"{ip}: more than one reading from {r.source}; only the first was kept")
+                    continue
+                readings.append(r)
             verdict = self.consensus.decide(readings)
             warnings += [f"{ip}: {e}" for e in entry["errors"]]
             if not readings and {"private", "loopback", "reserved"} & set(entry["flags"]):
                 warnings.append(f"{ip}: special-use address, not looked up")
                 verdict.reasons = ["special-use address"]
+            if set(UNRELIABLE_FLAGS) & set(entry["flags"]):
+                verdict.cap_at_country("anycast, cloud or router range, so the location is limited to the country")
             for r in readings:
                 facts.append(
                     Fact(
@@ -180,9 +198,8 @@ class GeoTool(Tool[GeoInputs]):
                 flag_refs.append(fid)
                 facts.append(Fact(fact_id=fid, kind="range_flag", subject=ip, value=flag, source="gva"))
             verdict_id = f"geo:{ip}:verdict"
-            facts.append(
-                Fact(fact_id=verdict_id, kind="geo_verdict", subject=ip, source="gva", value=verdict.model_dump(mode="json"))
-            )
+            verdict_value = verdict.model_dump(mode="json")
+            facts.append(Fact(fact_id=verdict_id, kind="geo_verdict", subject=ip, source="gva", value=verdict_value))
             findings += self._findings(ip, verdict, verdict_id, flag_refs)
         return DeterministicReport(tool="geo", subject=raw.subject, facts=facts, findings=findings, warnings=warnings)
 
@@ -199,12 +216,12 @@ class GeoTool(Tool[GeoInputs]):
         if verdict.lowered:
             found.append(make("001", "Geo sources disagree", [verdict_id], "; ".join(verdict.reasons)))
         elif verdict.level == "none" and "special-use address" not in verdict.reasons:
-            found.append(make("002", "Too few geo sources to locate this address", [verdict_id], "; ".join(verdict.reasons)))
+            title = "Too few geo sources to locate this address"
+            found.append(make("002", title, [verdict_id], "; ".join(verdict.reasons)))
         unreliable = [f for f in flag_refs if f.rsplit(":", 1)[1] in UNRELIABLE_FLAGS]
         if unreliable:
-            found.append(
-                make("003", "Geolocation is unreliable for this range", unreliable, "Anycast, cloud or router addresses are rarely where the database says.")
-            )  # fmt: skip
+            why = "Anycast, cloud or router addresses are rarely where the database says."
+            found.append(make("003", "Geolocation is unreliable for this range", unreliable, why))
         return found
 
     # ---- LLM side ----------------------------------------------------------
@@ -228,10 +245,14 @@ class GeoTool(Tool[GeoInputs]):
         ]
         if any(not any(abs(a - la) < 0.01 and abs(b - lo) < 0.01 for la, lo in known) for a, b in coords):
             return VerificationStatus.REFUTED
-        claimed = set(_ASN.findall(text))
+        claimed = {int(n) for n in _ASN.findall(text)}
         if not claimed:
             return None
-        allowed = {str(f.value["asn"]) for f in report.facts if f.kind in ("asn", "geo_reading") and isinstance(f.value, dict) and f.value.get("asn")}
+        allowed = {
+            int(f.value["asn"])
+            for f in report.facts
+            if f.kind in ("asn", "geo_reading") and isinstance(f.value, dict) and isinstance(f.value.get("asn"), int)
+        }
         for ref in claim.evidence_refs:
-            allowed |= set(_ASN.findall(raw.untrusted_strings.get(ref, "")))
+            allowed |= {int(n) for n in _ASN.findall(raw.untrusted_strings.get(ref, ""))}
         return VerificationStatus.VERIFIED if claimed <= allowed else VerificationStatus.REFUTED

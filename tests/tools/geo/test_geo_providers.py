@@ -1,10 +1,13 @@
 import json
+import logging
 from pathlib import Path
 
 import httpx
 import pytest
 import respx
+from pydantic import SecretStr
 
+from gva.settings import GeoSettings, load_settings
 from gva.tools.geo.models import GeoReading
 from gva.tools.geo.providers import (
     GeoProvider,
@@ -102,7 +105,8 @@ def test_missing_fields_become_none():
 
 
 @pytest.mark.parametrize(
-    ("lat", "lon"), [(91, 10), (10, 181), ("x", "y"), (float("nan"), 5), (None, 5), (0, 0), ("0", "0"), (float("inf"), 1)]
+    ("lat", "lon"),
+    [(91, 10), (10, 181), ("x", "y"), (float("nan"), 5), (None, 5), (0, 0), ("0", "0"), (float("inf"), 1)],
 )
 def test_bad_coordinates_discarded(lat, lon):
     reading = GeoReading(source="s", country_code="de", lat=lat, lon=lon)
@@ -126,14 +130,38 @@ def test_bad_asn_dropped(asn):
 
 
 def test_bad_country_codes_dropped():
-    assert all(GeoReading(source="s", country_code=c).country_code is None for c in ("", "USA", "1", "<script>", None, 5))
+    bad = ("", "USA", "1", "<script>", None, 5)
+    assert all(GeoReading(source="s", country_code=c).country_code is None for c in bad)
 
 
 def test_internetdata_loc_string():
     assert InternetDataProvider().parse({"loc": "50.1,8.6", "country": "de"}).lat == 50.1
 
 
-def test_available_providers_follow_keys():
-    names = [p.name for p in GeoProvider.available({})]
-    assert names == ["internetdata", "ip2location"]
-    assert [p.name for p in GeoProvider.available({"GEOIP_API_KEY": "k"})][0] == "ipgeolocation"
+def test_available_providers_follow_settings_keys():
+    assert [p.name for p in GeoProvider.available(None)] == ["internetdata", "ip2location"]
+    assert [p.name for p in GeoProvider.available(GeoSettings())] == ["internetdata", "ip2location"]
+    assert [p.name for p in GeoProvider.available(GeoSettings(geoip_api_key=SecretStr("")))][0] == "internetdata"
+    providers = GeoProvider.available(GeoSettings(geoip_api_key=SecretStr("k"), ip2location_api_key=SecretStr("j")))
+    assert [p.name for p in providers] == ["ipgeolocation", "internetdata", "ip2location"]
+    assert all(p.api_key is None or isinstance(p.api_key, SecretStr) for p in providers)
+    assert "k" not in repr(providers[0].api_key)
+
+
+def test_legacy_env_names_reach_geo_settings(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)  # no stray .env or gva.toml
+    monkeypatch.delenv("GVA_GEO__GEOIP_API_KEY", raising=False)
+    monkeypatch.setenv("GEOIP_API_KEY", "legacy-key")
+    providers = GeoProvider.available(load_settings().geo)
+    assert providers[0].name == "ipgeolocation" and providers[0].secret() == "legacy-key"
+
+
+@respx.mock
+async def test_request_log_never_holds_the_key(caplog):
+    respx.get("https://api.ipgeolocation.io/ipgeo").respond(200, text=(FIX / "ipgeolocation_ok.json").read_text())
+    respx.get("https://api.ip2location.io/").respond(200, text=(FIX / "ip2location_ok.json").read_text())
+    with caplog.at_level(logging.DEBUG):
+        await lookup(IpGeolocationProvider(KEY))
+        await lookup(Ip2LocationProvider(KEY))
+    assert "api.ipgeolocation.io" in caplog.text and "api.ip2location.io" in caplog.text
+    assert KEY not in caplog.text

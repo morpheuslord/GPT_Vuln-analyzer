@@ -2,17 +2,47 @@
 
 from __future__ import annotations
 
-import os
+import logging
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import httpx
+from pydantic import SecretStr
 
 from gva.errors import GVAError
 from gva.tools.geo.models import GeoReading
 
+if TYPE_CHECKING:
+    from gva.settings import GeoSettings
+
 MAX_BODY = 1024 * 1024
+
+
+class QueryRedactingFilter(logging.Filter):
+    """Strips query strings from URLs in httpx's request log lines.
+
+    Two geo sources only take their API key as a query parameter, and httpx logs every request URL
+    at INFO. This filter rewrites the logged URL to scheme, host and path, so a key never lands in
+    a log file whatever level the user runs at.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and any(isinstance(a, httpx.URL) for a in record.args):
+            record.args = tuple(
+                a.copy_with(query=None, fragment=None) if isinstance(a, httpx.URL) else a for a in record.args
+            )
+        return True
+
+    @classmethod
+    def install(cls, logger_name: str = "httpx") -> None:
+        """Attach one filter to the named logger. Calling it again does nothing."""
+        target = logging.getLogger(logger_name)
+        if not any(isinstance(f, cls) for f in target.filters):
+            target.addFilter(cls())
+
+
+QueryRedactingFilter.install()
 
 
 class GeoSourceError(GVAError):
@@ -30,8 +60,13 @@ class GeoProvider(ABC):
     name: ClassVar[str]
     timeout: ClassVar[float] = 15.0
 
-    def __init__(self, api_key: str | None = None) -> None:
-        self.api_key = api_key
+    def __init__(self, api_key: SecretStr | str | None = None) -> None:
+        """Keep the key as a ``SecretStr``; its value is read only when a request is built."""
+        self.api_key = SecretStr(api_key) if isinstance(api_key, str) else api_key
+
+    def secret(self) -> str | None:
+        """The plain key, for the moment a request is sent. Never store or log the result."""
+        return self.api_key.get_secret_value() if self.api_key is not None else None
 
     @abstractmethod
     def request(self, ip: str) -> tuple[str, dict[str, str]]:
@@ -73,12 +108,17 @@ class GeoProvider(ABC):
         return next((payload[n] for n in names if payload.get(n) not in (None, "")), None)
 
     @classmethod
-    def available(cls, env: Mapping[str, str] | None = None) -> list[GeoProvider]:
-        """Every usable provider. The keyless ones are always included; keyed ones need their key."""
-        env = os.environ if env is None else env
-        providers: list[GeoProvider] = [InternetDataProvider(), Ip2LocationProvider(env.get("IP2LOCATION_API_KEY"))]
-        if env.get("GEOIP_API_KEY"):
-            providers.insert(0, IpGeolocationProvider(env["GEOIP_API_KEY"]))
+    def available(cls, settings: GeoSettings | None = None) -> list[GeoProvider]:
+        """Every usable provider. The keyless ones are always included; keyed ones need their key.
+
+        Keys come from ``Settings.geo`` (``GVA_GEO__*`` or the 2.x names ``GEOIP_API_KEY`` and
+        ``IP2LOCATION_API_KEY``) and stay ``SecretStr`` until a request is sent.
+        """
+        geoip = settings.geoip_api_key if settings is not None else None
+        ip2location = settings.ip2location_api_key if settings is not None else None
+        providers: list[GeoProvider] = [InternetDataProvider(), Ip2LocationProvider(ip2location)]
+        if geoip is not None and geoip.get_secret_value():
+            providers.insert(0, IpGeolocationProvider(geoip))
         return providers
 
 
@@ -88,7 +128,7 @@ class IpGeolocationProvider(GeoProvider):
     name = "ipgeolocation"
 
     def request(self, ip: str) -> tuple[str, dict[str, str]]:
-        return "https://api.ipgeolocation.io/ipgeo", {"apiKey": self.api_key or "", "ip": ip}
+        return "https://api.ipgeolocation.io/ipgeo", {"apiKey": self.secret() or "", "ip": ip}
 
     def parse(self, payload: dict[str, Any]) -> GeoReading:
         return GeoReading(
@@ -134,8 +174,8 @@ class Ip2LocationProvider(GeoProvider):
 
     def request(self, ip: str) -> tuple[str, dict[str, str]]:
         params = {"ip": ip}
-        if self.api_key:
-            params["key"] = self.api_key
+        if key := self.secret():
+            params["key"] = key
         return "https://api.ip2location.io/", params
 
     def parse(self, payload: dict[str, Any]) -> GeoReading:

@@ -109,3 +109,10 @@ class GeoVerdict(BaseModel):
     reasons: list[str] = []
     # True when sources answered but disagreed, so precision was dropped on purpose.
     lowered: bool = False
+
+    def cap_at_country(self, reason: str) -> None:
+        """Drop a city-level verdict to its country, for ranges (anycast, cloud, routers) where cities mislead."""
+        if self.level == "city":
+            self.level = "country"
+            self.city = self.lat = self.lon = None
+            self.reasons.append(reason)
