@@ -6,9 +6,10 @@ carry derived numbers and fixed rule text, never the password or any fragment of
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from importlib import resources
 from pathlib import Path
+from typing import BinaryIO
 
 from pydantic import BaseModel
 from zxcvbn import zxcvbn
@@ -18,7 +19,32 @@ from gva.errors import ConfigError
 
 ZXCVBN_MAX_CHARS = 72  # zxcvbn slows down sharply on long input, and 72 characters is far past "strong"
 MAX_CONTEXT_WORDS = 20
-MAX_EXTRA_BLOCKLIST = 20_000_000
+MAX_EXTRA_BLOCKLIST = 5_000_000  # about half a gigabyte of memory as a set; larger corpora need a real store
+MAX_BLOCKLIST_WORD = 256
+
+
+class WordFile:
+    """Reads a word-per-line file (wordlist, blocklist) safely.
+
+    Lines are read in bounded pieces, so a binary file without newlines or one enormous line
+    is skipped piece by piece instead of being loaded into memory whole.
+    """
+
+    @staticmethod
+    def lines(handle: BinaryIO, max_bytes: int) -> Iterator[bytes]:
+        """Yield each line without its line ending; lines longer than ``max_bytes`` are skipped."""
+        while True:
+            line = handle.readline(max_bytes + 2)
+            if not line:
+                return
+            if not line.endswith(b"\n") and len(line) > max_bytes:
+                # Read past the rest of an over-long line in bounded pieces.
+                while line and not line.endswith(b"\n"):
+                    line = handle.readline(64 * 1024)
+                continue
+            word = line.rstrip(b"\r\n")
+            if len(word) <= max_bytes:
+                yield word
 
 
 class Blocklist:
@@ -35,11 +61,14 @@ class Blocklist:
         if extra is not None:
             if not extra.is_file():
                 raise ConfigError(f"blocklist file not found: {extra.name}")
-            with extra.open(encoding="utf-8", errors="replace") as handle:
-                for count, line in enumerate(handle, start=1):
-                    if count > MAX_EXTRA_BLOCKLIST:
-                        raise ConfigError(f"blocklist file has more than {MAX_EXTRA_BLOCKLIST} lines")
-                    blocklist._words.add(line.strip().casefold())
+            try:
+                with extra.open("rb") as handle:
+                    for count, line in enumerate(WordFile.lines(handle, MAX_BLOCKLIST_WORD), start=1):
+                        if count > MAX_EXTRA_BLOCKLIST:
+                            raise ConfigError(f"blocklist file has more than {MAX_EXTRA_BLOCKLIST} lines")
+                        blocklist._words.add(line.decode("utf-8", "replace").strip().casefold())
+            except OSError as exc:
+                raise ConfigError(f"blocklist file cannot be read: {extra.name} ({type(exc).__name__})") from None
             blocklist._words.discard("")
         return blocklist
 

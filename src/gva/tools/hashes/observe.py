@@ -20,7 +20,7 @@ from gva.tools.hashes.strength import Blocklist, NistPolicy, StrengthEstimator, 
 if TYPE_CHECKING:
     from gva.tools.hashes.tool import HashesInput
 
-MAX_HASH_FILE = 256 * 1024 * 1024
+MAX_HASH_FILE = 64 * 1024 * 1024
 MAX_PASSWORD_FILE = 16 * 1024 * 1024
 MAX_PASSWORDS_RATED = 20_000
 
@@ -36,17 +36,22 @@ class HashObservation(BaseModel):
 
 
 class PasswordObservation(BaseModel):
+    """One rated password: its line number and derived numbers only."""
+
     line_no: int
     strength: StrengthFeatures
     nist_rules: list[str] = []
 
 
 class HashesObservation(BaseModel):
+    """Everything ``collect`` keeps. Holds no hash, salt, password or username by construction."""
+
     file: str | None = None
     passwords_file: str | None = None
     entries: int = 0
     locked: int = 0
     oversized: int = 0
+    over_limit: int = 0
     unrecognised: list[int] = Field(default_factory=list)
     unrecognised_count: int = 0
     hashes: list[HashObservation] = []
@@ -79,19 +84,30 @@ class HashCollector:
 
     @staticmethod
     def read_text(path: Path, limit: int) -> str:
-        if not path.exists():
-            raise ConfigError(f"{path.name}: file not found")
-        if not path.is_file():
-            raise ConfigError(f"{path.name}: not a regular file")
-        if path.stat().st_size > limit:
+        """Read a regular file of at most ``limit`` bytes as text; anything else is a ``ConfigError``.
+
+        The cap applies to the bytes actually read, so special files and files that grow after
+        the check cannot get past it. Error messages name the file, never its contents.
+        """
+        try:
+            if not path.exists():
+                raise ConfigError(f"{path.name}: file not found")
+            if not path.is_file():
+                raise ConfigError(f"{path.name}: not a regular file")
+            with path.open("rb") as handle:
+                data = handle.read(limit + 1)
+        except OSError as exc:
+            raise ConfigError(f"{path.name}: cannot be read ({type(exc).__name__})") from None
+        if len(data) > limit:
             raise ConfigError(f"{path.name}: larger than {limit // (1024 * 1024)} MiB")
-        return path.read_bytes().decode("utf-8", errors="replace")
+        return data.decode("utf-8", errors="replace")
 
     def _hashes(self, inputs: HashesInput, obs: HashesObservation, blocklist: Blocklist, policy: NistPolicy) -> None:
         assert inputs.hashes_file is not None
         obs.file = inputs.hashes_file.name
         read = HashFileReader().read(self.read_text(inputs.hashes_file, MAX_HASH_FILE))
         obs.locked, obs.oversized, obs.entries = read.locked, read.oversized, len(read.entries)
+        obs.over_limit = read.over_limit
         shared = Counter((e.raw, e.salt) for e in read.entries)
         recognised = []
         for entry in read.entries:

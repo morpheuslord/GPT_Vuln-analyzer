@@ -15,6 +15,8 @@ MIGRATE = "Migrate to argon2id (at least m=19 MiB, t=2, p=1) with a unique salt 
 
 
 class WeakAssessment(BaseModel):
+    """One weakness of a scheme: the GVA rule, how bad it is and why, in fixed text."""
+
     rule_id: str
     severity: Severity
     reason: str
@@ -37,8 +39,15 @@ class SchemeCatalog:
     ARGON2_FLOORS = ((19_456, 2), (46_080, 1), (12_288, 3), (9_216, 4), (7_168, 5))
     SHA_CRYPT_FLOOR = 100_000  # a GVA heuristic: OWASP gives no figure for SHA-crypt
     BCRYPT_FLOOR = 10
+    # Schemes with a cost factor the operator can raise. Everything else fails the NIST
+    # SP 800-63B-4 ask for "a salt and a cost factor", whatever else is wrong with it.
+    TUNABLE = frozenset(
+        {"bcrypt", "argon2id", "argon2i", "argon2d", "scrypt", "scrypt-crypt", "yescrypt", "sha512crypt",
+         "sha256crypt", "phpass", "pbkdf2-sha1", "pbkdf2-sha256", "pbkdf2-sha512"}
+    )  # fmt: skip
 
     def assess(self, candidate: HashCandidate) -> list[WeakAssessment]:
+        """Every weakness of this scheme and its parameters; an empty list means none found."""
         scheme = candidate.scheme
         found: list[WeakAssessment] = []
         if candidate.params_invalid:
@@ -64,6 +73,14 @@ class SchemeCatalog:
                 WeakAssessment(
                     rule_id="GVA-HASH-004", severity=self.LEGACY[scheme],
                     reason=f"{scheme} is a legacy scheme that is cheap to attack or limits password length.",
+                )
+            )  # fmt: skip
+        if scheme not in self.TUNABLE:
+            found.append(
+                WeakAssessment(
+                    rule_id="GVA-HASH-005", severity=Severity.LOW,
+                    reason=f"{scheme} has no adjustable cost factor. NIST SP 800-63B-4 asks for a salted password "
+                    "hashing scheme with a cost factor set as high as practical.",
                 )
             )  # fmt: skip
         if not candidate.params_invalid:

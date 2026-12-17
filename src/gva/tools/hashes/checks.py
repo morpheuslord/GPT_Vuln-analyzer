@@ -61,8 +61,10 @@ class HashReportBuilder:
             warnings.append(f"{count} line(s) were not recognised as hashes (for example lines {listed})")
         if obs.oversized:
             warnings.append(f"{obs.oversized} line(s) longer than 4096 characters were skipped")
+        if obs.over_limit:
+            skipped.append(f"{obs.over_limit} hash line(s) were over the entry limit and not analysed")
         if obs.passwords_skipped:
-            skipped.append(f"{obs.passwords_skipped} passwords beyond the first 20000 were not rated")
+            skipped.append(f"{obs.passwords_skipped} passwords over the rating limit were not rated")
         return DeterministicReport(
             tool="hashes",
             subject=raw.subject,

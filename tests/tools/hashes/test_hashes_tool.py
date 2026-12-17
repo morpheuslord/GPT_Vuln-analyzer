@@ -154,3 +154,22 @@ def test_spec_and_recheck():
     assert tool.spec.name == "hashes" and tool.spec.tier.value == "passive"
     assert tool.llm_tools(None, None) == []
     assert "Do not guess" in tool.instructions()
+
+
+async def test_file_size_cap_counts_bytes_read(tmp_path, monkeypatch):
+    from gva.tools.hashes import observe
+
+    monkeypatch.setattr(observe, "MAX_HASH_FILE", 64)
+    path = write(tmp_path, "h.txt", [md5(str(n)) for n in range(5)])
+    with pytest.raises(ConfigError, match="larger than"):
+        await run(hashes_file=path)
+
+
+async def test_entries_past_the_cap_are_counted_in_checks_skipped(tmp_path, monkeypatch):
+    from gva.tools.hashes import identify
+
+    monkeypatch.setattr(identify, "MAX_ENTRIES", 2)
+    path = write(tmp_path, "h.txt", [md5(str(n)) for n in range(5)])
+    _, _, report = await run(hashes_file=path)
+    assert report.fact("summary").value["recognised"] == 2
+    assert any("3 hash line(s)" in s for s in report.checks_skipped)

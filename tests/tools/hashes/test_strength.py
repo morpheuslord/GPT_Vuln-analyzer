@@ -54,8 +54,16 @@ def test_missing_or_hostile_extra_file_raises_config_error(tmp_path):
     with pytest.raises(ConfigError):
         Blocklist.load(tmp_path)
     binary = tmp_path / "bin.txt"
-    binary.write_bytes(b"\xff\xfe\x00\x01\n\x80abc\n")
-    assert "abc" in Blocklist.load(binary)
+    binary.write_bytes(b"\xff\xfe\x00\x01\nabc\n" + b"\x80" * 300_000 + b"\ntail\n")
+    loaded = Blocklist.load(binary)
+    assert "abc" in loaded and "tail" in loaded
+    assert len(loaded) == len(Blocklist.load()) + 3  # the 300 kB line is skipped, not stored
+
+
+def test_extra_blocklist_without_newlines_is_read_in_bounded_pieces(tmp_path):
+    blob = tmp_path / "blob.bin"
+    blob.write_bytes(b"\x00" * 2_000_000)
+    assert len(Blocklist.load(blob)) == len(Blocklist.load())
 
 
 def test_non_string_membership_is_false():

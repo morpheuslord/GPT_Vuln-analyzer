@@ -128,7 +128,9 @@ def test_scheme_weakness_rules():
     assert assess(SAMPLES["md5"]) >= {"GVA-HASH-001", "GVA-HASH-002"}
     assert "GVA-HASH-004" in assess(SAMPLES["md5crypt"])
     assert assess(SAMPLES["argon2id"]) == set()
-    assert assess("{SSHA}" + "a" * 40) == {"GVA-HASH-001"}
+    assert assess("{SSHA}" + "a" * 40) == {"GVA-HASH-001", "GVA-HASH-005"}
+    assert "GVA-HASH-005" in assess(SAMPLES["md5crypt"])
+    assert "GVA-HASH-005" not in assess(SAMPLES["bcrypt"])
     lm = SchemeCatalog().assess(HashIdentifier().identify(HashEntry(line_no=1, raw="a" * 32, hint="lm"))[0])
     assert max(a.severity for a in lm) == Severity.CRITICAL
 
@@ -148,3 +150,31 @@ def test_cost_threshold_boundaries():
 
 def test_invalid_params_give_malformed_rule_only():
     assert assess("$2b$99$" + "a" * 53) == {"GVA-HASH-006"}
+
+
+def test_nested_crypt_wrappers_do_not_recurse():
+    assert identify("{CRYPT}" * 600 + SAMPLES["md5crypt"]) == []
+    assert identify("{crypt}" + SAMPLES["md5crypt"])[0].scheme == "md5crypt"
+
+
+def test_negative_or_junk_rounds_are_invalid_not_defaulted():
+    for rounds in ("-5", "abc", "", "\u00b2", "\u0661\u0662"):
+        candidate = identify(f"$6$rounds={rounds}$saltsalt$" + C64)[0]
+        assert candidate.scheme == "sha512crypt" and candidate.params_invalid and candidate.params == {}
+
+
+def test_non_ascii_digits_are_not_costs():
+    assert identify("$2b$\u0661\u0662$" + "a" * 53) == []
+
+
+def test_django_without_salt_is_unsalted():
+    assert identify("sha1$$" + "a" * 40)[0].salted is False
+    assert identify("sha1$abc$" + "a" * 40)[0].salted is True
+
+
+def test_reader_caps_entries(monkeypatch):
+    from gva.tools.hashes import identify as identify_module
+
+    monkeypatch.setattr(identify_module, "MAX_ENTRIES", 3)
+    result = HashFileReader().read("\n".join(SAMPLES["md5"] for _ in range(10)))
+    assert len(result.entries) == 3 and result.over_limit == 7

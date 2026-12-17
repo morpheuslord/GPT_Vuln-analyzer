@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pydantic import BaseModel, Field
 
 MAX_HASH_CHARS = 4096
+MAX_ENTRIES = 200_000  # every entry becomes an observation; past this the rest is only counted
 HEX = re.compile(r"^[0-9a-fA-F]+$")
 B64 = r"[./A-Za-z0-9+]"
 PHPASS_ALPHABET = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
@@ -43,9 +44,12 @@ class HashEntry(BaseModel):
 
 
 class ReadResult(BaseModel):
+    """Entries read from a hash file, plus counts of the lines that were not kept."""
+
     entries: list[HashEntry] = []
     locked: int = 0
     oversized: int = 0
+    over_limit: int = 0
 
 
 class HashCandidate(BaseModel):
@@ -73,6 +77,9 @@ class HashFileReader:
             if len(line) > MAX_HASH_CHARS:
                 result.oversized += 1
                 continue
+            if len(result.entries) >= MAX_ENTRIES:
+                result.over_limit += 1
+                continue
             self._read_line(line, line_no, result)
         return result
 
@@ -98,25 +105,34 @@ class HashFileReader:
 
 def _int(text: str) -> int | None:
     """Parse a cost value; absurdly long numbers become ``None`` instead of huge integers."""
-    return int(text) if text.isdigit() and len(text) <= 12 else None
+    return int(text) if text.isascii() and text.isdigit() and len(text) <= 12 else None
 
 
 class HashIdentifier:
     """Ranks the schemes a hash string could be."""
 
+    def __init__(self) -> None:
+        self._table = self._rules()
+
     def identify(self, entry: HashEntry) -> list[HashCandidate]:
         if entry.hint:
             return [HashCandidate(scheme=entry.hint, confidence=0.95, salted=False)]
-        raw = entry.raw
-        found = self._by_prefix(raw)
+        return self._identify(entry.raw, entry.salt is not None, unwrap=True)
+
+    def _identify(self, raw: str, salted: bool, unwrap: bool) -> list[HashCandidate]:
+        # ``unwrap`` allows one LDAP {CRYPT} wrapper; nested wrappers are not a real format and
+        # would otherwise recurse once per wrapper.
+        found = self._by_prefix(raw, unwrap)
         if not found:
-            found = self._raw_hex(raw, entry.salt is not None)
+            found = self._raw_hex(raw, salted)
         if not found and re.fullmatch(r"[./0-9A-Za-z]{13}", raw):
             found = [HashCandidate(scheme="descrypt", confidence=0.7, salted=True)]
         return sorted(found, key=lambda c: -c.confidence)
 
-    def _by_prefix(self, raw: str) -> list[HashCandidate]:
-        for pattern, build in self._rules():
+    def _by_prefix(self, raw: str, unwrap: bool) -> list[HashCandidate]:
+        if raw[:7].upper() == "{CRYPT}":
+            return self._identify(raw[7:], False, unwrap=False) if unwrap else []
+        for pattern, build in self._table:
             match = pattern.match(raw)
             if match:
                 return build(match)
@@ -142,17 +158,19 @@ class HashIdentifier:
             (rf"^\$y\${crypt64}+\${crypt64}*\${crypt64}+$", lambda m: [self._plain("yescrypt", True)]),
             (rf"^\$scrypt\$ln=(\d+),r=(\d+),p=(\d+)\$[./A-Za-z0-9+=]+\$[./A-Za-z0-9+=]+$", self._scrypt),
             (rf"^\$7\${crypt64}+$", lambda m: [self._plain("scrypt-crypt", True)]),
-            (rf"^\$6\$(?:rounds=(\d+)\$)?[^$]{{0,16}}\${crypt64}{{86}}$", lambda m: self._rounds("sha512crypt", m)),
-            (rf"^\$5\$(?:rounds=(\d+)\$)?[^$]{{0,16}}\${crypt64}{{43}}$", lambda m: self._rounds("sha256crypt", m)),
+            (rf"^\$6\$(?:rounds=([^$]*)\$)?[^$]{{0,16}}\${crypt64}{{86}}$", lambda m: self._rounds("sha512crypt", m)),
+            (rf"^\$5\$(?:rounds=([^$]*)\$)?[^$]{{0,16}}\${crypt64}{{43}}$", lambda m: self._rounds("sha256crypt", m)),
             (rf"^\$1\$[^$]{{0,8}}\${crypt64}{{22}}$", lambda m: [self._plain("md5crypt", True)]),
             (rf"^\$apr1\$[^$]{{0,8}}\${crypt64}{{22}}$", lambda m: [self._plain("apr1", True)]),
             (rf"^\$[PH]\$([./0-9A-Za-z]){crypt64}{{8}}{crypt64}{{22}}$", self._phpass),
             (rf"^\$pbkdf2(?:-(sha1|sha256|sha512))?\$(\d+)\${B64}+\${B64}+$", self._pbkdf2),
             (r"^pbkdf2_(sha1|sha256)\$(\d+)\$[^$]+\$[A-Za-z0-9+/=]+$", self._pbkdf2),
-            (r"^(md5|sha1)\$[^$]*\$[0-9a-f]{32,40}$", lambda m: [self._plain(f"django-{m.group(1)}", True, 0.9)]),
+            (r"^(md5|sha1)\$([^$]*)\$[0-9a-f]{32,40}$",
+             lambda m: [self._plain(f"django-{m.group(1)}", bool(m.group(2)), 0.9)]),
             (r"^\{([A-Za-z0-9-]+)\}(.+)$", self._ldap),
         ]
-        return [(re.compile(pattern), build) for pattern, build in table]
+        # ASCII mode: \d must not match other scripts' digits, which int() would then have to parse.
+        return [(re.compile(pattern, re.ASCII), build) for pattern, build in table]
 
     @staticmethod
     def _plain(scheme: str, salted: bool | None, confidence: float = 0.98) -> HashCandidate:
@@ -210,10 +228,9 @@ class HashIdentifier:
             )
         ]  # fmt: skip
 
-    def _ldap(self, m: re.Match[str]) -> list[HashCandidate]:
+    @staticmethod
+    def _ldap(m: re.Match[str]) -> list[HashCandidate]:
         tag = m.group(1).upper()
-        if tag == "CRYPT":
-            return self.identify(HashEntry(line_no=0, raw=m.group(2)))
         if tag in LDAP_SCHEMES:
             scheme, salted = LDAP_SCHEMES[tag]
             return [HashCandidate(scheme=f"ldap-{scheme}", confidence=0.95, salted=salted)]

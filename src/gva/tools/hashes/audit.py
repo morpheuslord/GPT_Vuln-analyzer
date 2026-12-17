@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import multiprocessing
 import re
 import time
 from collections.abc import Iterator, Sequence
@@ -22,13 +23,14 @@ from pydantic import BaseModel
 
 from gva.errors import ConfigError
 from gva.tools.hashes.identify import HashCandidate, HashEntry
-from gva.tools.hashes.strength import Blocklist, NistPolicy, StrengthEstimator, StrengthFeatures
+from gva.tools.hashes.strength import Blocklist, NistPolicy, StrengthEstimator, StrengthFeatures, WordFile
 
 DIGESTS = frozenset({"md5", "sha1", "sha224", "sha256", "sha384", "sha512"})
 PBKDF2_DIGESTS = {"pbkdf2-sha1": "sha1", "pbkdf2-sha256": "sha256", "pbkdf2-sha512": "sha512"}
 MAX_PBKDF2_ITERATIONS = 5_000_000
+MAX_BCRYPT_COST = 14  # each step doubles the work; cost 31 would take days per word
+MAX_WORD_BYTES = 256  # longer lines are not passwords anyone types; they are skipped, never buffered
 CHUNK_WORDS = 5000
-DEADLINE_CHECK_EVERY = 8
 
 
 @dataclass
@@ -38,7 +40,13 @@ class _Hit:
 
 
 class _Matcher:
-    """Something that can tell which targets a candidate word opens."""
+    """Something that can tell which targets a candidate word opens.
+
+    ``slow`` matchers (key-stretching schemes) check the deadline before every call, so one
+    expensive hash cannot carry the audit far past its time limit.
+    """
+
+    slow = False
 
     def hits(self, word: bytes) -> list[int]:
         raise NotImplementedError
@@ -83,6 +91,8 @@ class _Salted(_Matcher):
 
 
 class _Pbkdf2(_Matcher):
+    slow = True
+
     def __init__(self, index: int, digest: str, iterations: int, salt: bytes, expected: bytes) -> None:
         self.index, self.digest, self.iterations, self.salt, self.expected = index, digest, iterations, salt, expected
 
@@ -95,6 +105,8 @@ class _Pbkdf2(_Matcher):
 
 
 class _Bcrypt(_Matcher):
+    slow = True
+
     def __init__(self, index: int, encoded: bytes) -> None:
         self.index, self.encoded = index, encoded
 
@@ -112,16 +124,21 @@ class _Bcrypt(_Matcher):
 
 def _scan_chunk(
     words: list[bytes], start_rank: int, matchers: list[_Matcher], deadline: float
-) -> tuple[dict[int, _Hit], bool]:
-    """Try every word against every matcher. Returns hits by target index and whether time ran out."""
+) -> tuple[dict[int, _Hit], int, bool]:
+    """Try every word against every matcher.
+
+    Returns hits by target index, how many words were fully tried, and whether time ran out.
+    """
     found: dict[int, _Hit] = {}
     for offset, word in enumerate(words):
-        if offset % DEADLINE_CHECK_EVERY == 0 and time.monotonic() > deadline:
-            return found, True
+        if time.monotonic() > deadline:
+            return found, offset, True
         for matcher in matchers:
+            if matcher.slow and time.monotonic() > deadline:
+                return found, offset, True
             for index in matcher.hits(word):
                 found.setdefault(index, _Hit(start_rank + offset, word))
-    return found, False
+    return found, len(words), False
 
 
 class AuditOutcome(BaseModel):
@@ -160,24 +177,28 @@ class WordlistAuditor:
         if not wordlist.is_file():
             raise ConfigError(f"wordlist not found: {wordlist.name}")
         self.wordlist = wordlist
-        self.workers = max(1, workers)
+        self.workers = min(max(1, workers), 16)
         self.max_candidates = max_candidates
         self.max_seconds = max_seconds
         self.estimator = estimator or StrengthEstimator()
         self.blocklist = blocklist or Blocklist.load()
         self.policy = policy or NistPolicy()
+        self._truncated = False  # set when the wordlist had more words than max_candidates
 
     def audit(self, items: Sequence[tuple[HashEntry, HashCandidate]]) -> AuditReport:
         """Audit ``(entry, best candidate)`` pairs. Results are keyed by position in ``items``."""
         report = AuditReport()
         matchers = self._build_matchers(items, report)
         if not matchers:
+            for index in range(len(items)):
+                report.outcomes.setdefault(index, AuditOutcome())
             return report
         deadline = time.monotonic() + self.max_seconds
         hits: dict[int, _Hit] = {}
         tried = 0
         timed_out = False
-        pool = ProcessPoolExecutor(max_workers=self.workers) if self.workers > 1 else None
+        self._truncated = False
+        pool = self._pool()
         try:
             for wave in self._waves():
                 if not matchers or timed_out:
@@ -187,8 +208,8 @@ class WordlistAuditor:
                     results = list(pool.map(_scan_chunk, *zip(*jobs, strict=True)))
                 else:
                     results = [_scan_chunk(*job) for job in jobs]
-                for (found, expired), (_, words) in zip(results, wave, strict=True):
-                    tried += len(words)
+                for found, done, expired in results:
+                    tried += done
                     timed_out = timed_out or expired
                     for index, hit in found.items():
                         if index not in hits or hit.rank < hits[index].rank:
@@ -200,13 +221,24 @@ class WordlistAuditor:
         report.candidates_tried = tried
         if timed_out:
             report.stopped = "time limit reached"
-        elif tried >= self.max_candidates:
+        elif self._truncated and matchers:
             report.stopped = "candidate limit reached"
+        # Reduce every hit to numbers now; the words are dropped with ``hits`` when this returns.
         for index, hit in hits.items():
             report.outcomes[index] = self._outcome(hit)
         for index in range(len(items)):
             report.outcomes.setdefault(index, AuditOutcome())
         return report
+
+    def _pool(self) -> ProcessPoolExecutor | None:
+        """A process pool for ``workers > 1``.
+
+        Spawned, not forked: the tool runs this from a worker thread, and forking a process
+        that has other threads can deadlock the child.
+        """
+        if self.workers <= 1:
+            return None
+        return ProcessPoolExecutor(max_workers=self.workers, mp_context=multiprocessing.get_context("spawn"))
 
     def _outcome(self, hit: _Hit) -> AuditOutcome:
         text = hit.word.decode("utf-8", "replace")
@@ -215,16 +247,19 @@ class WordlistAuditor:
         return AuditOutcome(cracked=True, guess_rank=hit.rank + 1, strength=features, nist_rules=nist)
 
     def _waves(self) -> Iterator[list[tuple[int, list[bytes]]]]:
-        """Stream the wordlist as waves of ``(first rank, words)`` chunks, one chunk per worker."""
+        """Stream the wordlist as waves of ``(first rank, words)`` chunks, one chunk per worker.
+
+        Ranks count non-empty candidate words from 0, so ``guess_rank`` is that count plus one.
+        """
         wave: list[tuple[int, list[bytes]]] = []
         words: list[bytes] = []
         rank = total = 0
         with self.wordlist.open("rb") as handle:
-            for line in handle:
-                word = line.rstrip(b"\r\n")
+            for word in WordFile.lines(handle, MAX_WORD_BYTES):
                 if not word:
                     continue
                 if total >= self.max_candidates:
+                    self._truncated = True
                     break
                 total += 1
                 words.append(word)
@@ -250,9 +285,13 @@ class WordlistAuditor:
                 reason = self._digest(index, entry, cand, sets, matchers)
             elif cand.scheme in PBKDF2_DIGESTS:
                 reason = self._pbkdf2(index, entry, cand, matchers)
+            elif cand.params_invalid:
+                reason = "its cost parameters are malformed"
             elif cand.scheme == "bcrypt":
                 if find_spec("bcrypt") is None:
                     reason = "the bcrypt module is not installed"
+                elif cand.params.get("cost", 99) > MAX_BCRYPT_COST:
+                    reason = f"bcrypt cost above {MAX_BCRYPT_COST} is too slow to audit"
                 else:
                     matchers.append(_Bcrypt(index, entry.raw.encode()))
             else:
@@ -290,8 +329,10 @@ class WordlistAuditor:
             else:  # Django: the salt is plain text, the hash is standard base64
                 _, _, salt_text, hash_text = entry.raw.split("$")
                 salt, expected = salt_text.encode(), base64.b64decode(hash_text, validate=True)
-        except (ValueError, base64.binascii.Error):
+        except ValueError:  # binascii.Error is a ValueError
             return "the PBKDF2 hash could not be decoded"
+        if not 8 <= len(expected) <= 128:
+            return "the PBKDF2 hash has an implausible length"
         out.append(_Pbkdf2(index, PBKDF2_DIGESTS[cand.scheme], iterations, salt, expected))
         return None
 

@@ -157,3 +157,33 @@ def test_no_socket_use(tmp_path, monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", refuse)
     monkeypatch.setattr(socket, "create_connection", refuse)
     assert auditor(tmp_path).audit([pair(md5(b"echo"))]).outcomes[0].cracked
+
+
+def test_expensive_or_malformed_hashes_are_skipped_not_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(audit_module, "find_spec", lambda name: object())
+    slow = pair("$2b$31$" + "a" * 53)
+    broken = pair("$6$rounds=-5$saltsalt$" + "a" * 86)
+    report = auditor(tmp_path).audit([slow, broken])
+    assert "too slow" in report.outcomes[0].skipped_reason
+    assert "malformed" in report.outcomes[1].skipped_reason
+    assert report.candidates_tried == 0
+
+
+def test_pbkdf2_with_implausible_length_skipped(tmp_path):
+    short = pair("pbkdf2_sha256$1000$saltsalt$" + base64.b64encode(b"abc").decode())
+    assert "length" in auditor(tmp_path).audit([short]).outcomes[0].skipped_reason
+
+
+def test_wordlist_without_newlines_or_with_huge_lines_is_bounded(tmp_path):
+    words = [b"\x00" * 3_000_000, b"bravo"]
+    report = auditor(tmp_path, words).audit([pair(md5(b"bravo"))])
+    assert report.outcomes[0].cracked and report.outcomes[0].guess_rank == 1
+    blob = tmp_path / "blob.bin"
+    blob.write_bytes(b"\xff" * 2_000_000)
+    report = WordlistAuditor(blob, confirm_ownership=True).audit([pair(md5(b"x"))])
+    assert report.candidates_tried == 0 and not report.outcomes[0].cracked
+
+
+def test_exhausted_wordlist_is_not_reported_as_a_limit(tmp_path):
+    report = auditor(tmp_path, max_candidates=len(WORDS)).audit([pair(md5(b"absent"))])
+    assert report.candidates_tried == len(WORDS) and report.stopped is None
