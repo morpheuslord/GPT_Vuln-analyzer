@@ -182,13 +182,16 @@ class FakeStandards:
 
 
 class FakeIntel:
-    """Knows exactly the identifiers it is given; ``broken=True`` makes every lookup fail."""
+    """Knows exactly the identifiers it is given; ``broken=True`` makes every lookup fail.
+    ``lookups`` counts the questions asked."""
 
     def __init__(self, *known: str, broken: bool = False) -> None:
         self.known = {item.upper() for item in known}
         self.broken = broken
+        self.lookups = 0
 
     def _has(self, identifier: str) -> bool:
+        self.lookups += 1
         if self.broken:
             raise IntelUnavailable("intel database is corrupt")
         return identifier.upper() in self.known
