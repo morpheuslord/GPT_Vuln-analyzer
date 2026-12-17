@@ -8,7 +8,7 @@ import typer
 from typer.testing import CliRunner
 
 from gva.core.findings import Finding
-from gva.errors import ConfigError, ScopeViolation
+from gva.errors import ConfigError, GVAError, ScopeViolation
 from gva.interfaces.cli.run import normalise_formats, parse_pairs, register
 from tests.workflow.conftest import Rig
 from tests.workflow.fakes import ListerTool, ProbeTool
@@ -16,6 +16,7 @@ from tests.workflow.fakes import ListerTool, ProbeTool
 
 class FakeConsole:
     lines: list[str] = []
+    errors: list[str] = []
     tables: list[list[Finding]] = []
 
     def __init__(self, no_color: bool = False, quiet: bool = False) -> None:
@@ -24,13 +25,18 @@ class FakeConsole:
     def message(self, text: str) -> None:
         FakeConsole.lines.append(text)
 
+    def error(self, text: str) -> None:
+        FakeConsole.errors.append(text)
+
     def finding_table(self, findings: list[Finding]) -> None:
         FakeConsole.tables.append(list(findings))
 
 
 @pytest.fixture
 def cli(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> Any:
-    FakeConsole.lines, FakeConsole.tables = [], []
+    FakeConsole.lines, FakeConsole.errors, FakeConsole.tables = [], [], []
+    monkeypatch.chdir(rig.tmp)  # report paths in the files are relative to the working directory
+    monkeypatch.delenv("GVA_MFA_TOKEN", raising=False)
     monkeypatch.setattr("gva.workflow.engine.WorkflowEngine", lambda settings, runner: rig.engine())
     monkeypatch.setattr("gva.interfaces.cli.app.build_runner", lambda settings: object())
     monkeypatch.setattr("gva.interfaces.cli.console.Console", FakeConsole)
@@ -47,7 +53,7 @@ def cli(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> Any:
 def write(rig: Rig, body: str = "") -> Path:
     path = rig.tmp / "w.yaml"
     path.write_text(
-        f"version: 1\nname: cli\nstate: {rig.tmp / 's.db'}\nreport: {{out_dir: {rig.tmp / 'o'}, formats: [json]}}\n"
+        "version: 1\nname: cli\nstate: s.db\nreport: {out_dir: o, formats: [json]}\n"
         "inputs: {domain: example.com}\n"
         "steps:\n  - {id: subs, tool: lister, with: {domain: '${{ inputs.domain }}'}}\n"
         "  - {id: live, tool: probe, needs: [subs], for_each: '${{ steps.subs.output.hosts }}', with: {host: '${{ item }}'}}\n"
@@ -109,9 +115,9 @@ def test_cycle_and_scope_problems_surface_before_running(rig: Rig, cli: Any) -> 
 
 def test_tool_crash_exits_three(rig: Rig, cli: Any) -> None:
     flaky = rig.tmp / "f.yaml"
-    flaky.write_text(f"version: 1\nname: f\nstate: {rig.tmp / 's.db'}\nsteps:\n  - {{id: a, tool: flaky, with: {{domain: example.com}}}}\n")
+    flaky.write_text("version: 1\nname: f\nstate: s.db\nsteps:\n  - {id: a, tool: flaky, with: {domain: example.com}}\n")
     result = cli(str(flaky), "--out-dir", str(rig.tmp / "o"))
-    assert result.exit_code == 3 and any("boom" in line for line in FakeConsole.lines)
+    assert result.exit_code == 3 and any("boom" in line for line in FakeConsole.errors)
 
 
 def test_parse_pairs_keeps_equals_in_values() -> None:
@@ -119,6 +125,39 @@ def test_parse_pairs_keeps_equals_in_values() -> None:
     assert parse_pairs(None) == {}
     with pytest.raises(ConfigError):
         parse_pairs(["=x"])
+    with pytest.raises(ConfigError, match="more than once"):
+        parse_pairs(["a=1", "a=2"])
+
+
+def test_mfa_token_from_environment_reaches_the_engine(rig: Rig, cli: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.workflow.fakes import IngestTool
+
+    monkeypatch.setenv("GVA_MFA_TOKEN", "778899")
+    path = rig.tmp / "i.yaml"
+    path.write_text("version: 1\nname: i\nstate: s.db\nreport: {out_dir: o}\nsteps: [{id: i, tool: ingest, with: {uri: 's3://b/'}}]\n")
+    assert cli(str(path)).exit_code == 0
+    assert IngestTool.tracker.calls[0].mfa_token.get_secret_value() == "778899"
+    assert all("778899" not in line for line in FakeConsole.lines + FakeConsole.errors)
+
+
+def test_ctrl_c_is_a_runtime_failure_not_exit_one(rig: Rig, cli: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    def interrupted(coro: Any) -> Any:
+        coro.close()
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("gva.interfaces.cli.run.asyncio.run", interrupted)
+    result = cli(str(write(rig)))
+    assert isinstance(result.exception, GVAError) and "interrupted" in str(result.exception)
+
+
+def test_absolute_paths_in_the_file_need_flags(rig: Rig, cli: Any) -> None:
+    path = rig.tmp / "abs.yaml"
+    path.write_text(f"version: 1\nname: a\nstate: {rig.tmp / 'x.db'}\nsteps: [{{id: a, tool: lister, with: {{domain: example.com}}}}]\n")
+    assert isinstance(cli(str(path)).exception, ConfigError)
+    ok = rig.tmp / "rel.yaml"
+    ok.write_text("version: 1\nname: a\nsteps: [{id: a, tool: lister, with: {domain: example.com}}]\n")
+    assert cli(str(ok), "--state", str(rig.tmp / "x.db"), "--out-dir", str(rig.tmp / "abs-out")).exit_code == 0
+    assert (rig.tmp / "abs-out").exists()
 
 
 def test_output_flag_overrides_report_formats(rig: Rig, cli: Any) -> None:

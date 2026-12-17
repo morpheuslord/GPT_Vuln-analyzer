@@ -10,26 +10,32 @@ Owned by workstream ``w9-workflow``.
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 from pathlib import Path
 from typing import Annotated, Any
 
 import typer
 
-from gva.errors import ConfigError
-from gva.settings import LLMMode, Settings
+from gva.errors import ConfigError, GVAError
+from gva.settings import LLMMode
 
 REPORT_FORMATS = ("json", "sarif", "markdown", "html")
+# Environment variable for the one-time MFA code, so it never has to appear on the command line.
+MFA_ENV = "GVA_MFA_TOKEN"
 
 
 def parse_pairs(pairs: list[str] | None) -> dict[str, Any]:
-    """Turn ``KEY=VALUE`` options into a dict; values stay text."""
+    """Turn ``KEY=VALUE`` options into a dict; values stay text. A key given twice is an error."""
     parsed: dict[str, Any] = {}
     for pair in pairs or []:
         key, sep, value = pair.partition("=")
-        if not sep or not key.strip():
-            raise ConfigError(f"input {pair!r} must look like KEY=VALUE")
-        parsed[key.strip()] = value
+        key = key.strip()
+        if not sep or not key:
+            raise ConfigError(f"input {pair[:80]!r} must look like KEY=VALUE")
+        if key in parsed:
+            raise ConfigError(f"input {key!r} is given more than once")
+        parsed[key] = value
     return parsed
 
 
@@ -71,6 +77,7 @@ def register(app: typer.Typer) -> None:
         # Imported here so `gva --help` stays fast and the module imports without the engine's extras.
         from gva.interfaces.cli import app as cli_app
         from gva.interfaces.cli.console import Console
+        from gva.settings import load_settings
         from gva.workflow.engine import WorkflowEngine
         from gva.workflow.schema import Workflow
 
@@ -79,18 +86,24 @@ def register(app: typer.Typer) -> None:
             Workflow.from_file(workflow), scope, state, out_dir, fail_on, fail_on_conflict, llm_mode, providers, output
         )
         inputs = parse_pairs(input_pairs)
-        settings = Settings()
+        if "mfa_token" not in inputs and os.environ.get(MFA_ENV):
+            inputs["mfa_token"] = os.environ[MFA_ENV]
+        settings = load_settings()
         engine = WorkflowEngine(settings, cli_app.build_runner(settings))
         if dry_run:
             for number, layer in enumerate(engine.plan(wf, inputs=inputs, allow_intrusive=allow_intrusive), 1):
                 console.message(f"layer {number}: {', '.join(layer)}")
             return
-        outcome = asyncio.run(
-            engine.run_detailed(wf, inputs=inputs, interactive=sys.stdin.isatty(), allow_intrusive=allow_intrusive)
-        )
+        try:
+            outcome = asyncio.run(
+                engine.run_detailed(wf, inputs=inputs, interactive=sys.stdin.isatty(), allow_intrusive=allow_intrusive)
+            )
+        except KeyboardInterrupt:
+            # Click would turn Ctrl-C into exit 1, which CI reads as "new findings". It is a runtime stop.
+            raise GVAError("the run was interrupted; nothing was recorded and no ingest cursor moved") from None
         console.finding_table(outcome.diff.new if outcome.diff is not None else outcome.result.ledger.findings)
         for step_id, message in outcome.result.errors.items():
-            console.message(f"step {step_id}: {message}")
+            console.error(f"step {step_id}: {message}")
         for path in outcome.report_paths:
             console.message(f"report: {path}")
         raise typer.Exit(int(outcome.exit_code))
