@@ -1,0 +1,64 @@
+# GVA triage for GitLab CI.
+#
+# Include it and add the stage it runs in:
+#
+#   include:
+#     - remote: https://raw.githubusercontent.com/morpheuslord/GPT_Vuln-analyzer/main/integrations/gitlab/gva.gitlab-ci.yml
+#   variables:
+#     GVA_WORKFLOW: ci/gva-workflow.yaml
+#
+# Pin the include to a release tag or commit rather than main so upstream changes cannot alter
+# your pipeline.
+#
+# Provider keys (OPENAI_API_KEY, ANTHROPIC_API_KEY, ...) and cloud credentials belong in masked,
+# protected CI/CD variables. GVA reads them from the environment and never writes them to disk.
+
+variables:
+  GVA_IMAGE_TAG: "3.0.0"
+  GVA_WORKFLOW: ""            # required: workflow YAML path in the repository
+  GVA_SCOPE: ""               # optional scope file; without one only passive tools run
+  GVA_PROVIDERS: ""           # comma-separated providers (openai, claude, gemini, ollama) or all; empty uses the defaults
+  GVA_LLM_MODE: "off"         # blind-reveal | seeded | off
+  GVA_FAIL_ON: "high"         # info | low | medium | high | critical
+  GVA_STATE_DIR: ".gva"
+  GVA_REPORT_DIR: "gva-report"
+  GVA_ALLOW_FINDINGS: "false" # "true" keeps the pipeline green when new findings are found
+
+.gva-base:
+  image:
+    name: ghcr.io/morpheuslord/gva:${GVA_IMAGE_TAG}
+    entrypoint: [""]
+  cache:
+    # State lives in the cache so the next pipeline on the same branch only reports what is new.
+    key: gva-state-${CI_PROJECT_ID}-${CI_COMMIT_REF_SLUG}
+    fallback_keys:
+      - gva-state-${CI_PROJECT_ID}-${CI_DEFAULT_BRANCH}
+    paths:
+      - ${GVA_STATE_DIR}/
+    when: always
+    policy: pull-push
+  script:
+    - |
+      if [ -z "$GVA_WORKFLOW" ]; then echo "Set GVA_WORKFLOW to your workflow file" >&2; exit 2; fi
+      set -- gva run "$GVA_WORKFLOW" --llm-mode "$GVA_LLM_MODE" --fail-on "$GVA_FAIL_ON" \
+        --output sarif --output json --output markdown \
+        --out-dir "$GVA_REPORT_DIR" --state "$GVA_STATE_DIR/state.db" --no-color
+      if [ -n "$GVA_SCOPE" ]; then set -- "$@" --scope "$GVA_SCOPE"; fi
+      if [ -n "$GVA_PROVIDERS" ]; then set -- "$@" --providers "$GVA_PROVIDERS"; fi
+      mkdir -p "$GVA_STATE_DIR" "$GVA_REPORT_DIR"
+      code=0
+      "$@" || code=$?
+      # Exit 1 means new findings at or above the threshold; the rest are real errors.
+      if [ "$code" -eq 1 ] && [ "$GVA_ALLOW_FINDINGS" = "true" ]; then code=0; fi
+      exit "$code"
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - ${GVA_REPORT_DIR}/*.sarif
+      - ${GVA_REPORT_DIR}/*.json
+      - ${GVA_REPORT_DIR}/*.md
+
+gva:
+  extends: .gva-base
+  stage: test

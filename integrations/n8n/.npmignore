@@ -1,0 +1,5 @@
+tests
+scripts
+src
+*.ts
+!dist/**

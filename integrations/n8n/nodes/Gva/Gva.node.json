@@ -1,0 +1,10 @@
+{
+  "node": "n8n-nodes-gva.gva",
+  "nodeVersion": "1.0",
+  "codexVersion": "1.0",
+  "categories": ["Development", "Utility"],
+  "resources": {
+    "credentialDocumentation": [{"url": "https://github.com/morpheuslord/GPT_Vuln-analyzer/tree/main/integrations/n8n"}],
+    "primaryDocumentation": [{"url": "https://github.com/morpheuslord/GPT_Vuln-analyzer/tree/main/integrations/n8n"}]
+  }
+}
