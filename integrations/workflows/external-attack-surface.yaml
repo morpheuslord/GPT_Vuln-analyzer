@@ -1,5 +1,6 @@
-# Find subdomains, resolve them, check TLS on the ones listening on 443, then score the findings.
-# Only new, changed and resolved findings are highlighted; the run exits 1 on new findings >= high.
+# Find subdomains, run the DNS checks on the ones that resolve, check TLS on every name with an
+# address, then score the findings. Only new, changed and resolved findings are highlighted; the
+# run exits 1 on new findings >= high.
 version: 1
 name: external-attack-surface
 description: Subdomains, DNS, TLS and scoring for one apex domain.
@@ -11,18 +12,20 @@ concurrency: 4
 steps:
   - id: subs
     tool: subdomains
-    with: { domain: "${{ inputs.domain }}", sources: [wordlist, crtsh] }
+    with: { domain: "${{ inputs.domain }}", use_ct: true, use_wordlist: true }
   - id: live
     tool: dns
     needs: [subs]
-    for_each: "${{ steps.subs.output.hosts }}"
+    # subdomains reports each host as {name, status, addresses, ...}; keep the ones that resolved.
+    for_each: "${{ steps.subs.output.hosts[?status == 'resolved'].name }}"
     with: { domain: "${{ item }}" }
     llm: off            # wide fan-out: keep the model out of it to control cost
   - id: tls
     tool: tls
     needs: [live]
-    for_each: "${{ steps.live.output[?resolved && port_443_open].host }}"
-    with: { host: "${{ item }}" }
+    # dns reports records per type; names with an A or AAAA record get a TLS check on port 443.
+    for_each: "${{ steps.live.output[?records.A || records.AAAA].domain }}"
+    with: { target: "${{ item }}", port: 443 }
     retries: 1
     timeout: 120
     continue_on_error: true

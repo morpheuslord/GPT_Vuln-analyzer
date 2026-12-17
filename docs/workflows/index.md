@@ -22,6 +22,12 @@ state: ./.gva/state.db
 
 Unknown keys are errors, so a typo fails fast with exit code 2.
 
+The file is treated as untrusted input (the REST API accepts workflow text too). It may be at most
+1 MiB, YAML anchors that expand past 100,000 values or nesting deeper than 64 levels are refused,
+and the paths it names (`scope`, `state`, `report.out_dir`) must be relative and must not use
+`..`. `scope` and `state` are relative to the workflow file, `out_dir` to the working directory.
+To use another location, pass `--scope`, `--state` or `--out-dir` on the command line.
+
 ### Steps
 
 | Field | Meaning |
@@ -50,15 +56,32 @@ those, one per successful item, in order.
 ## Scope and safety
 
 Every step and every fan-out item passes `ScopeGuard` before the tool runs: the tool's safety tier
-first, then (for non-passive tools) the item's primary target. A refused item is never retried and
-never reaches `collect`. A non-passive step that fans out over more than `limits.max_hosts` items
-is refused whole. Without a scope file only passive tools can run.
+first, then (for non-passive tools) the item's primary target. The primary target may be a host,
+IP, CIDR, URL, `host:port`, or a list of those; a non-passive tool without a primary field is
+refused because its target cannot be checked. A refused item is never retried and never reaches
+`collect`.
+
+Before anything runs, the engine checks every tier and every step whose inputs are already known
+(no `for_each`, no `when`, no reference to another step), so an out-of-scope target in the file
+stops the run with exit code 2 before any tool touches anything.
+
+`limits.max_hosts` caps the distinct targets non-passive tools may contact in one run (a CIDR
+counts as every address in it). A non-passive step that fans out over more items than that is
+refused whole. Without a scope file only passive tools can run.
 
 ## LLM stages
 
 Stage D (the deterministic part) runs per fan-out item. The LLM stages run once per step over that
 step's combined evidence, chunked by `batch_hosts`; claims stay per host, port or record. Every
 step writes into one ledger for the run. Use `llm: off` on wide fan-outs to control cost.
+
+Providers that cannot run (no key, unknown name) are dropped and listed in the run's errors, as
+with `gva scan`. If the LLM stages fail for a chunk, that chunk is processed again with the LLM
+off, so its deterministic findings still reach the ledger; only if that fails too does the step
+fail.
+
+An expression sees only the outputs of the steps it depends on (through `needs` or a
+`steps.<id>` reference), so what it reads never depends on timing.
 
 ## State, cursors and diff
 
@@ -88,16 +111,23 @@ step writes into one ledger for the run. Use `llm: off` on wide fan-outs to cont
 
 ```
 gva run WORKFLOW.yaml [-i KEY=VALUE]... [--scope FILE] [--state PATH] [--out-dir DIR]
-        [--fail-on SEVERITY] [--fail-on-conflict] [--llm-mode MODE] [--providers LIST]
-        [--allow-intrusive] [--dry-run] [--quiet] [--no-color]
+        [-o FORMAT]... [--fail-on SEVERITY] [--fail-on-conflict] [--llm-mode MODE]
+        [--providers LIST] [--allow-intrusive] [--dry-run] [--quiet] [--no-color]
 ```
+
+`-o/--output` is repeatable (`json`, `sarif`, `markdown` or `md`, `html`) and replaces the file's
+`report.formats`. Reports are written to `<out-dir>/gva-<run_id>.json`, `.sarif`, `.md`
+and `.html`.
 
 `--dry-run` validates the file (cycles, expressions, tools, tiers) and prints the execution layers
 without running anything. Flags override the same settings inside the file. `--input` values are
 text; put lists in the file's `inputs:`.
 
-An `mfa_token` input (from the API) is handed only to tools whose input model has that field, and
-is never written to reports, state, events or expressions.
+An `mfa_token` input is handed only to tools whose input model has that field (as a `SecretStr`),
+and is never written to reports, state, events or expressions. From the command line, set it in
+the `GVA_MFA_TOKEN` environment variable rather than `-i mfa_token=...`, so it does not show in
+the process list or shell history. Ctrl-C stops the run with exit code 3; nothing is recorded and
+no ingest cursor moves.
 
 ## Scheduling
 
