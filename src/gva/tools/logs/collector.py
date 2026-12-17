@@ -66,9 +66,9 @@ class LogRedactor:
         r"|credentials?|session[_-]?id|cookie"
     )
     PATTERNS = (
-        # key = value, key: value, "key": "value", key='value'
+        # key = value, key: value, "key": "value", key='value' (a value already redacted is left as it is)
         re.compile(
-            rf"(?i)((?:{KEYS})[\"']?[ \t]{{0,8}}[=:][ \t]{{0,8}})(\"(?:[^\"\\]|\\.){{0,512}}\"|'[^']{{0,512}}'|[^\s,;&\"']{{1,512}})"
+            rf"(?i)((?:{KEYS})[\"']?[ \t]{{0,8}}[=:][ \t]{{0,8}})(?!\[REDACTED\])(\"(?:[^\"\\]|\\.){{0,512}}\"|'[^']{{0,512}}'|[^\s,;&\"']{{1,512}})"
         ),
         # Authorization / Proxy-Authorization headers, any scheme
         re.compile(r"(?i)(authorization[ \t]{0,8}[:=][ \t]{0,8})((?:[a-z][\w-]{0,30}[ \t]{1,8})?[^\s,;]{1,2048})"),
