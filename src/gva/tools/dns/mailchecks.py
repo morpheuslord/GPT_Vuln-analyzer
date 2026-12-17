@@ -14,6 +14,14 @@ from gva.tools.dns.observation import DnsObservation, MtaStsPolicy
 _POLICY_RANK = {"none": 0, "quarantine": 1, "reject": 2}
 
 
+def small_int(text: str, max_digits: int = 12) -> int | None:
+    """A plain ASCII number, or ``None``. Refuses other scripts' digits and absurd lengths (TXT is hostile)."""
+    text = text.strip()
+    if not text or len(text) > max_digits or not (text.isascii() and text.isdigit()):
+        return None
+    return int(text)
+
+
 def parse_tags(text: str) -> dict[str, str]:
     """Split ``a=b; c=d`` into a lowercase-keyed dict. Later duplicates do not override the first."""
     tags: dict[str, str] = {}
@@ -68,8 +76,8 @@ class DmarcCheck(Check):
         tags = parse_tags(records[0])
         policy = tags.get("p", "").lower()
         sub = tags.get("sp", "").lower()
-        pct_text = tags.get("pct", "100")
-        pct = int(pct_text) if pct_text.isdigit() and int(pct_text) <= 100 else None
+        pct = small_int(tags.get("pct", "100"))
+        pct = pct if pct is not None and pct <= 100 else None
         value: dict[str, Any] = {
             "present": True, "record_count": len(records), "p": policy, "sp": sub or None,
             "pct": pct, "rua": "rua" in tags, "ruf": "ruf" in tags, "tags": sorted(tags)[:20],
@@ -95,7 +103,9 @@ class DmarcCheck(Check):
         if "rua" not in tags:
             out.finding("GVA-DNS-DMARC-005", self.SRC, "DMARC has no aggregate report address", Severity.LOW, [ref],
                         remediation="Add rua=mailto:... so failures become visible.")
-        unauthorised = [d for d in self.external_domains(records[0], obs.domain) if not obs.dmarc_external.get(d, False)]
+        # Only a lookup that answered counts; a failed one (None) proves nothing either way.
+        external = self.external_domains(records[0], obs.domain)
+        unauthorised = [d for d in external if obs.dmarc_external.get(d, False) is False]
         if unauthorised:
             out.finding("GVA-DNS-DMARC-006", self.SRC, "External DMARC report destination is not authorised", Severity.MEDIUM, [ref],
                         f"{len(unauthorised)} outside domain(s) lack a <domain>._report._dmarc record, so reports will be dropped "
@@ -224,6 +234,9 @@ class MtaStsCheck(Check):
                             "Inbound SMTP can be downgraded to cleartext by an active attacker.")
             return
         policy = obs.mta_sts_policy or MtaStsPolicy(error="not fetched")
+        if policy.skipped:
+            out.fact("dns:mtasts", "dns_mtasts", {"present": True, "policy_fetched": False}, "dns", raw=True)
+            return
         parsed = self._parse_policy(policy.text or "")
         ref = out.fact("dns:mtasts", "dns_mtasts", {
             "present": True, "policy_status": policy.status, "mode": parsed.get("mode"),
@@ -274,7 +287,9 @@ class MtaStsCheck(Check):
             if key == "mx":
                 parsed["mx"].append(value)
             elif key == "max_age":
-                parsed["max_age"] = int(value) if value.isdigit() else -1
+                age = small_int(value, 10)
+                if age is not None:  # an unreadable max_age is left out, so the policy reads as malformed
+                    parsed["max_age"] = age
             elif key in {"version", "mode"} and key not in parsed:
                 parsed[key] = value
         return parsed

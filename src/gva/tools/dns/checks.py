@@ -175,19 +175,29 @@ class ZoneTransferCheck(Check):
 
 
 class DelegationCheck(Check):
-    """Name server health: lame delegations and thin redundancy."""
+    """Name server health: lame delegations and thin redundancy.
+
+    A name server we did not contact because its address is out of scope (or port 53 is
+    not allowed) is unknown, not lame.
+    """
 
     def run(self, obs: DnsObservation, out: Emitter) -> None:
         ns = obs.of("NS")
         if not ns:
             return
-        ref = out.fact("dns:delegation", "dns_delegation", {"ns": ns, "addresses": obs.ns_addresses, "authoritative": {k: v for k, v in obs.ns_authoritative.items()}}, "dns")
-        lame = [n for n in ns if not obs.ns_addresses.get(n.rstrip("."), obs.ns_addresses.get(n)) or obs.ns_authoritative.get(n.rstrip("."), obs.ns_authoritative.get(n)) is False]
+        # Only name servers the collector actually looked up are judged (it caps how many it asks about).
+        looked_up = {**obs.ns_addresses, **obs.ns_resolved}
+        resolved = {n: looked_up[n] for n in ns if n in looked_up}
+        ref = out.fact("dns:delegation", "dns_delegation", {
+            "ns": ns, "addresses": resolved, "authoritative": dict(obs.ns_authoritative),
+            "not_contacted": sorted(set(obs.ns_out_of_scope)),
+        }, "dns")  # fmt: skip
+        lame = [n for n in ns if n in resolved and (not resolved[n] or obs.ns_authoritative.get(n) is False)]
         if lame:
             out.finding("GVA-DNS-DELEG-001", "RFC 1034", "Lame delegation", Severity.MEDIUM, [ref],
                         f"{len(lame)} of {len(ns)} listed name servers have no address or do not answer authoritatively.",
                         "Fix or remove the broken NS records.", confidence=0.9)
-        v4 = [ipaddress.ip_address(ip) for ips in obs.ns_addresses.values() for ip in ips if self._is_v4(ip)]
+        v4 = [ipaddress.ip_address(ip) for ips in resolved.values() for ip in ips if self._is_v4(ip)]
         if len(ns) == 1 or (len(v4) > 1 and len({int(ip) >> 8 for ip in v4}) == 1):
             out.finding("GVA-DNS-DELEG-002", "RFC 2182", "Name servers are not diverse", Severity.LOW, [ref],
                         "A single name server, or every server in one /24, is one failure away from an outage.")
@@ -229,10 +239,10 @@ class CheckSuite:
 
     def run(self, obs: DnsObservation, tool: str = "dns") -> DeterministicReport:
         out = Emitter(tool, obs.domain)
-        skipped: list[str] = []
+        skipped: list[str] = list(obs.skipped)
         for check in self.checks:
             check.run(obs, out)
-        if not obs.axfr_attempted:
+        if not obs.axfr_attempted and "zone_transfer" not in skipped:
             skipped.append("zone_transfer")
         if not obs.dkim_probed:
             skipped.append("dkim_probe")

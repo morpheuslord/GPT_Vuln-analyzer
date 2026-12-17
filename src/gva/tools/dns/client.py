@@ -7,8 +7,10 @@ fake with the same shape, so every check can be exercised offline.
 from __future__ import annotations
 
 import asyncio
+import time
 from abc import ABC, abstractmethod
-from typing import Literal
+from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING, Literal
 
 import dns.asyncquery
 import dns.asyncresolver
@@ -21,6 +23,9 @@ import dns.rcode
 import dns.rdatatype
 import dns.resolver
 from pydantic import BaseModel
+
+if TYPE_CHECKING:
+    from gva.scope import Limits
 
 Status = Literal["ok", "nxdomain", "noanswer", "timeout", "servfail", "refused", "error"]
 
@@ -43,6 +48,43 @@ class AxfrResult(BaseModel):
     status: Literal["allowed", "refused", "timeout", "error"]
     record_count: int = 0
     truncated: bool = False
+
+
+class RequestPacer:
+    """Spaces requests out so no more than ``per_second`` of them start in any one second.
+
+    The scope file's ``limits.requests_per_second`` is the budget. Everything that reaches
+    the target (its name servers, its web servers) waits here first; the lock makes the
+    spacing hold even when many coroutines ask at once.
+    """
+
+    def __init__(
+        self,
+        per_second: float,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
+        self.interval = 1.0 / per_second if per_second > 0 else 0.0
+        self._clock = clock
+        self._sleep = sleep
+        self._lock = asyncio.Lock()
+        self._next = 0.0
+
+    @classmethod
+    def from_limits(cls, limits: Limits) -> RequestPacer:
+        """A pacer for the scope's request rate."""
+        return cls(limits.requests_per_second)
+
+    async def wait(self) -> None:
+        """Return once the next request may start."""
+        if self.interval <= 0:
+            return
+        async with self._lock:
+            now = self._clock()
+            if self._next > now:
+                await self._sleep(self._next - now)
+                now = self._clock()
+            self._next = max(now, self._next) + self.interval
 
 
 class DnsClient(ABC):

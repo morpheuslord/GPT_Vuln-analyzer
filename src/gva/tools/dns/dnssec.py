@@ -75,12 +75,12 @@ class DnssecCheck(Check):
 
     @staticmethod
     def _int(text: str) -> int | None:
-        return int(text) if text.isdigit() else None
+        return int(text) if text.isascii() and text.isdigit() and len(text) <= 6 else None
 
     @staticmethod
     def _nsec3(text: str) -> dict[str, Any] | None:
         parts = text.split()
-        if len(parts) < 4 or not parts[2].isdigit():
+        if len(parts) < 4 or not (parts[2].isascii() and parts[2].isdigit() and len(parts[2]) <= 6):
             return None
         return {"iterations": int(parts[2]), "salt": parts[3] != "-"}
 
@@ -95,7 +95,7 @@ class DnssecCheck(Check):
                 continue
         for text in ds_records:
             parts = text.split()
-            if len(parts) < 4 or not all(p.isdigit() for p in parts[:3]):
+            if len(parts) < 4 or not all(p.isascii() and p.isdigit() and len(p) <= 6 for p in parts[:3]):
                 continue
             tag, alg, digest_type = (int(p) for p in parts[:3])
             wanted = "".join(parts[3:]).lower()

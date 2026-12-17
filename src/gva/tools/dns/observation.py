@@ -20,6 +20,8 @@ class MtaStsPolicy(BaseModel):
     content_type: str | None = None
     text: str | None = None
     error: str | None = None
+    # Set (with the reason) when the policy was deliberately not fetched, e.g. the host is out of scope.
+    skipped: str | None = None
 
 
 class DnsObservation(BaseModel):
@@ -28,14 +30,18 @@ class DnsObservation(BaseModel):
     domain: str
     records: dict[str, list[str]] = Field(default_factory=dict)
     statuses: dict[str, str] = Field(default_factory=dict)
+    # Every address each NS name resolved to, and the subset that was in scope and contacted.
+    ns_resolved: dict[str, list[str]] = Field(default_factory=dict)
     ns_addresses: dict[str, list[str]] = Field(default_factory=dict)
+    ns_out_of_scope: list[str] = Field(default_factory=list)
     ns_authoritative: dict[str, bool | None] = Field(default_factory=dict)
     ns_cname: list[str] = Field(default_factory=list)
     ptr: dict[str, list[str]] = Field(default_factory=dict)
     spf: dict[str, Any] = Field(default_factory=dict)
     dmarc_records: list[str] = Field(default_factory=list)
     dmarc_status: str = "ok"
-    dmarc_external: dict[str, bool] = Field(default_factory=dict)
+    # Report domain -> authorised? ``None`` means the lookup failed, so nothing is claimed.
+    dmarc_external: dict[str, bool | None] = Field(default_factory=dict)
     dkim_probed: list[str] = Field(default_factory=list)
     dkim: dict[str, list[str]] = Field(default_factory=dict)
     mta_sts_checked: bool = False
@@ -44,6 +50,7 @@ class DnsObservation(BaseModel):
     axfr_attempted: bool = False
     axfr: list[dict[str, Any]] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    skipped: list[str] = Field(default_factory=list)
 
     def of(self, rtype: str) -> list[str]:
         return self.records.get(rtype, [])
