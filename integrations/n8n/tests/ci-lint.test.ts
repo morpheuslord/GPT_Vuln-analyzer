@@ -46,6 +46,29 @@ describe('action.yml', () => {
 		expect(read('action.yml')).toContain('$GITHUB_OUTPUT');
 	});
 
+	it('forwards the env names GVA really reads, by name only', () => {
+		const run: string = action.runs.steps.find((s: { id?: string }) => s.id === 'run').run;
+		for (const name of ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'GEOIP_API_KEY', 'IP2LOCATION_API_KEY']) {
+			expect(run, name).toContain(name);
+		}
+		expect(run).not.toContain('IPGEOLOCATION_API_KEY');
+		expect(run).toMatch(/\^GVA_/);
+		expect(run).not.toMatch(/-e "\$name=|-e "\$\{!name\}/);
+	});
+
+	it('uses gva run flags that the CLI defines', () => {
+		const run: string = action.runs.steps.find((s: { id?: string }) => s.id === 'run').run;
+		const flags = new Set([...run.matchAll(/(?<![\w-])(--[a-z][a-z-]+)/g)].map((m) => m[1]).filter((f) => !['--rm', '--user'].includes(f)));
+		const known = ['--input', '--scope', '--state', '--output', '--out-dir', '--fail-on', '--fail-on-conflict', '--llm-mode', '--providers', '--allow-intrusive', '--dry-run', '--no-color', '--quiet'];
+		for (const f of flags) expect(known, f).toContain(f);
+	});
+
+	it('reports only files written by this run and accepts an image digest', () => {
+		const text = read('action.yml');
+		expect(text).toContain('-newer "$RUNNER_TEMP/gva-run-start"');
+		expect(text).toContain('ghcr.io/morpheuslord/gva@$IN_IMAGE_TAG');
+	});
+
 	it('collects reports before the gate step so SARIF survives a failing gate', () => {
 		const names: string[] = action.runs.steps.map((s: { id?: string; name: string }) => s.id ?? s.name);
 		expect(names.indexOf('collect')).toBeGreaterThan(names.indexOf('run'));

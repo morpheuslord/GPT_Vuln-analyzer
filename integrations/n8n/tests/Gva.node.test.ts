@@ -148,8 +148,8 @@ describe('List findings', () => {
 	});
 
 	it('returns all pages when asked', async () => {
-		nock(BASE).get('/runs/r-1/findings').query({ offset: '0' }).reply(200, { items: [finding(1)], next_offset: 1, total: 2 });
-		nock(BASE).get('/runs/r-1/findings').query({ offset: '1' }).reply(200, { items: [finding(2)], next_offset: null, total: 2 });
+		nock(BASE).get('/runs/r-1/findings').query({ offset: '0', limit: '500' }).reply(200, { items: [finding(1)], next_offset: 1, total: 2 });
+		nock(BASE).get('/runs/r-1/findings').query({ offset: '1', limit: '500' }).reply(200, { items: [finding(2)], next_offset: null, total: 2 });
 		const [out] = await exec([{ operation: 'listFindings', runId: 'r-1', returnAll: true }]);
 		expect(out).toHaveLength(2);
 	});

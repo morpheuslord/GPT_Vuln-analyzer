@@ -1,3 +1,4 @@
+import { sleep } from 'n8n-workflow';
 import { GvaApiError, GvaTimeoutError } from './errors';
 import type {
 	Finding,
@@ -12,6 +13,8 @@ import type {
 
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 const MAX_ERROR_TEXT = 300;
+/** The API's largest findings page. */
+const MAX_PAGE = 500;
 
 /** What a sender hands back: the HTTP status and the body (parsed JSON, or raw text if it was not JSON). */
 export interface HttpReply {
@@ -27,31 +30,14 @@ export interface HttpRequest {
 
 /**
  * How requests leave the client. Inside n8n this wraps httpRequestWithAuthentication so the
- * credential, proxy and TLS settings apply; `fetchSender` is the standalone version.
+ * credential, proxy and TLS settings apply. The package itself never touches global fetch or
+ * timers, which keeps it clean for n8n's community node checks; tests bring their own sender.
  */
 export type HttpSender = (req: HttpRequest) => Promise<HttpReply>;
 
 export interface GvaClientOptions {
 	baseUrl: string;
 	sender: HttpSender;
-}
-
-/** A sender on global fetch with a bearer token, for use outside n8n and in tests. */
-export function fetchSender(token?: string, fetchImpl: typeof fetch = fetch): HttpSender {
-	return async ({ method, url, body }) => {
-		const headers: Record<string, string> = { Accept: 'application/json' };
-		if (token) headers.Authorization = `Bearer ${token}`;
-		if (body !== undefined) headers['Content-Type'] = 'application/json';
-		const response = await fetchImpl(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-		const text = await response.text();
-		let parsed: unknown = text;
-		try {
-			parsed = text ? JSON.parse(text) : undefined;
-		} catch {
-			// keep the raw text; the client reports it as non-JSON
-		}
-		return { status: response.status, body: parsed };
-	};
 }
 
 export interface WaitOptions {
@@ -108,12 +94,16 @@ export class GvaClient {
 		return this.request('GET', `/runs/${this.runSegment(runId)}/findings${this.queryString(query)}`);
 	}
 
-	/** Follow `next_offset` until the API says there are no more pages, up to `max` findings. */
+	/**
+	 * Follow `next_offset` until the API says there are no more pages, up to `max` findings.
+	 * Pages are as large as the API allows so a big run takes few requests.
+	 */
 	async listAllFindings(runId: string, query: FindingQuery = {}, max = 5000): Promise<Finding[]> {
 		const out: Finding[] = [];
+		const limit = query.limit ?? MAX_PAGE;
 		let offset = query.offset ?? 0;
 		while (out.length < max) {
-			const page = await this.listFindings(runId, { ...query, offset });
+			const page = await this.listFindings(runId, { ...query, limit, offset });
 			out.push(...page.items);
 			if (page.next_offset == null || page.items.length === 0) break;
 			offset = page.next_offset;
@@ -133,7 +123,7 @@ export class GvaClient {
 			const run = await this.getRun(runId);
 			if (run.state === 'succeeded' || run.state === 'failed') return run;
 			if (Date.now() >= deadline) throw new GvaTimeoutError(runId, timeout);
-			await new Promise((resolve) => setTimeout(resolve, interval));
+			await sleep(interval);
 		}
 	}
 

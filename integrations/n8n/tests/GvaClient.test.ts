@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import nock from 'nock';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GvaApiError, GvaTimeoutError } from '../src/errors';
-import { GvaClient, fetchSender } from '../src/GvaClient';
+import { GvaClient } from '../src/GvaClient';
+import { fetchSender } from './support/fetchSender';
 
 const BASE = 'http://gva.test:8000';
 const TOKEN = 'sekrit-token-123';
@@ -63,11 +66,11 @@ describe('requests', () => {
 
 	it('follows next_offset across pages and respects the max', async () => {
 		const f = (n: number) => ({ fingerprint: `f${n}`, tool: 't', subject: 's', severity: 'low', state: 'AGREE' });
-		nock(BASE).get('/runs/r-1/findings').query({ offset: '0' }).reply(200, { items: [f(1), f(2)], next_offset: 2, total: 3 });
-		nock(BASE).get('/runs/r-1/findings').query({ offset: '2' }).reply(200, { items: [f(3)], next_offset: null, total: 3 });
+		nock(BASE).get('/runs/r-1/findings').query({ offset: '0', limit: '500' }).reply(200, { items: [f(1), f(2)], next_offset: 2, total: 3 });
+		nock(BASE).get('/runs/r-1/findings').query({ offset: '2', limit: '500' }).reply(200, { items: [f(3)], next_offset: null, total: 3 });
 		expect(await client().listAllFindings('r-1')).toHaveLength(3);
 
-		nock(BASE).get('/runs/r-1/findings').query({ offset: '0' }).reply(200, { items: [f(1), f(2)], next_offset: 2, total: 9 });
+		nock(BASE).get('/runs/r-1/findings').query({ offset: '0', limit: '500' }).reply(200, { items: [f(1), f(2)], next_offset: 2, total: 9 });
 		expect(await client().listAllFindings('r-1', {}, 1)).toHaveLength(1);
 	});
 
@@ -157,4 +160,15 @@ describe('waitForRun', () => {
 		nock(BASE).get('/runs/r-1').reply(404, { code: 'not_found', detail: 'no run' });
 		await expect(client().waitForRun('r-1', { intervalMs: 1 })).rejects.toThrow(/404/);
 	});
+});
+
+describe('shipped code', () => {
+	// n8n's community node checks flag global fetch and timers; the package must not use them.
+	it.each(['src/GvaClient.ts', 'src/errors.ts', 'src/types.ts', 'nodes/Gva/Gva.node.ts', 'credentials/GvaApi.credentials.ts'])(
+		'%s uses no global fetch or timers',
+		(file) => {
+			const text = readFileSync(join(__dirname, '..', file), 'utf8');
+			expect(text).not.toMatch(/\bfetch\s*\(|\bsetTimeout\b|\bsetInterval\b|typeof fetch/);
+		},
+	);
 });
