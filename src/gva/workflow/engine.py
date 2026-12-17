@@ -25,7 +25,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from gva.core.findings import FindingSet, Ledger
+from pydantic import SecretStr
+
+from gva.core.findings import Finding, FindingSet, Ledger
 from gva.core.results import RunResult
 from gva.core.run import EventBus, RunContext, RunEvent
 from gva.core.tool import ToolRegistry
@@ -38,14 +40,17 @@ from gva.settings import LLMMode
 from gva.store.findings_db import FindingsDB
 from gva.workflow.dag import DagPlanner
 from gva.workflow.expressions import ExpressionEvaluator
-from gva.workflow.llm import StepLlmStage
+from gva.workflow.llm import StepLlmStage, UsableProviders
 from gva.workflow.schema import Step, Workflow
 from gva.workflow.state import StateStore
-from gva.workflow.steps import ConcurrencyLimits, StepExecutor, StepResult
+from gva.workflow.steps import ConcurrencyLimits, StepExecutor, StepResult, TargetChecker
 
 if TYPE_CHECKING:
+    from gva.core.evidence import DeterministicReport
+    from gva.core.pipeline import HybridPipeline
     from gva.core.results import Diff
     from gva.core.run import Runner
+    from gva.core.tool import RawObservation, Tool
     from gva.report.base import ReportWriter
     from gva.settings import Settings
 
@@ -75,14 +80,34 @@ class _Prepared:
     planner: DagPlanner
     evaluator: ExpressionEvaluator
     max_hosts: int
-    secrets: dict[str, str] = field(default_factory=dict)
+    secrets: dict[str, SecretStr] = field(default_factory=dict)
 
     def redact(self, text: str) -> str:
         """Hide secret values (such as the MFA token) in any text that leaves the engine."""
-        for value in self.secrets.values():
+        for secret in self.secrets.values():
+            value = secret.get_secret_value()
             if value:
                 text = text.replace(value, "[redacted]")
         return text
+
+
+class _LazyPipeline:
+    """Asks the runner for its pipeline only when a step first needs it.
+
+    ``Runner.pipeline`` builds the model factory on first access; doing that in the engine's
+    constructor would make every engine (and a dry run) pay for it, and fail if it cannot be built.
+    """
+
+    def __init__(self, source: Callable[[], HybridPipeline]) -> None:
+        self._source = source
+        self._pipeline: HybridPipeline | None = None
+
+    async def run(
+        self, tool: Tool[Any], observations: list[tuple[RawObservation, DeterministicReport]], ctx: RunContext
+    ) -> Ledger:
+        if self._pipeline is None:
+            self._pipeline = self._source()
+        return await self._pipeline.run(tool, observations, ctx)
 
 
 class WorkflowEngine:
@@ -101,18 +126,23 @@ class WorkflowEngine:
         writer_factory: Callable[[str], ReportWriter] = get_writer,
         environ: dict[str, str] | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        usable_providers: UsableProviders | None = None,
     ) -> None:
-        """Keep the runner's tool registry and pipeline; the factories exist so tests can swap collaborators."""
+        """Keep the runner's tool registry and pipeline; the factories exist so tests can swap collaborators.
+
+        The pipeline is taken from ``runner.pipeline`` lazily, on the first step that needs it.
+        """
         self._settings = settings
         self._runner = runner
         self._registry = registry or getattr(runner, "registry", None) or default_registry
-        self._pipeline = pipeline or getattr(runner, "pipeline", None)
+        self._pipeline = pipeline if pipeline is not None else _LazyPipeline(lambda: runner.pipeline)
         self._guard_factory = guard_factory
         self._db_factory = db_factory
         self._state_factory = state_factory
         self._writer_factory = writer_factory
         self._environ = environ
         self._sleep = sleep
+        self._usable = usable_providers or self._usable_providers
 
     def plan(
         self,
@@ -189,14 +219,23 @@ class WorkflowEngine:
             secrets=prep.secrets,
             sleep=self._sleep,
         )
-        stage = StepLlmStage(self._pipeline, self._settings, wf.llm)
+        stage = StepLlmStage(self._pipeline, self._settings, wf.llm, usable=self._usable)
         await bus.publish(RunEvent(run_id=run_id, kind="run_started", message=wf.name))
         try:
             results, ledgers, fatal, tolerated = await self._schedule(prep, executor, stage, ctx, bus)
-        except BaseException:
+            outcome = self._finish(prep, run_id, started, results, ledgers, fatal, tolerated, db, state)
+        except BaseException as exc:
+            # Interrupted, cancelled or unable to write: nothing of this run may count as read.
             state.discard_cursors()
+            if isinstance(exc, Exception):
+                # Live viewers (API stream, TUI) wait for run_finished, so they get one even now.
+                code = ExitCode.USAGE if isinstance(exc, USAGE_ERRORS) else ExitCode.RUNTIME
+                message = prep.redact(f"{type(exc).__name__}: {exc}")
+                await bus.publish(RunEvent(run_id=run_id, kind="error", message=message))
+                await bus.publish(
+                    RunEvent(run_id=run_id, kind="run_finished", data={"exit_code": int(code)}, message=wf.name)
+                )
             raise
-        outcome = self._finish(prep, run_id, started, results, ledgers, fatal, tolerated, db, state)
         await bus.publish(
             RunEvent(run_id=run_id, kind="run_finished", data={"exit_code": int(outcome.exit_code)}, message=wf.name)
         )
@@ -204,12 +243,26 @@ class WorkflowEngine:
 
     # -- preparation -------------------------------------------------------------------
 
+    def _usable_providers(self, names: list[str]) -> tuple[list[str], dict[str, str]]:
+        """Keep the providers that can run (key present, name known), like ``Runner`` does."""
+        from gva.llm.providers import ProviderRegistry
+
+        providers = ProviderRegistry(self._settings)
+        return providers.usable(providers.normalize(names))
+
     def _prepare(self, workflow: Workflow | Path, inputs: dict[str, Any] | None, allow_intrusive: bool) -> _Prepared:
         wf = Workflow.from_file(workflow) if isinstance(workflow, Path) else workflow
         supplied = dict(inputs or {})
-        secrets = {name: str(supplied.pop(name)) for name in SECRET_INPUTS if supplied.get(name) is not None}
+        secrets: dict[str, SecretStr] = {}
         for name in SECRET_INPUTS:
-            supplied.pop(name, None)
+            value = supplied.pop(name, None)
+            if isinstance(value, SecretStr):
+                value = value.get_secret_value()
+            if value is not None and not isinstance(value, str):
+                raise ConfigError(f"workflow input {name!r} must be text")
+            if value:
+                secrets[name] = SecretStr(value)
+        Workflow.check_shape(supplied, "workflow inputs")
         merged = dict(wf.inputs)
         unknown = sorted(set(supplied) - set(wf.inputs))
         if unknown:
@@ -222,7 +275,27 @@ class WorkflowEngine:
         guard = self._guard_factory(scope, allow_intrusive)
         for tool_name in dict.fromkeys(step.tool for step in wf.steps):
             guard.check_tier(self._registry.get(tool_name).spec.tier)
-        return _Prepared(wf, merged, guard, planner, evaluator, scope.limits.max_hosts, secrets)
+        prep = _Prepared(wf, merged, guard, planner, evaluator, scope.limits.max_hosts, secrets)
+        self._check_static_targets(prep)
+        return prep
+
+    def _check_static_targets(self, prep: _Prepared) -> None:
+        """Validate and scope-check every step whose inputs are known before the run starts.
+
+        A step with no ``for_each``, no ``when`` and no reference to another step's output gets
+        its inputs now, so a bad input or an out-of-scope target stops the run before any tool
+        (of this or any other step) has touched anything.
+        """
+        checker = TargetChecker(prep.guard)
+        context = {"inputs": prep.inputs}
+        deps = prep.planner.dependencies()
+        for step in prep.workflow.steps:
+            if step.for_each is not None or step.when is not None or deps[step.id]:
+                continue
+            tool = self._registry.get(step.tool)
+            inputs = prep.evaluator.evaluate(step.with_, context)
+            StepExecutor.attach_secrets(tool, inputs, prep.secrets)
+            checker.check(tool, StepExecutor.validate_inputs(tool, inputs), count=False)
 
     @staticmethod
     def _scope_for(wf: Workflow) -> Scope:
@@ -323,9 +396,11 @@ class WorkflowEngine:
     ) -> tuple[StepResult, Ledger | None, Exception | None]:
         """One step: execute it, then run its LLM stages over everything it observed."""
         await bus.publish(RunEvent(run_id=ctx.run_id, kind="step_started", step_id=step.id, message=step.tool))
+        # Only the steps this one depends on are visible, so what a step reads never depends on timing.
+        ancestors = prep.planner.ancestors(step.id)
         context = {
             "inputs": prep.inputs,
-            "steps": {sid: {"output": r.output} for sid, r in done.items() if r.status == "ok"},
+            "steps": {sid: {"output": r.output} for sid, r in done.items() if r.status == "ok" and sid in ancestors},
         }
         try:
             result = await executor.execute(step, context, self._upstream_findings(step, prep, ledgers))
@@ -336,7 +411,11 @@ class WorkflowEngine:
             return result, None, None
         ledger = None
         if result.tool is not None and result.status == "ok":
-            ledger = await stage.run(step, result.tool, result.observations, ctx)
+            try:
+                ledger = await stage.run(step, result.tool, result.observations, ctx)
+            except Exception as exc:
+                # The deterministic findings of this step are lost, so this is never tolerated.
+                return StepResult(step.id, "failed", output=result.output, items=result.items), None, exc
         return result, ledger, None
 
     def _upstream_findings(self, step: Step, prep: _Prepared, ledgers: dict[str, Ledger]) -> FindingSet | None:
@@ -410,15 +489,23 @@ class WorkflowEngine:
 
     @staticmethod
     def _merge(run_id: str, ledgers: list[Ledger], prep: _Prepared) -> Ledger:
-        """One ledger for the run. The same fingerprint seen twice keeps the higher severity."""
-        findings: dict[str, Any] = {}
-        hypotheses: dict[str, Any] = {}
+        """One ledger for the run, one entry per fingerprint.
+
+        When two steps report the same fingerprint, a gating state beats a non-gating one and
+        then the higher severity wins, so merging can never hide a deterministic finding.
+        """
+        findings: dict[str, Finding] = {}
+        hypotheses: dict[str, Finding] = {}
         errors: dict[str, str] = {}
+
+        def rank(item: Finding) -> tuple[bool, int]:
+            return item.state.gates, int(item.severity)
+
         for ledger in ledgers:
             for bucket, items in ((findings, ledger.findings), (hypotheses, ledger.hypotheses)):
                 for item in items:
                     seen = bucket.get(item.fingerprint)
-                    if seen is None or item.severity > seen.severity:
+                    if seen is None or rank(item) > rank(seen):
                         bucket[item.fingerprint] = item
             errors.update({key: prep.redact(value) for key, value in ledger.errors.items()})
         return Ledger(

@@ -8,6 +8,7 @@ import pytest
 from gva.core.evidence import DeterministicReport
 from gva.core.run import RunContext
 from gva.core.tool import RawObservation
+from gva.errors import GVAError
 from gva.settings import LLMMode, Settings
 from gva.workflow.llm import StepLlmStage
 from gva.workflow.schema import LLMConfig, Step
@@ -56,11 +57,44 @@ async def test_no_observations_no_calls() -> None:
     assert pipe.chunks == [] and ledger.findings == []
 
 
-async def test_failed_chunk_is_recorded_other_chunks_kept() -> None:
+async def test_failed_llm_chunk_is_rerun_without_the_model() -> None:
     pipe = FakePipeline()
     pipe.fail_on_call = {1}
-    ledger = await stage(pipe).run(step(), ProbeTool(), observations(60), ctx())
-    assert len(ledger.findings) == 35 and list(ledger.errors) == ["s[1]"]
+    llm = LLMConfig(mode=LLMMode.BLIND_REVEAL, providers=["claude"])
+    ledger = await stage(pipe, llm).run(step(), ProbeTool(), observations(60), ctx())
+    # every deterministic finding survives; the error is recorded; the retry ran with the LLM off
+    assert len(ledger.findings) == 60 and list(ledger.errors) == ["s[1]"]
+    assert pipe.chunks == [25, 25, 25, 10] and pipe.modes[2] is LLMMode.OFF
+
+
+async def test_pipeline_failure_with_llm_off_raises_instead_of_dropping_findings() -> None:
+    pipe = FakePipeline()
+    pipe.fail_on_call = {0}
+    with pytest.raises(GVAError, match="deterministic findings could not be recorded"):
+        await stage(pipe).run(step(), ProbeTool(), observations(3), ctx())
+
+
+async def test_failure_of_the_fallback_too_raises() -> None:
+    pipe = FakePipeline()
+    pipe.fail_on_call = {0, 1}
+    llm = LLMConfig(mode=LLMMode.SEEDED, providers=["claude"])
+    with pytest.raises(GVAError):
+        await stage(pipe, llm).run(step(), ProbeTool(), observations(3), ctx())
+
+
+async def test_unusable_providers_are_dropped_and_reported() -> None:
+    pipe = FakePipeline()
+
+    def usable(names: list[str]) -> tuple[list[str], dict[str, str]]:
+        return [n for n in names if n == "claude"], {n: "no key" for n in names if n != "claude"}
+
+    llm = LLMConfig(mode=LLMMode.BLIND_REVEAL, providers=["claude", "openai"])
+    staged = StepLlmStage(pipe, Settings(), llm, usable=usable)  # type: ignore[arg-type]
+    ledger = await staged.run(step(), ProbeTool(), observations(1), ctx())
+    assert ledger.errors == {"s: provider openai": "no key"} and pipe.modes == [LLMMode.BLIND_REVEAL]
+    only_dead = StepLlmStage(pipe, Settings(), LLMConfig(providers=["openai"]), usable=usable)  # type: ignore[arg-type]
+    await only_dead.run(step(llm={"mode": "seeded"}), ProbeTool(), observations(1), ctx())
+    assert pipe.modes[-1] is LLMMode.OFF
 
 
 @pytest.mark.parametrize(

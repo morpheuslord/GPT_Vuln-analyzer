@@ -57,7 +57,13 @@ class Rig:
             writer_factory=FakeWriter,
             environ={"GVA_ENV": "ci", "SECRET": "nope"},
             sleep=self._no_sleep,
+            usable_providers=self.usable,
         )
+
+    @staticmethod
+    def usable(names: list[str]) -> tuple[list[str], dict[str, str]]:
+        """Every provider except one called ``dead`` counts as usable; no keys are looked at."""
+        return [n for n in names if n != "dead"], {n: "no API key" for n in names if n == "dead"}
 
     @staticmethod
     async def _no_sleep(seconds: float) -> None:

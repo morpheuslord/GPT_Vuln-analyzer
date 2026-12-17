@@ -5,13 +5,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import SecretStr
 
-from gva.core.findings import ReconciliationState
+from gva.core.findings import ReconciliationState, Severity
 from gva.errors import ConfigError, ScopeViolation, ToolUnavailable
 from gva.interfaces.cli.app import ExitCode
+from gva.settings import LLMMode
 from gva.workflow.state import StateStore
 from tests.workflow.conftest import Rig
-from tests.workflow.fakes import IngestTool, ListerTool, ProbeTool
+from tests.workflow.fakes import IngestTool, ListerTool, ProbeTool, make_finding
 
 SURFACE = [
     {"id": "subs", "tool": "lister", "with": {"domain": "${{ inputs.domain }}"}},
@@ -92,11 +94,40 @@ async def test_when_false_skips_and_propagates(rig: Rig) -> None:
     assert outcome.exit_code == ExitCode.OK
 
 
-async def test_out_of_scope_target_exits_usage_and_never_collects(rig: Rig) -> None:
+async def test_out_of_scope_target_is_refused_before_the_run_starts(rig: Rig) -> None:
     rig.allowed = {"example.com"}
     wf = rig.workflow([{"id": "a", "tool": "probe", "with": {"host": "evil.org"}}])
-    outcome = await rig.engine().run_detailed(wf)
-    assert outcome.exit_code == ExitCode.USAGE and ProbeTool.tracker.calls == []
+    with pytest.raises(ScopeViolation):
+        await rig.engine().run_detailed(wf)
+    assert ProbeTool.tracker.calls == []
+
+
+async def test_static_out_of_scope_target_in_a_later_step_stops_everything(rig: Rig) -> None:
+    rig.allowed = {"example.com"}
+    wf = rig.workflow(
+        [
+            {"id": "first", "tool": "probe", "with": {"host": "example.com"}},
+            {"id": "later", "tool": "probe", "with": {"host": "${{ inputs.target }}"}},
+        ],
+        inputs={"target": "evil.org"},
+    )
+    with pytest.raises(ScopeViolation):
+        await rig.engine().run_detailed(wf)
+    assert ProbeTool.tracker.calls == []  # not even the in-scope first step ran
+
+
+async def test_dry_run_plan_checks_static_targets_too(rig: Rig) -> None:
+    rig.allowed = {"example.com"}
+    wf = rig.workflow([{"id": "a", "tool": "probe", "with": {"host": "evil.org"}}])
+    with pytest.raises(ScopeViolation):
+        rig.engine().plan(wf)
+    with pytest.raises(ConfigError, match="bad inputs"):
+        rig.engine().plan(rig.workflow([{"id": "a", "tool": "probe", "with": {"nope": 1}}]))
+
+
+async def test_active_tool_without_primary_field_is_refused(rig: Rig) -> None:
+    with pytest.raises(ScopeViolation, match="primary"):
+        await rig.engine().run(rig.workflow([{"id": "a", "tool": "blind", "with": {"host": "a.example.com"}}]))
 
 
 async def test_scope_violation_mid_fan_out_stops_run_with_usage(rig: Rig) -> None:
@@ -226,14 +257,27 @@ async def test_preflight_errors_happen_before_any_tool_runs(rig: Rig) -> None:
     assert ListerTool.tracker.calls == []
 
 
-async def test_run_id_is_chosen_by_caller_and_path_is_accepted(rig: Rig, tmp_path: Path) -> None:
+async def test_run_id_is_chosen_by_caller_and_path_is_accepted(
+    rig: Rig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
     f = tmp_path / "w.yaml"
     f.write_text(
-        f"version: 1\nname: fromfile\nstate: {tmp_path / 's.db'}\nreport: {{out_dir: {tmp_path / 'o'}}}\n"
+        "version: 1\nname: fromfile\nstate: s.db\nreport: {out_dir: o}\n"
         "steps: [{id: a, tool: lister, with: {domain: example.com}}]\n"
     )
     result = await rig.engine().run(f, run_id="api-123")
     assert result.run_id == "api-123" and result.name == "fromfile"
+    assert (tmp_path / "o" / "gva-api-123.json").exists()
+
+
+@pytest.mark.parametrize("line", ["state: /tmp/elsewhere.db", "report: {out_dir: ../../outside}", "scope: /etc/passwd"])
+async def test_workflow_file_paths_cannot_leave_their_base(rig: Rig, tmp_path: Path, line: str) -> None:
+    f = tmp_path / "w.yaml"
+    f.write_text(f"version: 1\nname: x\n{line}\nsteps: [{{id: a, tool: lister, with: {{domain: example.com}}}}]\n")
+    with pytest.raises(ConfigError, match="relative path"):
+        await rig.engine().run(f)
+    assert ListerTool.tracker.calls == []
 
 
 async def test_hostile_item_text_is_data_not_an_expression(rig: Rig) -> None:
@@ -243,11 +287,60 @@ async def test_hostile_item_text_is_data_not_an_expression(rig: Rig) -> None:
     assert outcome.exit_code == ExitCode.OK
 
 
-async def test_pipeline_failure_does_not_fail_the_run(rig: Rig) -> None:
+async def test_llm_failure_keeps_deterministic_findings(rig: Rig) -> None:
     ListerTool.hosts = ["vuln1.example.com"]
-    rig.pipeline.fail_on_call = {0}
-    outcome = await rig.engine().run_detailed(surface(rig))
-    assert outcome.exit_code == ExitCode.OK and outcome.result.ledger.errors
+    rig.pipeline.fail_on_call = {1}  # the probe step's first (LLM) call
+    wf = surface(rig, llm={"mode": "blind-reveal", "providers": ["claude"]}, report={"fail_on": "high"})
+    outcome = await rig.engine().run_detailed(wf)
+    assert outcome.exit_code == ExitCode.FINDINGS  # the vuln finding still gates
+    assert [f.subject for f in outcome.result.ledger.findings] == ["vuln1.example.com"]
+    assert "live[0]" in outcome.result.ledger.errors
+    assert rig.pipeline.modes[2] is LLMMode.OFF  # the retry ran without the model
+
+
+async def test_pipeline_failure_with_llm_off_fails_the_step(rig: Rig) -> None:
+    ListerTool.hosts = ["vuln1.example.com"]
+    rig.pipeline.fail_on_call = {1}
+    outcome = await rig.engine().run_detailed(surface(rig, report={"fail_on": "high"}))
+    assert outcome.exit_code == ExitCode.RUNTIME
+    assert "deterministic findings could not be recorded" in outcome.result.errors["live"]
+    assert not any(db.runs for db in rig.dbs.values())
+
+
+async def test_unusable_providers_are_dropped_and_reported(rig: Rig) -> None:
+    wf = surface(rig, llm={"mode": "blind-reveal", "providers": ["dead"]})
+    outcome = await rig.engine().run_detailed(wf)
+    assert set(rig.pipeline.modes) == {LLMMode.OFF}  # nobody left to ask, so the model is off
+    assert any("provider dead" in key for key in outcome.result.ledger.errors)
+
+
+async def test_expressions_only_see_steps_they_depend_on(rig: Rig) -> None:
+    # With one slot, "a" finishes before "x", so "c" (which waits for "x" only) starts after "a" is
+    # done. "values(@)[?a]" reads "a" without naming "steps", so it adds no dependency; "c" must
+    # still not see it, or what a step reads would depend on timing.
+    wf = rig.workflow(
+        [
+            {"id": "a", "tool": "lister", "with": {"domain": "example.com"}},
+            {"id": "x", "tool": "lister", "with": {"domain": "example.com"}},
+            {"id": "c", "tool": "lister", "needs": ["x"], "when": "${{ values(@)[?a] }}", "with": {"domain": "example.com"}},
+        ],
+        concurrency=1,
+    )
+    outcome = await rig.engine().run_detailed(wf)
+    assert outcome.steps["a"].status == "ok" and outcome.steps["c"].status == "skipped"
+
+
+def test_merge_never_lets_a_non_gating_copy_hide_a_gating_finding(rig: Rig) -> None:
+    from gva.core.findings import Ledger
+    from gva.workflow.engine import WorkflowEngine
+
+    det = make_finding("probe", "h.example.com", "K", Severity.HIGH)
+    conflict = make_finding("probe", "h.example.com", "K", Severity.CRITICAL, ReconciliationState.CONFLICT)
+    wf = rig.workflow([{"id": "a", "tool": "lister", "with": {"domain": "example.com"}}])
+    prep = rig.engine()._prepare(wf, None, False)  # type: ignore[attr-defined]
+    ledgers = [Ledger(run_id="r", findings=[f], hypotheses=[], errors={}) for f in (det, conflict)]
+    merged = WorkflowEngine._merge("r", ledgers, prep)  # type: ignore[attr-defined]
+    assert [f.state for f in merged.findings] == [ReconciliationState.DET_ONLY]
 
 
 async def test_llm_runs_once_per_step_with_chunks_not_per_item(rig: Rig) -> None:
@@ -267,6 +360,8 @@ async def test_mfa_token_reaches_declaring_tools_only_and_never_leaks(rig: Rig) 
     )
     outcome = await rig.engine().run_detailed(wf, inputs={"mfa_token": token}, events=rig.bus)  # type: ignore[arg-type]
     assert outcome.steps["i"].output["has_mfa"] is True
+    given = IngestTool.tracker.calls[0].mfa_token
+    assert isinstance(given, SecretStr) and given.get_secret_value() == token
     assert ListerTool.tracker.calls[0].domain == "x"  # expressions cannot read the token
     blob = outcome.result.model_dump_json() + "".join(e.model_dump_json() for e in rig.bus.events)
     assert token not in blob
@@ -286,4 +381,20 @@ async def test_mfa_token_is_redacted_in_error_messages(rig: Rig) -> None:
 async def test_explicit_step_value_beats_run_mfa_token(rig: Rig) -> None:
     wf = rig.workflow([{"id": "i", "tool": "ingest", "with": {"uri": "s3://b/p", "mfa_token": "from-step"}}])
     await rig.engine().run(wf, inputs={"mfa_token": "from-run"})
-    assert IngestTool.tracker.calls[0].mfa_token == "from-step"
+    assert IngestTool.tracker.calls[0].mfa_token.get_secret_value() == "from-step"
+
+
+async def test_mfa_token_may_arrive_as_secret_str_and_bad_types_are_refused(rig: Rig) -> None:
+    wf = rig.workflow([{"id": "i", "tool": "ingest", "with": {"uri": "s3://b/p"}}])
+    await rig.engine().run(wf, inputs={"mfa_token": SecretStr("654321")})
+    assert IngestTool.tracker.calls[0].mfa_token.get_secret_value() == "654321"
+    with pytest.raises(ConfigError, match="must be text"):
+        await rig.engine().run(wf, inputs={"mfa_token": 654321})
+
+
+async def test_hostile_input_override_is_refused(rig: Rig) -> None:
+    deep: Any = "x"
+    for _ in range(200):
+        deep = [deep]
+    with pytest.raises(ConfigError, match="nested deeper"):
+        await rig.engine().run(surface(rig), inputs={"domain": deep})

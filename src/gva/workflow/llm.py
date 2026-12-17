@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from gva.core.findings import Ledger
+from gva.errors import GVAError
 from gva.settings import LLMMode
 
 if TYPE_CHECKING:
@@ -17,17 +19,33 @@ if TYPE_CHECKING:
     from gva.workflow.schema import LLMConfig, Step
 
 
+# Splits provider names into usable ones and a reason for each unusable one (no key, unknown name).
+UsableProviders = Callable[[list[str]], tuple[list[str], dict[str, str]]]
+
+
 class StepLlmStage:
     """Resolves a step's LLM settings and runs the pipeline over its observations in chunks.
 
     Claims and verdicts stay per subject: chunking only decides how many subjects share a
     model call, and the findings from every chunk are simply joined.
+
+    The pipeline is also what turns deterministic findings into ledger findings, so a chunk
+    whose LLM stages blow up is run again with the LLM off: the model may fail, but the
+    deterministic findings are never dropped. Only when even that fails does the step fail.
     """
 
-    def __init__(self, pipeline: HybridPipeline, settings: Settings, workflow_llm: LLMConfig) -> None:
+    def __init__(
+        self,
+        pipeline: HybridPipeline,
+        settings: Settings,
+        workflow_llm: LLMConfig,
+        usable: UsableProviders | None = None,
+    ) -> None:
+        """``usable`` filters provider names the way ``Runner`` does; without it every name is kept."""
         self._pipeline = pipeline
         self._settings = settings
         self._workflow_llm = workflow_llm
+        self._usable = usable
 
     def mode_for(self, step: Step, tool: Tool[Any]) -> LLMMode:
         """Step setting, then workflow, then settings; no providers at all means off."""
@@ -59,23 +77,52 @@ class StepLlmStage:
         observations: list[tuple[RawObservation, DeterministicReport]],
         ctx: RunContext,
     ) -> Ledger:
-        """Return the step's ledger. Pipeline failures are recorded in it, never raised."""
+        """Return the step's ledger.
+
+        LLM failures are recorded in ``Ledger.errors``. If a chunk cannot be processed even with
+        the LLM off, ``GVAError`` is raised, because its deterministic findings would be lost.
+        """
         merged = Ledger(run_id=ctx.run_id, findings=[], hypotheses=[], errors={})
         if not observations:
             return merged
         size = self.batch_size_for(step)
-        step_ctx = _with_llm(ctx, self.mode_for(step, tool), self.providers_for(step))
+        mode, providers = self.mode_for(step, tool), self.providers_for(step)
+        if mode is not LLMMode.OFF and providers and self._usable is not None:
+            providers, unusable = self._usable(providers)
+            merged.errors.update({f"{step.id}: provider {name}": why for name, why in unusable.items()})
+            if not providers:
+                mode = LLMMode.OFF
+        step_ctx = _with_llm(ctx, mode, providers)
         for start in range(0, len(observations), size):
             chunk = observations[start : start + size]
+            label = f"{step.id}[{start // size}]"
             try:
                 ledger = await self._pipeline.run(tool, chunk, step_ctx)
             except Exception as exc:
-                merged.errors[f"{step.id}[{start // size}]"] = str(exc)
-                continue
+                merged.errors[label] = f"{type(exc).__name__}: {exc}"
+                ledger = await self._deterministic_only(tool, chunk, step_ctx, label, mode)
             merged.findings.extend(ledger.findings)
             merged.hypotheses.extend(ledger.hypotheses)
             merged.errors.update({f"{step.id}: {key}": value for key, value in ledger.errors.items()})
         return merged
+
+    async def _deterministic_only(
+        self,
+        tool: Tool[Any],
+        chunk: list[tuple[RawObservation, DeterministicReport]],
+        ctx: RunContext,
+        label: str,
+        mode: LLMMode,
+    ) -> Ledger:
+        """Run a chunk again with the LLM off so its deterministic findings still reach the ledger."""
+        if mode is LLMMode.OFF:
+            raise GVAError(f"{label}: the deterministic findings could not be recorded (the pipeline failed)")
+        try:
+            return await self._pipeline.run(tool, chunk, _with_llm(ctx, LLMMode.OFF, []))
+        except Exception as exc:
+            raise GVAError(
+                f"{label}: the deterministic findings could not be recorded: {type(exc).__name__}: {exc}"
+            ) from exc
 
 
 def _with_llm(ctx: RunContext, mode: LLMMode, providers: list[str]) -> RunContext:
