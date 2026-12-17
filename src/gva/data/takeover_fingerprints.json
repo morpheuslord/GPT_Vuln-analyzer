@@ -1,5 +1,5 @@
 {
- "source": "EdOverflay/can-i-take-over-xyz, subset entered by hand; resync against upstream before release",
+ "source": "EdOverflow/can-i-take-over-xyz, subset entered by hand; resync against upstream before release",
  "entries": [
   {
    "service": "AWS S3",

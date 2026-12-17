@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from gva.errors import ConfigError
 from gva.tools.subdomains.models import Candidate, Origin
 
-_LABEL = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+_LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 
 
 class SourceResult(BaseModel):
@@ -38,7 +38,7 @@ class CandidateSource(ABC):
         """True for a syntactically valid name strictly below ``domain``."""
         if not name.endswith("." + domain) or len(name) > 253:
             return False
-        return all(_LABEL.match(label) for label in name.split("."))
+        return all(_LABEL.fullmatch(label) for label in name.split("."))
 
     @abstractmethod
     async def names(self, domain: str) -> SourceResult:
@@ -46,11 +46,18 @@ class CandidateSource(ABC):
 
 
 class CrtShSource(CandidateSource):
-    """Certificate Transparency names from crt.sh (passive: nothing is sent to the target)."""
+    """Certificate Transparency names from crt.sh (passive: nothing is sent to the target).
+
+    The answer is hostile input: the body is size-capped, JSON errors (including absurd
+    nesting) become warnings, and only syntactically valid A-label names strictly below
+    the domain survive. Unicode (U-label) names, emails, wildcards, spaces and names that
+    merely contain the domain are dropped.
+    """
 
     origin: Origin = "ct"
     URL = "https://crt.sh/"
     MAX_BYTES = 20 * 1024 * 1024
+    MAX_NAMES = 10_000
 
     def __init__(self, http: httpx.AsyncClient | None = None, timeout: float = 30.0) -> None:
         self.http = http
@@ -60,11 +67,12 @@ class CrtShSource(CandidateSource):
         result = SourceResult()
         client = self.http or httpx.AsyncClient(timeout=self.timeout, follow_redirects=False)
         try:
-            async with client.stream("GET", self.URL, params={"q": f"%.{domain}", "output": "json"}) as response:
+            params = {"q": f"%.{domain}", "output": "json"}
+            async with client.stream("GET", self.URL, params=params, follow_redirects=False) as response:
                 if response.status_code != 200:
                     result.warnings.append(f"crt.sh answered HTTP {response.status_code}")
                     return result
-                body = b""
+                body = bytearray()
                 async for chunk in response.aiter_bytes():
                     body += chunk
                     if len(body) > self.MAX_BYTES:
@@ -77,8 +85,8 @@ class CrtShSource(CandidateSource):
             if self.http is None:
                 await client.aclose()
         try:
-            rows = json.loads(body)
-        except ValueError:
+            rows = json.loads(bytes(body))
+        except (ValueError, RecursionError):
             result.warnings.append("crt.sh did not return JSON")
             return result
         if not isinstance(rows, list):
@@ -95,12 +103,14 @@ class CrtShSource(CandidateSource):
                     name = raw.strip().lower().rstrip(".")
                     if name.startswith("*."):
                         name = name[2:]
-                        if name.endswith("." + domain) or name == domain:
+                        if name == domain or self.valid_name(name, domain):
                             wildcards.add(name)
                     if name != domain and self.valid_name(name, domain):
                         seen.add(name)
-        result.candidates = [Candidate(name=n, origin="ct") for n in sorted(seen)]
-        result.wildcards = sorted(wildcards)
+        if len(seen) > self.MAX_NAMES:
+            result.warnings.append(f"crt.sh listed {len(seen)} names; kept the first {self.MAX_NAMES}")
+        result.candidates = [Candidate(name=n, origin="ct") for n in sorted(seen)[: self.MAX_NAMES]]
+        result.wildcards = sorted(wildcards)[: self.MAX_NAMES]
         return result
 
 
@@ -131,7 +141,7 @@ class WordlistSource(CandidateSource):
             if not word or word.startswith("#") or word in seen:
                 continue
             seen.add(word)
-            if all(_LABEL.match(label) for label in word.split(".")):
+            if all(_LABEL.fullmatch(label) for label in word.split(".")):
                 words.append(word)
             if len(words) >= self.limit:
                 break
@@ -182,7 +192,7 @@ class LlmLabelSource(CandidateSource):
         kept: dict[str, None] = {}
         for label in self.labels:
             clean = label.strip().lower() if isinstance(label, str) else ""
-            if not _LABEL.match(clean) or f"{clean}.{domain}" in self.known:
+            if not _LABEL.fullmatch(clean) or f"{clean}.{domain}" in self.known:
                 continue
             kept[clean] = None
         if len(kept) > self.CAP:

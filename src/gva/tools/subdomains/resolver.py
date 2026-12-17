@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING, Literal
 import dns.exception
 from pydantic import BaseModel
 
-from gva.errors import ScopeViolation
-from gva.tools.dns.client import DnsClient
+from gva.errors import GVAError, ScopeViolation
+from gva.tools.dns.client import DnsClient, RequestPacer
 from gva.tools.subdomains.models import Candidate
 
 if TYPE_CHECKING:
@@ -34,7 +34,12 @@ class Resolution(BaseModel):
 
 
 class HostResolver:
-    """Resolves many names with a concurrency cap. Addresses always go through ``ctx.resolve``."""
+    """Resolves many names with a concurrency cap. Addresses always go through ``ctx.resolve``.
+
+    ``ctx.resolve`` applies ``ScopeGuard.check_resolved``, so a name whose addresses fall
+    outside the scope is marked ``out_of_scope`` and is never contacted afterwards. Each
+    name waits on the scope's request rate before its questions go out.
+    """
 
     MAX_HOPS = 8
     WILDCARD_PROBES = 3
@@ -43,6 +48,7 @@ class HostResolver:
         self.ctx = ctx
         self.client = client
         self._gate = asyncio.Semaphore(concurrency)
+        self._pacer = RequestPacer.from_limits(ctx.guard.limits)
 
     async def resolve_all(self, candidates: list[Candidate]) -> list[Resolution]:
         async def one(candidate: Candidate) -> Resolution:
@@ -54,6 +60,7 @@ class HostResolver:
         return list(await asyncio.gather(*(one(c) for c in candidates)))
 
     async def resolve(self, name: str) -> Resolution:
+        await self._pacer.wait()
         result = Resolution(name=name)
         await self._chain(result)
         final = result.cname_chain[-1] if result.cname_chain else name
@@ -62,7 +69,9 @@ class HostResolver:
         except ScopeViolation:
             result.status = "out_of_scope"
             return result
-        except (dns.exception.DNSException, OSError):
+        except (GVAError, dns.exception.DNSException, OSError):
+            # ctx.resolve raises ToolUnavailable when a name has no A/AAAA records and
+            # ConfigError for a name it refuses; both just mean "no usable address" here.
             result.addresses = []
         if result.addresses:
             result.status = "resolved"

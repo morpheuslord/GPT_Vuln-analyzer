@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import httpx
 
 from gva.errors import ScopeViolation
-from gva.tools.dns.client import DnsClient
+from gva.tools.dns.client import DnsClient, RequestPacer
 from gva.tools.subdomains.models import Candidate, SubdomainsInput
 from gva.tools.subdomains.observation import DanglingNs, HostRecord, SubdomainObservation
 from gva.tools.subdomains.resolver import HostResolver, Resolution
@@ -19,9 +19,18 @@ if TYPE_CHECKING:
 
 
 class SubdomainCollector:
-    """Runs one subdomain enumeration for one domain."""
+    """Runs one subdomain enumeration for one domain.
+
+    Contact rules: crt.sh is the only outside service and it is passive. Every candidate
+    is resolved through ``ctx.resolve`` (``check_resolved``) before anything else; only a
+    name that resolved inside the scope and whose URL passes ``check_target`` is fetched
+    over HTTP for a takeover fingerprint, and only a name server whose address passes
+    ``check_resolved`` (with port 53 allowed) is asked directly. The scope's request rate
+    paces all of it and its ``max_hosts`` caps how many hosts are contacted directly.
+    """
 
     MAX_NS_CHECKED = 4
+    DNS_PORT = 53
 
     def __init__(
         self, ctx: RunContext, client: DnsClient, http: httpx.AsyncClient | None = None, table: FingerprintTable | None = None
@@ -30,6 +39,15 @@ class SubdomainCollector:
         self.client = client
         self.http = http
         self.table = table
+        self._pacer = RequestPacer.from_limits(ctx.guard.limits)
+
+    def _host_in_scope(self, name: str) -> bool:
+        """True when the scope lets us talk to ``name`` itself (not just resolve it)."""
+        try:
+            self.ctx.guard.check_target(name)
+        except ScopeViolation:
+            return False
+        return True
 
     async def gather_candidates(self, inputs: SubdomainsInput, obs: SubdomainObservation) -> list[Candidate]:
         """CT first, then wordlist, permutations of CT names, then LLM labels. Earlier origin wins on duplicates."""
@@ -72,19 +90,54 @@ class SubdomainCollector:
         return confirmed
 
     async def _delegations(self, resolutions: list[Resolution], obs: SubdomainObservation) -> None:
+        """Look for delegations to name servers that are missing (NXDOMAIN) or do not serve the zone."""
+        try:
+            self.ctx.guard.check_port(self.DNS_PORT)
+            direct = True
+        except ScopeViolation:
+            direct = False
+        budget = self.ctx.guard.limits.max_hosts
         for res in resolutions:
             for ns in res.ns[: self.MAX_NS_CHECKED]:
                 answer = await self.client.query(ns, "A")
                 if answer.status == "nxdomain":
                     obs.dangling_ns.append(DanglingNs(name=res.name, ns=ns, reason="nxdomain"))
                     continue
+                if not direct or budget <= 0:
+                    continue
                 for ip in answer.records[:1]:
                     try:
                         self.ctx.guard.check_resolved(ns, [ip])
                     except ScopeViolation:
                         continue
+                    budget -= 1
+                    await self._pacer.wait()
                     if await self.client.is_authoritative(ip, res.name) is False:
                         obs.dangling_ns.append(DanglingNs(name=res.name, ns=ns, reason="lame"))
+        if not direct:
+            obs.skipped.append("direct_ns_contact")
+
+    async def _takeovers(self, confirmed: list[Resolution], obs: SubdomainObservation) -> None:
+        """Match fingerprints. HTTP is used only for in-scope, resolved hosts, at most ``max_hosts`` of them."""
+        probe = TakeoverProbe(self.http, guard=self.ctx.guard, pacer=self._pacer)
+        checker = TakeoverChecker(self.table or FingerprintTable.load(), probe)
+        budget = self.ctx.guard.limits.max_hosts
+        not_probed = 0
+        for res in confirmed:
+            aliased = bool(res.cname_chain)
+            may_probe = aliased and res.status == "resolved" and budget > 0 and self._host_in_scope(res.name)
+            if aliased and not may_probe:
+                not_probed += 1
+            if may_probe:
+                budget -= 1
+            match = await checker.check(res.name, res.cname_chain, res.target_status, may_probe=may_probe)
+            if match:
+                obs.takeovers.append(match)
+        if not_probed:
+            obs.warnings.append(
+                f"{not_probed} aliased host(s) were not fetched over HTTP (outside the scope's hosts, "
+                "unresolved, or over the max_hosts limit); only DNS-based fingerprints were checked for them"
+            )
 
     async def run(self, inputs: SubdomainsInput) -> SubdomainObservation:
         obs = SubdomainObservation(domain=inputs.domain, resolved=inputs.resolve)
@@ -105,11 +158,7 @@ class SubdomainCollector:
             for r in confirmed
         ]  # fmt: skip
         if inputs.probe_takeover:
-            checker = TakeoverChecker(self.table or FingerprintTable.load(), TakeoverProbe(self.http))
-            for res in confirmed:
-                match = await checker.check(res.name, res.cname_chain, res.target_status)
-                if match:
-                    obs.takeovers.append(match)
+            await self._takeovers(confirmed, obs)
             await self._delegations(confirmed, obs)
         else:
             obs.skipped.append("takeover")

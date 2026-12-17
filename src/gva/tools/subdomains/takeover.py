@@ -10,10 +10,16 @@ from __future__ import annotations
 import json
 from importlib import resources
 from pathlib import Path
-from typing import Literal, Self
+from typing import TYPE_CHECKING, Literal, Self
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from gva.errors import ScopeViolation
+
+if TYPE_CHECKING:
+    from gva.scope import ScopeGuard
+    from gva.tools.dns.client import RequestPacer
 
 Verdict = Literal["vulnerable", "edge_case", "not_vulnerable"]
 
@@ -85,27 +91,55 @@ class TakeoverMatch(BaseModel):
 
 
 class TakeoverProbe:
-    """Fetches the front page of a host so a fingerprint body can be compared. GET only, never follows redirects."""
+    """Fetches the front page of a host so a fingerprint body can be compared.
+
+    Detection only: one GET of ``/``, never a redirect, never a write, never an attempt to
+    register or claim anything. With a ``guard``, each URL (host and port) must pass
+    ``ScopeGuard.check_target`` before it is requested; with a ``pacer``, each request
+    waits on the scope's request rate.
+    """
 
     MAX_BYTES = 64 * 1024
 
-    def __init__(self, http: httpx.AsyncClient | None = None, timeout: float = 8.0) -> None:
+    def __init__(
+        self,
+        http: httpx.AsyncClient | None = None,
+        timeout: float = 8.0,
+        guard: ScopeGuard | None = None,
+        pacer: RequestPacer | None = None,
+    ) -> None:
         self.http = http
         self.timeout = timeout
+        self.guard = guard
+        self.pacer = pacer
+
+    def _allowed(self, url: str) -> bool:
+        if self.guard is None:
+            return True
+        try:
+            self.guard.check_target(url)
+        except ScopeViolation:
+            return False
+        return True
 
     async def fetch(self, host: str) -> tuple[int | None, str]:
-        """Return ``(status, body)`` for the first scheme that answers, or ``(None, "")``."""
+        """Return ``(status, body)`` for the first allowed scheme that answers, or ``(None, "")``."""
         client = self.http or httpx.AsyncClient(timeout=self.timeout, follow_redirects=False)
         try:
             for scheme in ("https", "http"):
+                url = f"{scheme}://{host}/"
+                if not self._allowed(url):
+                    continue
+                if self.pacer is not None:
+                    await self.pacer.wait()
                 try:
-                    async with client.stream("GET", f"{scheme}://{host}/") as response:
-                        body = b""
+                    async with client.stream("GET", url, follow_redirects=False) as response:
+                        body = bytearray()
                         async for chunk in response.aiter_bytes():
                             body += chunk
                             if len(body) >= self.MAX_BYTES:
                                 break
-                        return response.status_code, body[: self.MAX_BYTES].decode("utf-8", "replace")
+                        return response.status_code, bytes(body[: self.MAX_BYTES]).decode("utf-8", "replace")
                 except httpx.HTTPError:
                     continue
             return None, ""
@@ -121,8 +155,14 @@ class TakeoverChecker:
         self.table = table
         self.probe = probe
 
-    async def check(self, name: str, cname_chain: list[str], target_status: str | None) -> TakeoverMatch | None:
-        """Return the strongest match for ``name`` or ``None``. ``not_vulnerable`` services never match."""
+    async def check(
+        self, name: str, cname_chain: list[str], target_status: str | None, may_probe: bool = True
+    ) -> TakeoverMatch | None:
+        """Return the strongest match for ``name`` or ``None``. ``not_vulnerable`` services never match.
+
+        ``may_probe=False`` limits the check to DNS-only (NXDOMAIN) fingerprints, for hosts
+        that did not resolve inside the scope and so must not be fetched over HTTP.
+        """
         if not cname_chain:
             return None
         target = cname_chain[-1]
@@ -138,7 +178,7 @@ class TakeoverChecker:
             seen.add(fp.service)
             if fp.nxdomain and target_status == "nxdomain":
                 match = TakeoverMatch(name=name, service=fp.service, verdict=fp.verdict, evidence="nxdomain", cname_target=target)
-            elif fp.http_body or fp.http_status:
+            elif (fp.http_body or fp.http_status) and may_probe:
                 if not fetched:
                     status, body = await self.probe.fetch(name)
                     fetched = True

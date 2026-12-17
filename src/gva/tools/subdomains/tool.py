@@ -74,13 +74,21 @@ class SubdomainsTool(Tool[SubdomainsInput]):
         return []
 
     def recheck(self, claim: Claim, report: DeterministicReport, raw: RawObservation) -> VerificationStatus | None:
-        """A host claim is VERIFIED only if DNS confirmed the host; a takeover claim only if a vulnerable fingerprint matched."""
-        subject = claim.subject.lower().rstrip(".")
+        """Check a model claim about a host or a takeover against what the run saw.
+
+        A host claim is VERIFIED only if DNS confirmed the host; a takeover claim only if a
+        vulnerable fingerprint matched. Hosts are read from the raw observation, not the
+        capped fact list. When the run resolved nothing, there is nothing to check against,
+        so the answer is ``None``.
+        """
+        subject = claim.subject.strip().lower().rstrip(".")
         if not subject.endswith("." + report.subject):
             return None
+        obs = SubdomainObservation.model_validate(raw.data)
+        if not obs.resolved:
+            return None
         if "takeover" in claim.title.lower():
-            hit = next((f for f in report.facts if f.fact_id == f"sub:takeover:{subject}"), None)
-            vulnerable = hit is not None and isinstance(hit.value, dict) and hit.value.get("verdict") == "vulnerable"
+            vulnerable = any(m.name == subject and m.verdict == "vulnerable" for m in obs.takeovers)
             return VerificationStatus.VERIFIED if vulnerable else VerificationStatus.REFUTED
-        known = {f.subject for f in report.facts if f.fact_id.startswith("sub:host:")}
+        known = {h.name for h in obs.hosts}
         return VerificationStatus.VERIFIED if subject in known else VerificationStatus.REFUTED
