@@ -1,0 +1,31 @@
+title: Entra ID sign-in with a legacy authentication client
+id: 2b4c8d9e-2a5f-4b29-8e9f-4c6e8f0a2b14
+status: stable
+description: A sign-in used a legacy protocol client, which cannot do modern MFA.
+author: GVA
+date: 2026-12-16
+tags:
+    - attack.initial_access
+    - attack.t1078.004
+logsource:
+    product: azure
+    service: signinlogs
+detection:
+    selection:
+        properties.clientAppUsed:
+            - Exchange ActiveSync
+            - IMAP4
+            - POP3
+            - SMTP
+            - Authenticated SMTP
+            - Exchange Web Services
+            - MAPI Over HTTP
+            - Other clients
+            - AutoDiscover
+            - Offline Address Book
+            - Outlook Anywhere (RPC over HTTP)
+            - Reporting Web Services
+    condition: selection
+falsepositives:
+    - Old devices that cannot be upgraded
+level: medium

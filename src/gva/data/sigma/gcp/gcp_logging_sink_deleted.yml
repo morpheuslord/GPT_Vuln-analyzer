@@ -1,0 +1,19 @@
+title: GCP logging sink deleted
+id: 4d6e0f1a-3b6a-4c3a-9f0a-5d7f9a1b3c15
+status: stable
+description: A Cloud Logging sink was deleted, so logs stop flowing to their destination.
+author: GVA
+date: 2026-12-16
+tags:
+    - attack.defense_evasion
+    - attack.t1562.008
+logsource:
+    product: gcp
+    service: gcp.audit
+detection:
+    selection:
+        gcp.audit.method_name|endswith: ConfigServiceV2.DeleteSink
+    condition: selection
+falsepositives:
+    - Logging changes by the platform team
+level: medium

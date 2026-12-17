@@ -1,0 +1,24 @@
+title: Security group opened to the whole internet
+id: 1c3d8e0f-7b0a-4cd4-9f4a-9d1f3a5b7c09
+status: stable
+description: An ingress rule allowing 0.0.0.0/0 or ::/0 was added to a security group.
+author: GVA
+date: 2026-12-16
+tags:
+    - attack.defense_evasion
+    - attack.t1562.007
+logsource:
+    product: aws
+    service: cloudtrail
+detection:
+    selection:
+        eventSource: ec2.amazonaws.com
+        eventName: AuthorizeSecurityGroupIngress
+    selection_world:
+        requestParameters|contains:
+            - '0.0.0.0/0'
+            - '::/0'
+    condition: selection and selection_world
+falsepositives:
+    - Public web servers on purpose
+level: high
