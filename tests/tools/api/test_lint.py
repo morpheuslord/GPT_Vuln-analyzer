@@ -83,5 +83,6 @@ def test_empty_spec_no_crash():
 
 def test_owasp_ids_valid():
     schema = {"type": "object", "properties": {"id": {"readOnly": True, "type": "string"}}}
-    for h in SpecLinter(spec(op(method="POST", request_schema=schema, secured=False), op(op_id="z"), servers=["http://x"])).run():
+    linted = spec(op(method="POST", request_schema=schema, secured=False), op(op_id="z"), servers=["http://x"])
+    for h in SpecLinter(linted).run():
         assert re.match(r"^API(10|[1-9]):2023$", h.owasp)

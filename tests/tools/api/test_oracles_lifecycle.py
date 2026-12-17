@@ -1,11 +1,11 @@
 import pytest
+from vuln_app import VulnApp
 
 from gva.tools.api.graph import DependencyGraph
 from gva.tools.api.models import ApiInputs, Identity
 from gva.tools.api.oracles import LifecycleOracle, OracleContext, VersionDiffOracle
 from gva.tools.api.planner import ProbePlanner
 from tests.tools.api.conftest import FakeGuard, load_spec, make_executor, make_inputs, probe, run_plan
-from vuln_app import VulnApp
 
 
 def owned_inputs(**kw):

@@ -1,8 +1,8 @@
 import json
 
+from gva.tools.api.graph import DependencyGraph
 from gva.tools.api.models import ReplayRecord, ReplayRequest
 from gva.tools.api.oracles import DataExposureOracle, LeakageOracle, MassAssignmentOracle, OracleContext
-from gva.tools.api.graph import DependencyGraph
 from gva.tools.api.planner import ProbePlanner
 from tests.tools.api.conftest import FakeGuard, load_spec, make_inputs, probe
 
@@ -112,3 +112,18 @@ def test_non_json_and_huge_bodies_ignored_safely():
     big = record(None, text="x" * 10_000_000)
     assert DataExposureOracle().evaluate([big, record(None, text="<html>")], ctx()) == []
     assert LeakageOracle().evaluate([big], ctx()) == []
+
+
+def test_mass_oracle_ignores_records_from_other_probes():
+    from gva.tools.api.oracles import Role
+
+    def rec(role, body, oracle):
+        req = ReplayRequest(op_id="patchOrder", method="PATCH" if role is Role.MARKER else "GET", path="/v2/orders/9",
+                            identity="alice", oracle=oracle, object_ref="9", purpose=role.value,
+                            json_body={"owner_id": 0} if role is Role.MARKER else None)
+        return ReplayRecord(request=req, status=200, body_json=body, body_text="x")
+
+    # Lifecycle and traffic records reuse the baseline and reread roles; they must not pass as a mass probe.
+    records = [rec(Role.BASELINE, {"owner_id": 1}, "life"), rec(Role.MARKER, {}, "life"),
+               rec(Role.REREAD, {"owner_id": 0}, "life")]
+    assert MassAssignmentOracle().evaluate(records, ctx()) == []

@@ -12,7 +12,7 @@ from itertools import combinations
 from typing import Any, ClassVar
 
 from gva.tools.api.graph import DependencyGraph
-from gva.tools.api.models import ApiInputs, ApiSpec, Identity, Operation, ReplayRequest
+from gva.tools.api.models import ApiInputs, ApiSpec, Identity, Operation, ReplayRecord, ReplayRequest
 from gva.tools.api.oracles import Role
 
 SAFE_ID = re.compile(r"^[A-Za-z0-9._~%:-]{1,64}$")
@@ -37,10 +37,14 @@ class ProbePlanner:
 
     @staticmethod
     def missing_id(object_id: str) -> str:
-        """An ID with the same shape as a real one that cannot exist: all nines, or all-zero hex."""
+        """An ID with the same shape as a real one that should not exist: all nines, or all-zero hex.
+
+        An ID with no digits or hex letters would map onto itself, so it gets a marker suffix instead.
+        """
         if object_id.isdigit():
             return "9" * max(len(object_id), 3)
-        return re.sub(r"[0-9a-fA-F]", "0", object_id)
+        missing = re.sub(r"[0-9a-fA-F]", "0", object_id)
+        return missing if missing != object_id else f"{object_id[:56]}-gva404"
 
     @staticmethod
     def fill(op: Operation, object_id: str) -> str | None:
@@ -184,7 +188,9 @@ class ProbePlanner:
                 continue
             for owner in owners:
                 own_parent = owner.owns[parent_res][0]
-                foreign = next((p for u in self.users if u.label != owner.label for p in u.owns.get(parent_res, [])), None)
+                foreign = next(
+                    (p for u in self.users if u.label != owner.label for p in u.owns.get(parent_res, [])), None
+                )
                 if foreign is None:
                     skips.append(f"hierarchy check on {op.op_id}: no foreign {parent_res} ID available")
                     continue
@@ -291,4 +297,4 @@ class ProbePlanner:
     @staticmethod
     def _node_query(gid: str) -> str:
         """Fixed template. The ID is restricted to base64 characters so it cannot break out of the string."""
-        return 'query { node(id: "%s") { id __typename } }' % gid
+        return 'query { node(id: "' + gid + '") { id __typename } }'

@@ -394,6 +394,8 @@ class MassAssignmentOracle(Oracle):
         baselines: dict[tuple[str, str | None], ReplayRecord] = {}
         pending: dict[tuple[str, str | None], ReplayRecord] = {}
         for rec in records:
+            if rec.request.oracle != self.oracle_tag:
+                continue  # lifecycle and traffic records use the same roles; only mass probes count here
             key = (rec.request.identity, rec.request.object_ref)
             role = rec.request.purpose
             if role == Role.BASELINE.value:
@@ -507,7 +509,7 @@ class GlobalIdCodec:
     """Relay-style Global IDs are base64 of ``Type:key``. Decoding and building happen in code only."""
 
     MAX_LENGTH = 512
-    SAFE = re.compile(r"^[A-Za-z0-9+/=_-]{1,%d}$" % MAX_LENGTH)
+    SAFE = re.compile(rf"^[A-Za-z0-9+/=_-]{{1,{MAX_LENGTH}}}$")
 
     @classmethod
     def decode(cls, gid: str) -> tuple[str, str] | None:
@@ -574,7 +576,8 @@ class GlobalIdOracle(Oracle):
                     detail={"identity": other.request.identity, "note": "ownership of this ID is unknown"}))
         for rec in self.with_role(records, Role.GQL_INTROSPECT):
             body = rec.body_json
-            if rec.ok and isinstance(body, dict) and isinstance(body.get("data"), dict) and body["data"].get("__schema"):
+            data = body.get("data") if isinstance(body, dict) else None
+            if rec.ok and isinstance(data, dict) and data.get("__schema"):
                 hits.append(self.hit(ctx, rec, "GraphQL introspection is enabled", Severity.LOW, "API8:2023",
                                      "CWE-200", 0.9, rule_id="GVA-API-GQL-002", records=[rec],
                                      detail={"identity": rec.request.identity}))

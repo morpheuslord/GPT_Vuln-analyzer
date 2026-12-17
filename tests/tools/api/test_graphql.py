@@ -1,6 +1,7 @@
 import base64
 
 import pytest
+from vuln_app import VulnApp
 
 from gva.tools.api.executor import GraphQLGate
 from gva.tools.api.graph import DependencyGraph
@@ -8,7 +9,6 @@ from gva.tools.api.models import ApiSpec, Identity
 from gva.tools.api.oracles import GlobalIdCodec, GlobalIdOracle, OracleContext
 from gva.tools.api.planner import ProbePlanner
 from tests.tools.api.conftest import make_executor, make_inputs, run_plan
-from vuln_app import VulnApp
 
 
 def gid(n):

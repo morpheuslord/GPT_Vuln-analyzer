@@ -58,7 +58,9 @@ class SpecLinter:
                     for child, grand in SpecLinter.walk_properties(sub, depth + 1):
                         yield f"{name}.{child}", grand
 
-    def _hit(self, rule: str, op: Operation | None, title: str, sev: Severity, owasp: str, cwe: str, **ev: Any) -> LintHit:
+    def _hit(
+        self, rule: str, op: Operation | None, title: str, sev: Severity, owasp: str, cwe: str, **ev: Any
+    ) -> LintHit:
         return LintHit(rule_id=rule, op_id=op.op_id if op else None, title=title, severity=sev, owasp=owasp,
                        cwe=cwe, evidence=ev)
 
