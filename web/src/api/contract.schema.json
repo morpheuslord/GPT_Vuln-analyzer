@@ -1050,7 +1050,7 @@
     },
     "ScopeRules": {
       "additionalProperties": false,
-      "description": "One side of a scope file (``allow`` or ``deny``): networks, domains, URLs and ports.\n\nDomain rules: ``\"example.com\"`` matches only the apex, ``\"*.example.com\"`` matches\nsubdomains but not the apex. URL rules match by scheme, host and path prefix.\nTask 3 adds the load-time checks: IDNA and case normalisation of domains, and\nrefusing IPv4 prefixes shorter than /8 or IPv6 shorter than /32 (\"scope too broad\").",
+      "description": "One side of a scope file (``allow`` or ``deny``): networks, domains, URLs and ports.\n\nDomain rules: ``\"example.com\"`` matches only the apex, ``\"*.example.com\"`` matches\nsubdomains but not the apex. URL rules match by scheme, host, port and path prefix.\nDomains are IDNA-normalised and lowercased at load. IPv4 prefixes shorter than /8 and\nIPv6 prefixes shorter than /32 are refused as \"scope too broad\".",
       "properties": {
         "cidrs": {
           "items": {
