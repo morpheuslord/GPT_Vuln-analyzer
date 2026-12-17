@@ -1,0 +1,37 @@
+[
+ {
+  "id": "TLS1_2",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "offered"
+ },
+ {
+  "id": "TLS1_3",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "offered with final"
+ },
+ {
+  "id": "cert_commonName",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "example.com"
+ },
+ {
+  "id": "heartbleed",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "not vulnerable, no heartbeat extension"
+ },
+ {
+  "id": "BEAST",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "WARN",
+  "finding": "test failed (couldn't connect)"
+ }
+]
