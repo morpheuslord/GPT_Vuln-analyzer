@@ -11,7 +11,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from gva.core.evidence import DeterministicReport, Severity
-from gva.tools.jwt.models import DecodedToken, WeakSecretResult
+from gva.tools.jwt.decoder import JwtDecoder
+from gva.tools.jwt.models import DecodedToken
 from gva.tools.web_report import ReportBuilder
 
 HMAC_ALGS = {"HS256", "HS384", "HS512"}
@@ -48,12 +49,12 @@ class JwtChecker:
         self.now = now.timestamp()
         self.out = ReportBuilder("jwt", "jwt", "jwt-decoder")
 
-    def check(self, decoded: DecodedToken, weak: WeakSecretResult | None = None) -> DeterministicReport:
+    def check(self, decoded: DecodedToken) -> DeterministicReport:
         self.out = ReportBuilder("jwt", f"jwt:{decoded.fingerprint}", "jwt-decoder")
         header_refs = self._header_facts(decoded)
         self.out.fact("jwt.kind", "jwt.structure", {"kind": decoded.kind, "segments": decoded.segments})
         self.out.fact("jwt.signature.length", "jwt.structure", decoded.signature_length)
-        self._algorithm(decoded, header_refs, weak)
+        self._algorithm(decoded, header_refs)
         self._header_references(decoded.header, header_refs)
         self._jwe_parameters(decoded.header, header_refs)
         if decoded.kind == "jws":
@@ -71,21 +72,26 @@ class JwtChecker:
             refs[str(name)] = self.out.fact(f"jwt.header.{safe}", "jwt.header", self._plain(value))
         return refs
 
-    @staticmethod
-    def _plain(value: Any) -> Any:
+    @classmethod
+    def _plain(cls, value: Any) -> Any:
         """Keep scalars and short scalar lists; summarise anything bigger so facts stay small."""
         if isinstance(value, str):
-            return value[:MAX_STRING]
+            return cls._text(value)
         if isinstance(value, (bool, int, float)) or value is None:
             return value
         if isinstance(value, list) and len(value) <= 20 and all(isinstance(v, (str, int, bool)) for v in value):
-            return [v[:MAX_STRING] if isinstance(v, str) else v for v in value]
+            return [cls._text(v) if isinstance(v, str) else v for v in value]
         kind = "object" if isinstance(value, dict) else "array"
         return {"type": kind, "size": len(value)}
 
+    @staticmethod
+    def _text(value: str) -> str:
+        """Cap a string and blank out any token carried inside it (the cap runs last, so no token half survives)."""
+        return JwtDecoder.scrub(value[: MAX_STRING * 4])[:MAX_STRING]
+
     # ------------------------------------------------------------- algorithm
 
-    def _algorithm(self, decoded: DecodedToken, refs: dict[str, str | None], weak: WeakSecretResult | None) -> None:
+    def _algorithm(self, decoded: DecodedToken, refs: dict[str, str | None]) -> None:
         header = decoded.header
         alg = header.get("alg")
         ref = refs.get("alg")
@@ -116,7 +122,7 @@ class JwtChecker:
                 )
         elif alg not in KNOWN_ALGS:
             self.out.finding(
-                "JWT-ALG-UNKNOWN", f"{self.SOURCE} 3.1", f"alg {alg[:40]!r} is not a registered algorithm",
+                "JWT-ALG-UNKNOWN", f"{self.SOURCE} 3.1", "alg is not a registered algorithm",
                 Severity.MEDIUM, [ref],
                 remediation="Reject algorithms outside the server-side allow-list.",
             )
@@ -128,7 +134,8 @@ class JwtChecker:
         if alg in HMAC_ALGS:
             self.out.finding(
                 "JWT-ALG-HS", f"{self.SOURCE} 3.5", "Token uses a shared-secret HMAC algorithm", Severity.INFO, [ref],
-                description="HMAC tokens are only as strong as the shared key.",
+                description="HMAC tokens are only as strong as the shared key. GVA does not test the key; "
+                "that would mean guessing the secret, which is out of scope.",
                 remediation="Use a random key of at least the hash length, or move to an asymmetric algorithm.",
             )
             if any(name in header for name in ("jwk", "x5c", "x5u", "jku")):
@@ -138,18 +145,6 @@ class JwtChecker:
                     description="A verifier that trusts the header may use a public key as the HMAC secret.",
                     remediation="Pin the algorithm per key on the server and never pick the key from the header.",
                 )
-        if weak is not None and weak.found:
-            wid = self.out.fact(
-                "jwt.weak_secret", "jwt.weak_secret", {"rank": weak.rank, "secret_length": weak.secret_length}
-            )
-            self.out.finding(
-                "JWT-HMAC-WEAK", f"{self.SOURCE} 3.5", "HMAC secret found in a dictionary", Severity.HIGH, [ref, wid],
-                description="The signing secret is in the common or user supplied list. The value is not recorded.",
-                remediation="Rotate the secret to a random value of at least 32 bytes and invalidate issued tokens.",
-                cwe="CWE-521",
-            )
-        elif weak is not None and weak.tested:
-            self.out.fact("jwt.weak_secret.tried", "jwt.weak_secret", {"tried": weak.tried, "found": False})
 
     # -------------------------------------------------------- header fields
 

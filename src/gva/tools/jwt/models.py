@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, SecretStr, field_validator
@@ -12,11 +11,13 @@ MAX_TOKEN_CHARS = 16_384
 
 
 class JwtInput(BaseModel):
-    """What the user hands to ``gva scan jwt``."""
+    """What the user hands to ``gva scan jwt``.
+
+    Only the token. There is deliberately no wordlist: GVA triages tokens and never tries
+    to guess, crack or brute-force a signing secret.
+    """
 
     token: SecretStr = Field(min_length=1, max_length=MAX_TOKEN_CHARS, json_schema_extra={"primary": True})
-    wordlist: Path | None = Field(default=None, description="Your own list of candidate HMAC secrets, one per line.")
-    max_wordlist: int = Field(default=100_000, ge=1, le=10_000_000)
 
     @field_validator("token", mode="before")
     @classmethod
@@ -39,13 +40,3 @@ class DecodedToken(BaseModel):
     segments: int
     fingerprint: str = Field(description="First 12 hex of sha256 over the signed part; not reversible to the token.")
 
-
-class WeakSecretResult(BaseModel):
-    """Outcome of the offline HMAC dictionary test. The secret itself is never kept."""
-
-    tested: bool = False
-    found: bool = False
-    rank: int | None = None
-    secret_length: int | None = None
-    tried: int = 0
-    reason: str = ""

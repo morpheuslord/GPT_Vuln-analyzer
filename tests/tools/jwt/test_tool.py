@@ -2,17 +2,15 @@
 
 from __future__ import annotations
 
+import hmac
 import socket
-from pathlib import Path
 from typing import Any
 
 import pytest
 
 from gva.core.findings import Claim, Severity, VerificationStatus
 from gva.core.tool import RawObservation
-from gva.errors import ConfigError
 from gva.scope import SafetyTier
-from gva.tools.jwt.decoder import JwtDecoder, WeakSecretTester
 from gva.tools.jwt.models import JwtInput
 from gva.tools.jwt.tool import JwtTool
 from tests.tools.fakes import FakeContext, FakeQuarantine
@@ -38,49 +36,36 @@ def test_spec_is_passive() -> None:
 
 
 @pytest.mark.asyncio
-async def test_weak_secret_found_by_common_list() -> None:
-    tool, raw = await observe(make_token({"alg": "HS256"}, GOOD, secret="secret"))
-    assert raw.data["weak"]["found"] is True
-    assert "JWT-HMAC-WEAK" in {f.rule_id for f in tool.analyse(raw).findings}
+async def test_secret_is_never_guessed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Triage only: a token signed with a famously weak secret is decoded, never cracked."""
+    token = make_token({"alg": "HS256"}, GOOD, secret="secret")  # signed before HMAC is switched off
+
+    def no_hmac(*a: Any, **k: Any) -> None:
+        raise AssertionError("the tool tried to compute an HMAC")
+
+    monkeypatch.setattr(hmac, "new", no_hmac)
+    monkeypatch.setattr(hmac, "digest", no_hmac)
+    tool, raw = await observe(token)
+    report = tool.analyse(raw)
+    assert "weak" not in raw.data
+    rule_ids = {f.rule_id for f in report.findings}
+    assert "JWT-ALG-HS" in rule_ids and "JWT-HMAC-WEAK" not in rule_ids
+
+
+def test_input_has_no_wordlist_field() -> None:
+    assert set(JwtInput.model_fields) == {"token"}
+    assert "wordlist" not in JwtInput(token="a.b.c", wordlist="/etc/passwd").model_dump()  # type: ignore[call-arg]
 
 
 @pytest.mark.asyncio
-async def test_weak_secret_from_user_wordlist(tmp_path: Path) -> None:
-    words = tmp_path / "w.txt"
-    words.write_text("alpha\nbeta\nhunter2-long-secret\n")
-    _, raw = await observe(make_token({"alg": "HS256"}, GOOD, secret="hunter2-long-secret"), wordlist=words)
-    assert raw.data["weak"]["found"] and raw.data["weak"]["secret_length"] == 18
-
-
-@pytest.mark.asyncio
-async def test_strong_secret_not_found() -> None:
-    _, raw = await observe(make_token({"alg": "HS256"}, GOOD, secret="Xk9$vQ2!pLmN7#zRtY4&wB8"))
-    assert raw.data["weak"]["tested"] and not raw.data["weak"]["found"]
-
-
-@pytest.mark.asyncio
-async def test_asymmetric_token_never_hmac_tested() -> None:
-    _, raw = await observe(make_token({"alg": "RS256"}, GOOD))
-    assert raw.data["weak"]["tested"] is False
-
-
-def test_wordlist_edge_cases(tmp_path: Path) -> None:
-    with pytest.raises(ConfigError):
-        WeakSecretTester.from_file(tmp_path / "missing.txt")
-    binary = tmp_path / "b.bin"
-    binary.write_bytes(b"\xff\xfe\x00\n" + b"x" * 5_000_000 + b"\nreal\n")
-    token = make_token({"alg": "HS256"}, GOOD, secret="real")
-    result = WeakSecretTester.from_file(binary).test(token, JwtDecoder().decode(token))
-    assert result.found
-    empty = tmp_path / "e.txt"
-    empty.write_text("")
-    assert not WeakSecretTester.from_file(empty).test(token, JwtDecoder().decode(token)).found
-
-
-def test_wordlist_limit_respected() -> None:
-    token = make_token({"alg": "HS256"}, GOOD, secret="zzz")
-    decoded = JwtDecoder().decode(token)
-    assert WeakSecretTester(["a"] * 1000 + ["zzz"], limit=10).test(token, decoded).found is False
+async def test_nested_token_never_reaches_observation_or_pack() -> None:
+    inner = make_token({"alg": "HS256"}, {"sub": "inner-user"})
+    token = make_token({"alg": "RS256"}, {**GOOD, "refresh_token": inner})
+    tool, raw = await observe(token)
+    pack, _ = tool.evidence_pack(tool.analyse(raw), raw, FakeQuarantine())  # type: ignore[arg-type]
+    for blob in (raw.model_dump_json(), pack.model_dump_json()):
+        for part in inner.split("."):
+            assert part not in blob
 
 
 @pytest.mark.asyncio
@@ -94,7 +79,7 @@ async def test_raw_observation_has_no_token_or_signature() -> None:
 @pytest.mark.asyncio
 async def test_pack_never_contains_token_or_secret() -> None:
     token = make_token({"alg": "HS256"}, {**GOOD, "name": "Ada"}, secret="hunter2")
-    tool, raw = await observe(token, wordlist=None)
+    tool, raw = await observe(token)
     report = tool.analyse(raw)
     pack, _ = tool.evidence_pack(report, raw, FakeQuarantine())  # type: ignore[arg-type]
     blob = pack.model_dump_json()
@@ -155,6 +140,12 @@ async def test_recheck_cases() -> None:
     assert tool.recheck(claim("Role claim may allow IDOR", ["jwt.header.alg"]), report, raw) is None
     none_tool, none_raw = await observe(make_token({"alg": "none"}, GOOD, sig=""))
     assert none_tool.recheck(claim("Token uses alg none"), none_tool.analyse(none_raw), none_raw) is VerificationStatus.VERIFIED
+    assert tool.recheck(claim("Token never expires"), report, raw) is VerificationStatus.REFUTED
+    assert tool.recheck(claim("The HMAC uses a weak secret"), report, raw) is VerificationStatus.UNVERIFIABLE
+    assert tool.recheck(claim("Signature could be brute force guessed"), report, raw) is VerificationStatus.UNVERIFIABLE
+    no_exp_tool, no_exp_raw = await observe(make_token({"alg": "RS256"}, {"iss": "i", "aud": "a", "sub": "s"}))
+    no_exp_report = no_exp_tool.analyse(no_exp_raw)
+    assert no_exp_tool.recheck(claim("Token never expires"), no_exp_report, no_exp_raw) is VerificationStatus.VERIFIED
 
 
 def test_instructions_pass_deny_list_and_label_hypotheses() -> None:

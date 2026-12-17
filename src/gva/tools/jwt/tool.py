@@ -1,4 +1,8 @@
-"""The ``jwt`` tool: passive, offline decoding and RFC 8725 checks."""
+"""The ``jwt`` tool: passive, offline decoding and RFC 8725 checks.
+
+Triage only. The tool reads what a token declares (algorithm, key references, lifetime,
+claims) and flags the risky parts. It never verifies, forges, re-signs or cracks a token.
+"""
 
 from __future__ import annotations
 
@@ -12,19 +16,25 @@ from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.llm.quarantine import Quarantine
 from gva.scope import SafetyTier
 from gva.tools.jwt.checks import JwtChecker
-from gva.tools.jwt.decoder import JwtDecodeError, JwtDecoder, WeakSecretTester
+from gva.tools.jwt.decoder import JwtDecodeError, JwtDecoder
 from gva.tools.jwt.evidence import INSTRUCTIONS, JwtEvidenceBuilder
-from gva.tools.jwt.models import DecodedToken, JwtInput, WeakSecretResult
+from gva.tools.jwt.models import DecodedToken, JwtInput
 from gva.tools.web_report import ReportBuilder
 
-# Phrases a claim might use, mapped to the rule that must have fired for the claim to hold.
+# Phrases a claim might use, mapped to the rules of which at least one must have fired for the claim to hold.
 CLAIM_RULES = {
-    "none": "JWT-ALG-NONE",
-    "never expires": "JWT-EXP-MISSING",
-    "no expiry": "JWT-EXP-MISSING",
-    "weak secret": "JWT-HMAC-WEAK",
-    "kid injection": "JWT-KID-INJECTION",
+    "alg none": ("JWT-ALG-NONE",),
+    "alg: none": ("JWT-ALG-NONE",),
+    "'none' algorithm": ("JWT-ALG-NONE",),
+    "none algorithm": ("JWT-ALG-NONE",),
+    "never expires": ("JWT-EXP-MISSING",),
+    "no expiry": ("JWT-EXP-MISSING",),
+    "kid injection": ("JWT-KID-INJECTION",),
+    "algorithm confusion": ("JWT-ALG-CONFUSION",),
 }
+# Statements about the signing secret. Nothing in the evidence can show them, because the tool
+# deliberately never tries to guess or crack the key.
+SECRET_PHRASES = ("weak secret", "weak key", "guessable secret", "cracked", "brute-force", "brute force")
 
 
 class JwtTool(Tool[JwtInput]):
@@ -39,16 +49,14 @@ class JwtTool(Tool[JwtInput]):
 
     async def collect(self, inputs: JwtInput, ctx: RunContext) -> RawObservation:
         """The raw token is used here and nowhere else; the observation holds decoded JSON only."""
-        token = inputs.token.get_secret_value()
         data: dict[str, Any]
         subject = "jwt:invalid"
         try:
-            decoded = JwtDecoder().decode(token)
+            decoded = JwtDecoder().decode(inputs.token.get_secret_value())
         except JwtDecodeError as exc:
             data = {"error": exc.code}
         else:
-            weak = WeakSecretTester.from_file(inputs.wordlist, inputs.max_wordlist).test(token, decoded)
-            data = {"decoded": decoded.model_dump(), "weak": weak.model_dump(), "error": None}
+            data = {"decoded": decoded.model_dump(), "error": None}
             subject = f"jwt:{decoded.fingerprint}"
         return RawObservation(tool="jwt", subject=subject, data=data, collected_at=datetime.now(UTC))
 
@@ -63,8 +71,7 @@ class JwtTool(Tool[JwtInput]):
             )
             return out.build()
         decoded = DecodedToken.model_validate(raw.data["decoded"])
-        weak = WeakSecretResult.model_validate(raw.data["weak"])
-        return JwtChecker(raw.collected_at).check(decoded, weak)
+        return JwtChecker(raw.collected_at).check(decoded)
 
     def evidence_pack(
         self, report: DeterministicReport, raw: RawObservation, quarantine: Quarantine
@@ -75,15 +82,20 @@ class JwtTool(Tool[JwtInput]):
         return INSTRUCTIONS
 
     def recheck(self, claim: Claim, report: DeterministicReport, raw: RawObservation) -> VerificationStatus | None:
-        """Refute claims that cite unknown facts or assert a flaw no rule found; otherwise it stays a hypothesis."""
+        """Hold a model's claim to the facts.
+
+        A claim citing a fact that does not exist, or naming a flaw whose rule did not fire, is refuted.
+        A claim about the signing secret cannot be checked, because the tool never tests the secret.
+        A claim restating a rule that fired is verified. Anything else stays a hypothesis (``None``).
+        """
         known = {fact.fact_id for fact in report.facts}
         if any(ref not in known for ref in claim.evidence_refs):
             return VerificationStatus.REFUTED
-        fired = {finding.rule_id for finding in report.findings}
         text = f"{claim.title} {claim.reasoning}".lower()
-        for phrase, rule in CLAIM_RULES.items():
-            if phrase in text and rule not in fired and phrase != "none":
-                return VerificationStatus.REFUTED
-        if "alg none" in text or "alg: none" in text or "'none' algorithm" in text:
-            return VerificationStatus.VERIFIED if "JWT-ALG-NONE" in fired else VerificationStatus.REFUTED
-        return None
+        if any(phrase in text for phrase in SECRET_PHRASES):
+            return VerificationStatus.UNVERIFIABLE
+        fired = {finding.rule_id for finding in report.findings}
+        matched = [rules for phrase, rules in CLAIM_RULES.items() if phrase in text]
+        if not matched:
+            return None
+        return VerificationStatus.VERIFIED if all(fired & set(rules) for rules in matched) else VerificationStatus.REFUTED

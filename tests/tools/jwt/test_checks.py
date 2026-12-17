@@ -10,7 +10,6 @@ import pytest
 from gva.core.evidence import DeterministicReport
 from gva.tools.jwt.checks import JwtChecker
 from gva.tools.jwt.decoder import JwtDecoder
-from gva.tools.jwt.models import WeakSecretResult
 from tests.tools.fakes import FakeStandards
 from tests.tools.jwt.tokens import b64, make_jwe, make_token
 
@@ -19,10 +18,10 @@ TS = int(NOW.timestamp())
 GOOD_PAYLOAD = {"iss": "i", "aud": "a", "sub": "s", "exp": TS + 3600, "iat": TS - 10}
 
 
-def run(header: dict[str, Any], payload: dict[str, Any] | str | None = None, weak: WeakSecretResult | None = None) -> DeterministicReport:
+def run(header: dict[str, Any], payload: dict[str, Any] | str | None = None) -> DeterministicReport:
     payload = GOOD_PAYLOAD if payload is None else payload
     decoded = JwtDecoder().decode(make_token(header, payload))
-    return JwtChecker(NOW).check(decoded, weak)
+    return JwtChecker(NOW).check(decoded)
 
 
 def ids(report: DeterministicReport) -> set[str]:
@@ -53,15 +52,24 @@ def test_hs_note_and_confusion() -> None:
     assert "JWT-ALG-CONFUSION" not in ids(run({"alg": "HS256", "kid": "k1"}))
 
 
-def test_weak_secret_finding_never_records_secret() -> None:
-    weak = WeakSecretResult(tested=True, found=True, rank=1, secret_length=6, tried=1)
-    report = run({"alg": "HS256"}, weak=weak)
-    assert "JWT-HMAC-WEAK" in ids(report)
-    assert report.fact("jwt.weak_secret").value == {"rank": 1, "secret_length": 6}
+def test_hmac_token_is_only_noted_never_cracked() -> None:
+    """There is no secret test: an HS256 token signed with "secret" gets the INFO note and nothing more."""
+    report = run({"alg": "HS256", "typ": "JWT"})
+    hs = [f for f in report.findings if f.rule_id == "JWT-ALG-HS"]
+    assert len(hs) == 1 and hs[0].severity == 0
+    assert not any("weak_secret" in f.fact_id for f in report.facts)
+    assert "JWT-HMAC-WEAK" not in ids(report)
 
 
-def test_weak_secret_not_found_has_no_finding() -> None:
-    assert "JWT-HMAC-WEAK" not in ids(run({"alg": "HS256"}, weak=WeakSecretResult(tested=True, tried=70)))
+def test_nested_tokens_in_claims_are_blanked() -> None:
+    inner = make_token({"alg": "HS256"}, {"sub": "inner"})
+    report = run({"alg": "RS256", "kid": inner}, {**GOOD_PAYLOAD, "refresh": inner, "list": [inner, "x"], "note": f"t={inner};"})
+    blob = report.model_dump_json()
+    for part in inner.split("."):
+        assert part not in blob
+    assert report.fact("jwt.claim.refresh").value == "[embedded token removed]"
+    assert report.fact("jwt.claim.list").value == ["[embedded token removed]", "x"]
+    assert report.fact("jwt.claim.note").value == "t=[embedded token removed];"
 
 
 @pytest.mark.parametrize("kid", ["../../etc/passwd", "/etc/passwd", "file:///x", "a' OR 1=1--", "k;rm", "a" * 300, "a\x00b", 7])
