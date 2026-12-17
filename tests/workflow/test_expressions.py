@@ -107,3 +107,35 @@ def test_non_strings_pass_through(ev: ExpressionEvaluator) -> None:
     assert ev.evaluate(5, CTX) == 5
     assert ev.evaluate(None, CTX) is None
     assert ev.evaluate(True, CTX) is True
+
+
+def test_many_unclosed_markers_fail_fast(ev: ExpressionEvaluator) -> None:
+    import time
+
+    hostile = "${{" * 200_000  # a lazy regex would scan this quadratically
+    started = time.perf_counter()
+    with pytest.raises(ConfigError):
+        ev.evaluate(hostile, CTX)
+    assert time.perf_counter() - started < 2
+
+
+def test_markers_split_linearly_with_literals_kept(ev: ExpressionEvaluator) -> None:
+    assert ev.evaluate("}} ${{ inputs.domain }} {{", CTX) == "}} example.com {{"
+    assert ev.evaluate("  ${{ steps.subs.output.hosts }}  ", CTX) == ["a.example.com", "b.example.com"]
+    assert ev.evaluate("${{ inputs.domain }}${{ inputs.domain }}", CTX) == "example.comexample.com"
+
+
+def test_deeply_parenthesised_expression_is_config_error(ev: ExpressionEvaluator) -> None:
+    source = "(" * 900 + "a" + ")" * 900
+    with pytest.raises(ConfigError):
+        ev.validate("${{ " + source + " }}")
+    with pytest.raises(ConfigError):
+        ev.evaluate_source(source, CTX)
+
+
+@pytest.mark.parametrize("expr", ["${{ length(`5`) }}", "${{ sort(steps.live.output) }}", "${{ abs(inputs.domain) }}"])
+def test_type_errors_at_run_time_are_config_errors(ev: ExpressionEvaluator, expr: str) -> None:
+    with pytest.raises(ConfigError):
+        ev.evaluate(expr, CTX)
+    with pytest.raises(ConfigError):
+        ev.evaluate_flag(expr, CTX)

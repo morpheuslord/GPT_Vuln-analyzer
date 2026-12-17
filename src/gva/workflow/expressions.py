@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 from collections.abc import Collection, Mapping
 from functools import lru_cache
 from typing import Any
@@ -19,8 +18,7 @@ from jmespath.exceptions import JMESPathError
 
 from gva.errors import ConfigError
 
-_EXPRESSION = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
-_WHOLE = re.compile(r"\s*\$\{\{(.*?)\}\}\s*", re.DOTALL)
+_OPEN, _CLOSE = "${{", "}}"
 _MAX_EXPRESSION_CHARS = 2000
 # Text values that mean "no" when a flag arrives as a string (for example from `--input flag=false`).
 _FALSE_WORDS = frozenset({"", "false", "0", "no", "off", "none", "null"})
@@ -34,8 +32,20 @@ def _compile(source: str) -> Any:
         raise ConfigError(f"expression is longer than {_MAX_EXPRESSION_CHARS} characters")
     try:
         return jmespath.compile(source.strip())
+    except RecursionError:
+        raise ConfigError(f"expression {source.strip()[:80]!r} is nested too deeply") from None
     except (JMESPathError, ValueError, TypeError) as exc:
-        raise ConfigError(f"bad expression {source.strip()!r}: {exc}") from exc
+        raise ConfigError(f"bad expression {source.strip()[:200]!r}: {exc}") from exc
+
+
+def _search(source: str, data: Mapping[str, Any]) -> Any:
+    """Run one compiled query. Type errors at run time (``length(`5`)``) become ``ConfigError``."""
+    try:
+        return _compile(source).search(data)
+    except RecursionError:
+        raise ConfigError(f"expression {source.strip()[:80]!r} is nested too deeply") from None
+    except (JMESPathError, ValueError, TypeError) as exc:
+        raise ConfigError(f"expression {source.strip()[:200]!r} failed: {exc}") from exc
 
 
 class ExpressionEvaluator:
@@ -70,7 +80,7 @@ class ExpressionEvaluator:
         """Evaluate a ``for_each``/``when`` string, with or without the ``${{ }}`` wrapper."""
         if self.is_expression(text):
             return self.evaluate(text, context)
-        return _compile(text).search({**context, "env": self._env})
+        return _search(text, {**context, "env": self._env})
 
     def references(self, value: Any, bare: bool = False) -> set[str]:
         """Step IDs mentioned as ``steps.<id>`` (``"*"`` when ``steps`` is used without an ID)."""
@@ -95,12 +105,26 @@ class ExpressionEvaluator:
             return [s for item in value.values() for s in self._sources(item)]
         return []
 
-    def _split(self, text: str) -> tuple[list[str], list[str]]:
-        """Return (literal pieces, expression sources); refuse an unterminated marker."""
-        literals = _EXPRESSION.split(text)[0::2]
-        if any("${{" in piece for piece in literals):
-            raise ConfigError(f"unterminated or nested '${{{{' in {text[:80]!r}")
-        return literals, _EXPRESSION.findall(text)
+    @staticmethod
+    def _split(text: str) -> tuple[list[str], list[str]]:
+        """Return (literal pieces, expression sources); refuse an unterminated or nested marker.
+
+        A plain left-to-right scan, so the time is linear in the text length whatever it holds
+        (a regex with a lazy ``.*?`` goes quadratic on text full of unclosed markers).
+        """
+        literals: list[str] = []
+        sources: list[str] = []
+        position = 0
+        while (start := text.find(_OPEN, position)) != -1:
+            end = text.find(_CLOSE, start + len(_OPEN))
+            nested = text.find(_OPEN, start + len(_OPEN))
+            if end == -1 or (nested != -1 and nested < end):
+                raise ConfigError(f"unterminated or nested '${{{{' in {text[:80]!r}")
+            literals.append(text[position:start])
+            sources.append(text[start + len(_OPEN) : end])
+            position = end + len(_CLOSE)
+        literals.append(text[position:])
+        return literals, sources
 
     def _walk(self, value: Any, scope: Mapping[str, Any]) -> Any:
         if isinstance(value, str):
@@ -115,12 +139,11 @@ class ExpressionEvaluator:
         if not self.is_expression(text):
             return text
         literals, sources = self._split(text)
-        whole = _WHOLE.fullmatch(text)
-        if whole and len(sources) == 1:
-            return _compile(sources[0]).search(scope)
+        if len(sources) == 1 and not literals[0].strip() and not literals[1].strip():
+            return _search(sources[0], scope)
         out = [literals[0]]
         for source, literal in zip(sources, literals[1:], strict=True):
-            out.append(self._as_text(_compile(source).search(scope)))
+            out.append(self._as_text(_search(source, scope)))
             out.append(literal)
         return "".join(out)
 

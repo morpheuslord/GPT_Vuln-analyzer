@@ -92,3 +92,58 @@ def test_from_file_resolves_relative_to_file(tmp_path: Path) -> None:
     f = tmp_path / "w.yaml"
     f.write_text(SPEC_EXAMPLE)
     assert Workflow.from_file(f).scope == tmp_path.resolve() / "scope.yaml"
+
+
+def test_yaml_alias_bomb_is_refused_quickly() -> None:
+    import time
+
+    lines = ["version: 1", "name: bomb", "a0: &a0 [x, x, x, x, x, x, x, x, x, x]"]
+    for level in range(1, 9):
+        refs = ", ".join([f"*a{level - 1}"] * 10)
+        lines.append(f"a{level}: &a{level} [{refs}]")
+    bomb = "\n".join(lines) + "\ninputs: {big: *a8}\nsteps: [{id: a, tool: t}]\n"
+    started = time.perf_counter()
+    with pytest.raises(ConfigError, match="more than"):
+        Workflow.from_yaml(bomb)
+    assert time.perf_counter() - started < 5
+
+
+@pytest.mark.parametrize("depth", [100, 5000])
+def test_deep_nesting_is_refused(depth: int) -> None:
+    text = "version: 1\nname: deep\ninputs: {x: " + "[" * depth + "]" * depth + "}\nsteps: [{id: a, tool: t}]\n"
+    with pytest.raises(ConfigError):
+        Workflow.from_yaml(text)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "scope: /etc/passwd",
+        "scope: ../../secrets/scope.yaml",
+        "state: /var/lib/gva/state.db",
+        "state: a/../../b.db",
+        "report: {out_dir: /etc/cron.d}",
+        "report: {out_dir: ../up}",
+    ],
+)
+def test_paths_in_yaml_must_stay_relative_and_inside(line: str, tmp_path: Path) -> None:
+    text = f"version: 1\nname: x\n{line}\nsteps: [{{id: a, tool: t}}]\n"
+    with pytest.raises(ConfigError, match="relative path"):
+        Workflow.from_yaml(text, base_dir=tmp_path)
+
+
+def test_relative_paths_and_inline_scope_are_fine(tmp_path: Path) -> None:
+    text = "version: 1\nname: x\nstate: .gva/s.db\nreport: {out_dir: out/reports}\nsteps: [{id: a, tool: t}]\n"
+    wf = Workflow.from_yaml(text, base_dir=tmp_path)
+    assert wf.state == tmp_path / ".gva/s.db" and wf.report.out_dir == Path("out/reports")
+
+
+def test_oversized_text_is_refused_before_parsing() -> None:
+    with pytest.raises(ConfigError, match="larger than"):
+        Workflow.from_yaml("# " + "x" * (1024 * 1024 + 10))
+
+
+def test_validation_errors_do_not_echo_values() -> None:
+    with pytest.raises(ConfigError) as info:
+        Workflow.from_yaml("version: 1\nname: x\nsteps: [{id: a, tool: t, retries: 'hunter2-secret'}]\n")
+    assert "hunter2-secret" not in str(info.value)
