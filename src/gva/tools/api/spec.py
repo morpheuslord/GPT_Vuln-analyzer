@@ -32,10 +32,23 @@ class SpecParser:
     MAX_NODES = 200_000
     MAX_DEPTH = 200
     MAX_REF_DEPTH = 20
+    # Total nodes all $ref expansion may produce. Without it, a few schemas that each reference the next one
+    # several times blow up exponentially (the $ref version of a billion-laughs document).
+    MAX_EXPANDED = 1_000_000
 
     def __init__(self) -> None:
         self._root: dict[str, Any] = {}
         self._warnings: list[str] = []
+        self._expanded = 0
+
+    @staticmethod
+    def _dict(value: Any) -> dict[str, Any]:
+        """The value if it is a mapping, else an empty one. Specs are hostile, so no field's type is trusted."""
+        return value if isinstance(value, dict) else {}
+
+    @staticmethod
+    def _list(value: Any) -> list[Any]:
+        return value if isinstance(value, list) else []
 
     @classmethod
     def is_credential_path(cls, path: str) -> bool:
@@ -53,10 +66,14 @@ class SpecParser:
         if not isinstance(data, dict):
             raise ConfigError(f"spec {source} is not an object")
         self._check_shape(data)
-        if "openapi" in data or "swagger" in data:
-            return self._parse_openapi(data)
-        if "__schema" in data or "__schema" in (data.get("data") or {}):
-            return self.from_introspection(data)
+        try:
+            if "openapi" in data or "swagger" in data:
+                return self._parse_openapi(data)
+            if "__schema" in data or "__schema" in self._dict(data.get("data")):
+                return self.from_introspection(data)
+        except (AttributeError, TypeError, ValueError, RecursionError) as exc:
+            # A field of an unexpected type that slipped past the checks below: a bad spec, not a crash.
+            raise ConfigError(f"spec {source} has an unexpected shape: {type(exc).__name__}") from exc
         raise ConfigError(f"spec {source} is neither OpenAPI nor GraphQL introspection")
 
     def _check_shape(self, data: Any) -> None:
@@ -77,6 +94,9 @@ class SpecParser:
         """Replace local ``$ref`` objects with their targets, stopping on cycles and deep chains."""
         if depth > self.MAX_REF_DEPTH:
             return {}
+        self._expanded += 1
+        if self._expanded > self.MAX_EXPANDED:
+            raise ConfigError("spec $ref expansion is too large")
         if isinstance(node, list):
             return [self._deref(n, depth + 1, seen) for n in node]
         if not isinstance(node, dict):
@@ -99,25 +119,26 @@ class SpecParser:
     def _parse_openapi(self, data: dict[str, Any]) -> ApiSpec:
         self._root = data
         self._warnings = []
+        self._expanded = 0
         swagger2 = "swagger" in data
         global_secured = bool(data.get("security"))
         operations: list[Operation] = []
-        paths = data.get("paths") if isinstance(data.get("paths"), dict) else {}
-        for path, item in paths.items():
+        for path, item in self._dict(data.get("paths")).items():
             if not isinstance(item, dict) or not isinstance(path, str):
                 continue
-            shared = item.get("parameters") if isinstance(item.get("parameters"), list) else []
+            shared = self._list(item.get("parameters"))
             for method in HTTP_METHODS:
                 raw = item.get(method)
                 if isinstance(raw, dict):
                     operations.append(self._operation(path, method, raw, shared, global_secured, swagger2))
-        schemas = (data.get("definitions") if swagger2 else (data.get("components") or {}).get("schemas")) or {}
-        defs = data.get("securityDefinitions") if swagger2 else (data.get("components") or {}).get("securitySchemes")
+        components = self._dict(data.get("components"))
+        schemas = data.get("definitions") if swagger2 else components.get("schemas")
+        defs = data.get("securityDefinitions") if swagger2 else components.get("securitySchemes")
         return ApiSpec(
             kind="openapi",
             servers=self._servers(data, swagger2),
             operations=operations,
-            security_schemes=sorted(str(k) for k in (defs or {})),
+            security_schemes=sorted(str(k) for k in self._dict(defs)),
             read_only_fields=self._read_only(schemas),
             warnings=self._warnings,
         )
@@ -127,9 +148,10 @@ class SpecParser:
             host = data.get("host")
             if not isinstance(host, str):
                 return []
-            schemes = data.get("schemes") if isinstance(data.get("schemes"), list) else ["https"]
-            return [f"{s}://{host}{data.get('basePath', '')}" for s in schemes if isinstance(s, str)]
-        servers = data.get("servers") if isinstance(data.get("servers"), list) else []
+            schemes = self._list(data.get("schemes")) or ["https"]
+            base = data.get("basePath") if isinstance(data.get("basePath"), str) else ""
+            return [f"{s}://{host}{base}" for s in schemes if isinstance(s, str)]
+        servers = self._list(data.get("servers"))
         return [s["url"] for s in servers if isinstance(s, dict) and isinstance(s.get("url"), str)]
 
     def _read_only(self, schemas: Any) -> dict[str, list[str]]:
@@ -147,13 +169,14 @@ class SpecParser:
     def _operation(
         self, path: str, method: str, raw: dict[str, Any], shared: list[Any], global_secured: bool, swagger2: bool
     ) -> Operation:
-        params = [self._deref(p) for p in [*shared, *(raw.get("parameters") or [])] if isinstance(p, (dict, list))]
+        params = [self._deref(p) for p in [*shared, *self._list(raw.get("parameters"))] if isinstance(p, dict)]
         params = [p for p in params if isinstance(p, dict)]
+        locations = ("path", "query", "header", "cookie", "body")
         infos = [
             ParamInfo(
                 name=str(p.get("name", "")),
-                location=p.get("in") if p.get("in") in ("path", "query", "header", "cookie", "body") else "query",
-                type=str((p.get("schema") or {}).get("type", p.get("type", "string"))),
+                location=p["in"] if isinstance(p.get("in"), str) and p["in"] in locations else "query",
+                type=str(self._dict(p.get("schema")).get("type", p.get("type", "string"))),
                 required=bool(p.get("required")),
             )
             for p in params
@@ -163,15 +186,13 @@ class SpecParser:
             body = next((p for p in params if p.get("in") == "body"), None)
             request_schema = body.get("schema") if body else None
         else:
-            content = (self._deref(raw.get("requestBody")) or {}).get("content") or {}
-            request_schema = self._first_schema(content)
+            request_schema = self._first_schema(self._dict(self._deref(raw.get("requestBody"))).get("content"))
         responses: dict[str, dict[str, Any]] = {}
-        raw_responses = raw.get("responses") if isinstance(raw.get("responses"), dict) else {}
-        for code, resp in raw_responses.items():
+        for code, resp in self._dict(raw.get("responses")).items():
             resp = self._deref(resp)
             if not isinstance(resp, dict):
                 continue
-            schema = resp.get("schema") if swagger2 else self._first_schema(resp.get("content") or {})
+            schema = resp.get("schema") if swagger2 else self._first_schema(resp.get("content"))
             responses[str(code)] = schema if isinstance(schema, dict) else {}
         secured = bool(raw["security"]) if "security" in raw else global_secured
         segments = [s for s in path.split("/") if s]
@@ -186,7 +207,7 @@ class SpecParser:
             request_schema=request_schema if isinstance(request_schema, dict) else None,
             response_schemas=responses,
             secured=secured,
-            tags=[str(t) for t in raw.get("tags") or [] if isinstance(raw.get("tags"), list)],
+            tags=[str(t) for t in self._list(raw.get("tags"))],
             deprecated=bool(raw.get("deprecated")),
             credential_like=self.is_credential_path(path),
             resource=static[0] if static else None,
@@ -204,17 +225,24 @@ class SpecParser:
 
     def from_introspection(self, data: dict[str, Any]) -> ApiSpec:
         """Build a spec from a GraphQL introspection result (with or without the ``data`` wrapper)."""
-        schema = data.get("__schema") or (data.get("data") or {}).get("__schema")
+        schema = data.get("__schema") or self._dict(data.get("data")).get("__schema")
         if not isinstance(schema, dict):
             raise ConfigError("introspection result has no __schema")
-        types = {t["name"]: t for t in schema.get("types") or [] if isinstance(t, dict) and "name" in t}
+        types = {
+            t["name"]: t
+            for t in self._list(schema.get("types"))
+            if isinstance(t, dict) and isinstance(t.get("name"), str)
+        }
         roots = {
-            "query": (schema.get("queryType") or {}).get("name"),
-            "mutation": (schema.get("mutationType") or {}).get("name"),
+            "query": self._dict(schema.get("queryType")).get("name"),
+            "mutation": self._dict(schema.get("mutationType")).get("name"),
         }
         operations = []
         for kind, type_name in roots.items():
-            for field in (types.get(type_name) or {}).get("fields") or []:
+            root = types.get(type_name) if isinstance(type_name, str) else None
+            for field in self._list(self._dict(root).get("fields")):
+                if not isinstance(field, dict):
+                    continue
                 name = str(field.get("name", ""))
                 operations.append(
                     Operation(
@@ -227,7 +255,7 @@ class SpecParser:
                     )
                 )
         gql_types = {
-            name: [str(f.get("name")) for f in t.get("fields") or []]
+            name: [str(f.get("name")) for f in self._list(t.get("fields")) if isinstance(f, dict)]
             for name, t in types.items()
             if t.get("kind") == "OBJECT" and not name.startswith("__")
         }
