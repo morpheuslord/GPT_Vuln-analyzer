@@ -1,0 +1,49 @@
+{
+ "format": "gcp_audit",
+ "match": {
+  "protoPayload": {
+   "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+   "methodName": "google.logging.v2.ConfigServiceV2.DeleteSink",
+   "serviceName": "x.googleapis.com",
+   "authenticationInfo": {
+    "principalEmail": "alice@example.com"
+   },
+   "requestMetadata": {
+    "callerIp": "198.51.100.8"
+   },
+   "status": {}
+  },
+  "insertId": "i1",
+  "timestamp": "2026-12-16T08:00:00Z",
+  "logName": "projects/p/logs/cloudaudit.googleapis.com%2Factivity",
+  "resource": {
+   "labels": {
+    "project_id": "p",
+    "location": "global"
+   }
+  }
+ },
+ "benign": {
+  "protoPayload": {
+   "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+   "methodName": "google.logging.v2.ConfigServiceV2.ListSinks",
+   "serviceName": "x.googleapis.com",
+   "authenticationInfo": {
+    "principalEmail": "alice@example.com"
+   },
+   "requestMetadata": {
+    "callerIp": "198.51.100.8"
+   },
+   "status": {}
+  },
+  "insertId": "i1",
+  "timestamp": "2026-12-16T08:00:00Z",
+  "logName": "projects/p/logs/cloudaudit.googleapis.com%2Factivity",
+  "resource": {
+   "labels": {
+    "project_id": "p",
+    "location": "global"
+   }
+  }
+ }
+}

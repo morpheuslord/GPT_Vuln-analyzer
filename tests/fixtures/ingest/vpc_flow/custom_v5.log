@@ -1,0 +1,3 @@
+region flow-direction srcaddr dstaddr srcport dstport protocol bytes packets start end action log-status vpc-id
+us-east-1 ingress 203.0.113.50 10.0.1.5 51515 22 6 180 3 1797408000 1797408060 REJECT OK vpc-0abc
+us-east-1 egress 10.0.1.5 203.0.113.9 49152 443 6 840 10 1797408005 1797408065 ACCEPT OK vpc-0abc

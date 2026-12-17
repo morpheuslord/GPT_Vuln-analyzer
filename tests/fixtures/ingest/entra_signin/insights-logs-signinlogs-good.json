@@ -1,0 +1,85 @@
+{
+ "records": [
+  {
+   "time": "2026-12-16T08:01:02.1234567Z",
+   "resourceId": "/tenants/00000000-0000-0000-0000-000000000000/providers/Microsoft.aadiam",
+   "operationName": "Sign-in activity",
+   "category": "SignInLogs",
+   "resultType": "0",
+   "correlationId": "corr-.1234567",
+   "identity": "alice@contoso.com",
+   "level": "4",
+   "location": "NL",
+   "properties": {
+    "userPrincipalName": "alice@contoso.com",
+    "userId": "uid-alice",
+    "ipAddress": "198.51.100.10",
+    "location": {
+     "countryOrRegion": "NL"
+    },
+    "status": {
+     "errorCode": 0,
+     "failureReason": "Other."
+    },
+    "appDisplayName": "Office 365 Exchange Online",
+    "clientAppUsed": "Browser",
+    "userAgent": "Mozilla/5.0",
+    "authenticationRequirement": "singleFactorAuthentication"
+   }
+  },
+  {
+   "time": "2026-12-16T08:02:00.0000000Z",
+   "resourceId": "/tenants/00000000-0000-0000-0000-000000000000/providers/Microsoft.aadiam",
+   "operationName": "Sign-in activity",
+   "category": "SignInLogs",
+   "resultType": "50126",
+   "correlationId": "corr-.0000000",
+   "identity": "bob@contoso.com",
+   "level": "4",
+   "location": "NL",
+   "properties": {
+    "userPrincipalName": "bob@contoso.com",
+    "userId": "uid-bob",
+    "ipAddress": "198.51.100.10",
+    "location": {
+     "countryOrRegion": "NL"
+    },
+    "status": {
+     "errorCode": 50126,
+     "failureReason": "Error validating credentials due to invalid username or password."
+    },
+    "appDisplayName": "Office 365 Exchange Online",
+    "clientAppUsed": "Browser",
+    "userAgent": "Mozilla/5.0",
+    "authenticationRequirement": "multiFactorAuthentication"
+   }
+  },
+  {
+   "time": "2026-12-16T08:03:00.0000000Z",
+   "resourceId": "/tenants/00000000-0000-0000-0000-000000000000/providers/Microsoft.aadiam",
+   "operationName": "Sign-in activity",
+   "category": "SignInLogs",
+   "resultType": "0",
+   "correlationId": "corr-.0000000",
+   "identity": "carol@contoso.com",
+   "level": "4",
+   "location": "NL",
+   "properties": {
+    "userPrincipalName": "carol@contoso.com",
+    "userId": "uid-carol",
+    "ipAddress": "198.51.100.10",
+    "location": {
+     "countryOrRegion": "NL"
+    },
+    "status": {
+     "errorCode": 0,
+     "failureReason": "Other."
+    },
+    "appDisplayName": "Office 365 Exchange Online",
+    "clientAppUsed": "IMAP4",
+    "userAgent": "Mozilla/5.0",
+    "authenticationRequirement": "multiFactorAuthentication"
+   }
+  }
+ ]
+}

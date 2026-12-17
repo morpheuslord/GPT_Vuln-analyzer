@@ -1,0 +1,23 @@
+title: GCP IAM policy grants access to allUsers or allAuthenticatedUsers
+id: 8b0c4d5e-5d8c-4e5c-9b2c-7f9b1c3d5e17
+status: stable
+description: An IAM policy binding was set that includes allUsers or allAuthenticatedUsers.
+author: GVA
+date: 2026-12-16
+tags:
+    - attack.persistence
+    - attack.t1098
+logsource:
+    product: gcp
+    service: gcp.audit
+detection:
+    selection:
+        gcp.audit.method_name|endswith: SetIamPolicy
+    selection_public:
+        protoPayload.request|contains:
+            - allUsers
+            - allAuthenticatedUsers
+    condition: selection and selection_public
+falsepositives:
+    - Public buckets or functions on purpose
+level: high

@@ -1,0 +1,21 @@
+title: Network security group rule allows any source
+id: 5a7b2c3d-9d2c-4ef6-9b6c-1f3b5c7d9e11
+status: stable
+description: A network security group rule was written with source address prefix "*".
+author: GVA
+date: 2026-12-16
+tags:
+    - attack.defense_evasion
+    - attack.t1562.007
+logsource:
+    product: azure
+    service: activitylogs
+detection:
+    selection:
+        operationName: MICROSOFT.NETWORK/NETWORKSECURITYGROUPS/SECURITYRULES/WRITE
+    selection_any:
+        properties.requestbody|contains: '"sourceAddressPrefix":"\*"'
+    condition: selection and selection_any
+falsepositives:
+    - Public services on purpose
+level: high

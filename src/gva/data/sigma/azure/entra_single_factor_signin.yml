@@ -1,0 +1,20 @@
+title: Successful single-factor Entra ID sign-in
+id: 9e1f6a7b-1f4e-4a18-9d8e-3b5d7e9f1a13
+status: stable
+description: A user signed in successfully with only one authentication factor.
+author: GVA
+date: 2026-12-16
+tags:
+    - attack.initial_access
+    - attack.t1078.004
+logsource:
+    product: azure
+    service: signinlogs
+detection:
+    selection:
+        properties.authenticationRequirement: singleFactorAuthentication
+        properties.status.errorCode: 0
+    condition: selection
+falsepositives:
+    - Trusted locations where MFA is not required by policy
+level: low

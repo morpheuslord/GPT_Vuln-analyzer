@@ -1,0 +1,23 @@
+title: CloudTrail logging stopped, deleted or changed
+id: 7d3f9e26-1a4b-4c78-b9ea-3d5f7a9b1c03
+status: stable
+description: A trail was stopped, deleted or updated, which can blind later investigation.
+author: GVA
+date: 2026-12-16
+tags:
+    - attack.defense_evasion
+    - attack.t1562.008
+logsource:
+    product: aws
+    service: cloudtrail
+detection:
+    selection:
+        eventSource: cloudtrail.amazonaws.com
+        eventName:
+            - StopLogging
+            - DeleteTrail
+            - UpdateTrail
+    condition: selection
+falsepositives:
+    - Planned trail changes
+level: high

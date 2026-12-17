@@ -1,0 +1,23 @@
+title: Access key created for another IAM user
+id: 8a0b6c9d-6a9e-4bc3-8e3f-8c0e2f4a6b08
+status: stable
+description: An identity created an access key for a different IAM user, a common way to keep access.
+author: GVA
+date: 2026-12-16
+tags:
+    - attack.persistence
+    - attack.t1098.001
+logsource:
+    product: aws
+    service: cloudtrail
+detection:
+    selection:
+        eventSource: iam.amazonaws.com
+        eventName: CreateAccessKey
+        requestParameters.userName|exists: true
+    filter_self:
+        requestParameters.userName|fieldref: userIdentity.userName
+    condition: selection and not filter_self
+falsepositives:
+    - Administrators issuing keys to service users
+level: medium

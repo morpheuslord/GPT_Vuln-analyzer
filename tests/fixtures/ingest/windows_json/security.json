@@ -1,0 +1,3 @@
+{"TimeCreated":"2026-12-16T08:01:02.1234567Z","EventID":4625,"Channel":"Security","Computer":"dc01.corp.example","EventRecordID":1001,"EventData":{"TargetUserName":"administrator","IpAddress":"203.0.113.50","IpPort":"51515","LogonType":3,"AuthenticationPackageName":"NTLM"}}
+{"TimeCreated":"2026-12-16T08:01:05.0000000Z","EventID":4624,"Channel":"Security","Computer":"dc01.corp.example","EventRecordID":1002,"EventData":{"TargetUserName":"alice","IpAddress":"198.51.100.7","IpPort":"50000","LogonType":10}}
+{"TimeCreated":"2026-12-16T08:01:07.0000000Z","EventID":4688,"Channel":"Security","Computer":"ws01.corp.example","EventRecordID":1003,"EventData":{"SubjectUserName":"alice","NewProcessName":"C:\\Windows\\System32\\cmd.exe","CommandLine":"cmd.exe /c whoami"}}

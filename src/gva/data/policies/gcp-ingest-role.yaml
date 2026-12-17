@@ -1,0 +1,11 @@
+# Custom role for `gva ingest gs://...`: list and read objects, nothing else.
+# Create it with:
+#   gcloud iam roles create gvaIngestReader --project=<PROJECT> --file=gcp-ingest-role.yaml
+# and grant it on the log bucket only.
+title: GVA ingest reader
+description: Read-only access to log objects for GVA triage.
+stage: GA
+includedPermissions:
+  - storage.buckets.get
+  - storage.objects.get
+  - storage.objects.list
