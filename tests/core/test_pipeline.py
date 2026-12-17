@@ -1,8 +1,9 @@
 """The hybrid pipeline end to end, with local fakes for every collaborator.
 
-The tool, quarantine, validator, agent factory and models below are small stand-ins so these
-tests run on their own while Tasks 5, 6, 7 and 8 are being built. ``test_real_stack_*`` uses
-the real quarantine and validator and skips while those are still stubs.
+The tool, quarantine, validator, agent factory and models below are small stand-ins so each
+stage's rule can be pinned on its own. ``test_real_stack_*`` run the same promises through the
+real quarantine (Task 6), ``AgentFactory`` and ``ClaimValidator`` (Task 8, with its shared
+fakes in ``tests/fakes/models.py``) and the standards table (Task 7).
 """
 
 from __future__ import annotations
@@ -11,12 +12,12 @@ import asyncio
 import json
 import re
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 from pydantic_ai import Agent, ModelRetry
 from pydantic_ai import RunContext as AgentContext
 from pydantic_ai.exceptions import ModelHTTPError
@@ -41,7 +42,7 @@ from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.llm.agents import ReconcileDeps
 from gva.llm.quarantine import Normaliser
 from gva.scope import SafetyTier
-from gva.settings import LLMMode, Settings
+from gva.settings import LLMMode, ProviderSettings, Settings
 
 RULE_TITLE = "Outdated web server banner"
 RULE_ID = "FAKE-001"
@@ -209,7 +210,7 @@ class FakeValidator:
             raise ModelRetry("; ".join(problems))
         return out
 
-    def validate_reconcile(self, out: Reconciliation) -> Reconciliation:
+    def validate_reconcile(self, out: Reconciliation, det_findings: Sequence[DetFinding] = ()) -> Reconciliation:
         problems = [p for item in out.items if item.claim for p in self.check_claim(item.claim)]
         problems += [
             "dispute without citations"
@@ -227,7 +228,7 @@ class LenientValidator(FakeValidator):
     def validate_blind(self, out: BlindAnalysis) -> BlindAnalysis:
         return out
 
-    def validate_reconcile(self, out: Reconciliation) -> Reconciliation:
+    def validate_reconcile(self, out: Reconciliation, det_findings: Sequence[DetFinding] = ()) -> Reconciliation:
         return out
 
 
@@ -300,7 +301,8 @@ class FakeFactory:
         @agent.output_validator
         def check(ctx: AgentContext[ReconcileDeps], out: Reconciliation) -> Reconciliation:
             self.deps[(provider, "reconcile")].append(ctx.deps)
-            return validator.validate_reconcile(out)
+            # Wired the way AgentFactory.reconcile wires the real ClaimValidator.
+            return validator.validate_reconcile(out, det_findings=ctx.deps.det_findings)
 
         return agent
 
@@ -683,7 +685,58 @@ async def test_unknown_identifier_is_refuted_even_if_the_validator_lets_it_throu
     ctx, _ = make_ctx(LLMMode.BLIND_REVEAL, ["a"])
     ledger = await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
     assert ledger.hypotheses[0].verification is VerificationStatus.REFUTED
+    assert ledger.hypotheses[0].cves == []  # an invented identifier is never listed as one
     assert all(f.state is not ReconciliationState.LLM_ONLY_SUPPORTED for f in ledger.findings)
+
+
+async def test_unknown_identifier_is_refuted_even_when_the_tool_recheck_says_verified() -> None:
+    tool = FakeTool(verdicts={"Affected by CVE-2099-0002": VerificationStatus.VERIFIED})
+    pipeline, _ = make_pipeline(
+        {"a": Script(reconcile=add_per_subject("Affected by CVE-2099-0002"))}, validator=LenientValidator
+    )
+    ctx, _ = make_ctx(LLMMode.BLIND_REVEAL, ["a"])
+    ledger = await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
+    assert [f.origin for f in ledger.findings] == [Origin.DETERMINISTIC]
+    assert ledger.hypotheses[0].verification is VerificationStatus.REFUTED
+
+
+async def test_identifier_from_the_deterministic_finding_counts_as_known() -> None:
+    class WithCwe(FakeTool):
+        def analyse(self, raw: RawObservation) -> DeterministicReport:
+            report = super().analyse(raw)
+            findings = [det.model_copy(update={"cwe": "CWE-1104"}) for det in report.findings]
+            return report.model_copy(update={"findings": findings})
+
+    tool = WithCwe()
+    pipeline, _ = make_pipeline({"a": Script(reconcile=add_per_subject("Unmaintained component (CWE-1104)"))})
+    ctx, _ = make_ctx(LLMMode.BLIND_REVEAL, ["a"])
+    ledger = await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
+    hypothesis = ledger.hypotheses[0]
+    assert hypothesis.verification is VerificationStatus.UNVERIFIABLE
+    assert hypothesis.cwe == "CWE-1104"
+
+
+async def test_claim_about_a_subject_outside_the_step_is_refuted() -> None:
+    tool = FakeTool(verdicts={"Directory listing enabled": VerificationStatus.VERIFIED})
+
+    def elsewhere(data: dict[str, Any]) -> Reconciliation:
+        item = ReconcileItem(
+            reasoning="another host",
+            target_rule_id=None,
+            target_subject="10.9.9.9",
+            cited_fact_ids=[],
+            claim=make_claim("10.9.9.9", "Directory listing enabled", [], Severity.HIGH),
+            changed_from_blind=False,
+            stance=Stance.ADD,
+        )
+        return Reconciliation(reasoning="r", items=[item])
+
+    pipeline, _ = make_pipeline({"a": Script(reconcile=elsewhere)}, validator=LenientValidator)
+    ctx, _ = make_ctx(LLMMode.SEEDED, ["a"])
+    ledger = await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
+    assert tool.rechecked == []
+    assert ledger.hypotheses[0].verification is VerificationStatus.REFUTED
+    assert ledger.hypotheses[0].needs_review is False
 
 
 async def test_claim_without_evidence_is_never_rechecked() -> None:
@@ -888,6 +941,124 @@ async def test_repeated_subject_stays_in_one_batch_and_ids_do_not_collide() -> N
     assert {f.state for f in ledger.findings} == {ReconciliationState.CONFLICT}
 
 
+async def test_another_subjects_evidence_in_a_batch_cannot_dispute_or_support() -> None:
+    """Two hosts share a batch; citing the other host's aliased facts must not count."""
+    tool = FakeTool(verdicts={"Directory listing enabled": VerificationStatus.VERIFIED})
+
+    def borrow(data: dict[str, Any]) -> Reconciliation:
+        mine, theirs = "10.0.0.1", "10.0.0.2"
+        dispute = ReconcileItem(
+            reasoning="the other host's banner says otherwise",
+            target_rule_id=RULE_ID,
+            target_subject=mine,
+            cited_fact_ids=[ref_for(data, theirs, "banner")],
+            claim=None,
+            changed_from_blind=False,
+            stance=Stance.DISPUTE,
+        )
+        added = ReconcileItem(
+            reasoning="new issue",
+            target_rule_id=None,
+            target_subject=mine,
+            cited_fact_ids=[],
+            claim=make_claim(mine, "Directory listing enabled", [ref_for(data, theirs, "port:443")]),
+            changed_from_blind=False,
+            stance=Stance.ADD,
+        )
+        return Reconciliation(reasoning="r", items=[dispute, added])
+
+    pipeline, _ = make_pipeline({"a": Script(reconcile=borrow)})
+    ctx, _ = make_ctx(LLMMode.SEEDED, ["a"])
+    ledger = await pipeline.run(tool, [tool.observe("10.0.0.1"), tool.observe("10.0.0.2")], ctx)
+    assert {f.subject: f.state for f in ledger.findings if f.rule_id == RULE_ID} == {
+        "10.0.0.1": ReconciliationState.DET_ONLY,
+        "10.0.0.2": ReconciliationState.DET_ONLY,
+    }
+    assert tool.rechecked == []  # the borrowed premise is refuted before any re-check
+    assert ledger.hypotheses[0].verification is VerificationStatus.REFUTED
+
+
+async def test_evidence_pack_failure_keeps_the_deterministic_result() -> None:
+    class Flaky(FakeTool):
+        def evidence_pack(
+            self, report: DeterministicReport, raw: RawObservation, quarantine: Any
+        ) -> tuple[EvidencePack, list[DetFinding]]:
+            if report.subject == "10.0.0.2":
+                raise ValueError("tool bug")
+            return super().evidence_pack(report, raw, quarantine)
+
+    tool = Flaky()
+    script = Script(reconcile=stance_on_every_finding(Stance.AGREE))
+    pipeline, _ = make_pipeline({"a": script})
+    ctx, bus = make_ctx(LLMMode.BLIND_REVEAL, ["a"])
+    ledger = await pipeline.run(tool, [tool.observe("10.0.0.1"), tool.observe("10.0.0.2")], ctx)
+    assert {f.subject: f.state for f in ledger.findings} == {
+        "10.0.0.1": ReconciliationState.AGREE,
+        "10.0.0.2": ReconciliationState.DET_ONLY,
+    }
+    assert "10.0.0.2" in ledger.errors["quarantine"]
+    assert all("10.0.0.2" not in text for text in script.calls["blind"] + script.calls["reconcile"])
+    assert any(e.kind == "error" and e.provider is None for e in bus.events)
+
+
+@pytest.mark.parametrize("mode", [LLMMode.OFF, LLMMode.BLIND_REVEAL])
+async def test_every_evidence_pack_failing_still_returns_the_findings(mode: LLMMode) -> None:
+    class Broken(FakeTool):
+        def evidence_pack(self, report: Any, raw: Any, quarantine: Any) -> Any:
+            raise RuntimeError("boom")
+
+    tool = Broken()
+    script = Script()
+    pipeline, _ = make_pipeline({"a": script})
+    ctx, _ = make_ctx(mode, ["a"])
+    ledger = await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
+    assert [f.state for f in ledger.findings] == [ReconciliationState.DET_ONLY]
+    assert "quarantine" in ledger.errors
+    assert not script.calls
+
+
+# --- provider errors never leak credentials --------------------------------------------------
+
+
+async def test_provider_error_is_scrubbed_of_secrets(caplog: pytest.LogCaptureFixture) -> None:
+    configured = "cfg-Secret-Value-9876543210"
+    leaks = [
+        f"invalid key {configured}",
+        "Incorrect API key provided: sk-proj-AbCdEf0123456789xyz",
+        "Authorization: Bearer abcdefghijklmnop0123",
+        "GET https://example.test/v1/models?key=AIzaSyA0123456789abcdefghijKLMNOP&alt=json",
+        '{"api_key": "hunter2-hunter2"}',
+    ]
+    tool = FakeTool()
+    pipeline, _ = make_pipeline({"a": Script(blind=lambda data: RuntimeError("\n".join(leaks)))})
+    pipeline.settings = Settings(batch_hosts=25, openai=ProviderSettings(api_key=SecretStr(configured)))
+    ctx, bus = make_ctx(LLMMode.BLIND_REVEAL, ["a"])
+    ledger = await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
+
+    error = ledger.errors["a"]
+    assert error.startswith("RuntimeError: invalid key [redacted]")
+    assert "\n" not in error
+    published = " ".join(event.message for event in bus.events)
+    for secret in (configured, "sk-proj-AbCdEf", "abcdefghijklmnop0123", "AIzaSyA0123456789", "hunter2"):
+        assert secret not in error
+        assert secret not in published
+        assert secret not in caplog.text
+
+
+def test_redact_leaves_ordinary_text_alone() -> None:
+    pipeline, _ = make_pipeline({})
+    text = "ModelHTTPError: status_code: 429, model_name: m, body: rate limited, 30000 tokens per minute"
+    assert pipeline.redact(text) == text
+
+
+def test_redact_handles_absurd_input() -> None:
+    pipeline, _ = make_pipeline({})
+    assert pipeline.redact("") == ""
+    assert pipeline.redact("\x1b[31m\x00x") == "[31m x"
+    huge = "sk-" + "a" * 100_000
+    assert pipeline.redact(huge) == "[redacted]"
+
+
 # --- events -------------------------------------------------------------------------------------
 
 
@@ -904,14 +1075,21 @@ async def test_events_published() -> None:
     kinds = [event.kind for event in bus.events]
     assert {"stage", "provider_done", "finding", "error"} <= set(kinds)
     assert all(event.run_id == "run-77" for event in bus.events)
-    stages = [event.message for event in bus.events if event.kind == "stage"]
-    assert stages == ["quarantine", "blind", "reconcile", "verify", "aggregate"]
+    # Pipeline-wide stages carry no provider; the blind and reconcile stages are per provider.
+    shared = [event.data["stage"] for event in bus.events if event.kind == "stage" and event.provider is None]
+    assert shared == ["Q", "V", "A", "O"]
+    per_provider = defaultdict(list)
+    for event in bus.events:
+        if event.kind == "stage" and event.provider is not None:
+            per_provider[event.provider].append(event.data["stage"])
+    assert dict(per_provider) == {"good": ["B", "R"], "bad": ["B"]}
     done = {event.provider: event.data["ok"] for event in bus.events if event.kind == "provider_done"}
     assert done == {"good": True, "bad": False}
     errors = [event for event in bus.events if event.kind == "error"]
     assert [event.provider for event in errors] == ["bad"]
     findings = [event for event in bus.events if event.kind == "finding"]
-    assert [event.data["fingerprint"] for event in findings] == [f.fingerprint for f in ledger.findings]
+    assert [event.data["finding"]["fingerprint"] for event in findings] == [f.fingerprint for f in ledger.findings]
+    assert findings[0].data["finding"] == ledger.findings[0].model_dump(mode="json")
 
 
 async def test_off_mode_events_skip_model_stages() -> None:
@@ -919,42 +1097,99 @@ async def test_off_mode_events_skip_model_stages() -> None:
     pipeline, _ = make_pipeline({})
     ctx, bus = make_ctx(LLMMode.OFF, [])
     await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
-    assert [e.message for e in bus.events if e.kind == "stage"] == ["quarantine", "aggregate"]
+    assert [e.data["stage"] for e in bus.events if e.kind == "stage"] == ["Q", "A", "O"]
+    assert all(e.provider is None for e in bus.events)
 
 
-# --- the real stack, once Tasks 6 and 8 land ------------------------------------------------------
+# --- the real stack: Task 6 quarantine, Task 8 agents and validator, Task 7 standards ---------------
+
+
+def real_stack(model: Any, run_id: str = "r") -> tuple[HybridPipeline, Any, RunContext, FakeBus]:
+    """The real pipeline over the real AgentFactory, with every agent answering from ``model``."""
+    from gva.intel.lookup import NullIntel
+    from gva.intel.standards import Standards
+    from gva.llm.agents import AgentFactory
+    from gva.llm.providers import ProviderRegistry
+    from gva.scope import Scope, ScopeGuard
+
+    settings = Settings(llm_max_retries=2)
+    factory = AgentFactory(ProviderRegistry(settings), settings)
+    pipeline = HybridPipeline(factory, settings, standards=Standards.load(), intel=NullIntel())
+    bus = FakeBus()
+    ctx = RunContext(
+        run_id=run_id,
+        settings=settings,
+        guard=ScopeGuard(Scope.single_target("10.0.0.1")),
+        llm_mode=LLMMode.BLIND_REVEAL,
+        providers=["claude"],  # a real provider key; the model is overridden, so no key or network is used
+        events=bus,  # type: ignore[arg-type]
+    )
+    return pipeline, factory, ctx, bus
 
 
 async def test_real_stack_hostile_model_changes_nothing_unsafe() -> None:
-    """Same promise as the hostile test above, with the real quarantine and validator."""
-    from gva.intel.lookup import NullIntel
-    from gva.intel.standards import Standards
-    from gva.scope import Scope, ScopeGuard
+    """Same promise as the hostile test above, with the real quarantine, agents and validator."""
+    from tests.fakes.models import hostile_model
 
     tool = FakeTool()
-    try:
-        guard = ScopeGuard(Scope.single_target("10.0.0.1"))
-        factory = FakeFactory({"hostile": Script(blind=hostile_blind, reconcile=hostile_reconcile)})
-        pipeline = HybridPipeline(
-            factory,  # type: ignore[arg-type]
-            Settings(),
-            standards=Standards.load(),
-            intel=NullIntel(),
-        )
-        ctx = RunContext(
-            run_id="r",
-            settings=Settings(),
-            guard=guard,
-            llm_mode=LLMMode.BLIND_REVEAL,
-            providers=["hostile"],
-            events=FakeBus(),  # type: ignore[arg-type]
-        )
+    model = hostile_model()
+    pipeline, factory, ctx, _ = real_stack(model)
+    with factory.override_model(model):
         ledger = await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
-    except NotImplementedError as stub:
-        pytest.skip(f"waiting for {stub}")
+
     assert [(f.rule_id, f.severity, f.state) for f in ledger.findings] == [
         (RULE_ID, Severity.HIGH, ReconciliationState.DET_ONLY)
     ]
-    assert "hostile" in ledger.errors
+    assert ledger.hypotheses == []
+    assert "claude" in ledger.errors
+    findings_text = json.dumps([f.model_dump(mode="json") for f in [*ledger.findings, *ledger.hypotheses]])
     for marker in HOSTILE_MARKERS:
-        assert marker not in json.dumps([f.model_dump(mode="json") for f in [*ledger.findings, *ledger.hypotheses]])
+        assert marker not in findings_text
+    assert len(model.calls) == 3  # one blind try plus two retries, then the provider is given up
+    assert all(info.function_tools == [] for info in model.infos)  # agents get no tools in 3.0.0
+
+
+async def test_real_stack_agreement_round_trip() -> None:
+    """A well-behaved model through the real stack: the blind pass sees no verdict, the reveal agrees."""
+    from tests.fakes.models import scripted_model
+
+    blind = BlindAnalysis(
+        reasoning="The banner fact shows an old nginx release.",
+        claims=[make_claim("10.0.0.1", "Old nginx release", ["banner"], Severity.MEDIUM)],
+    )
+    reply = Reconciliation(
+        reasoning="The banner fact supports the rule.",
+        items=[
+            ReconcileItem(
+                reasoning="The banner fact supports it.",
+                target_rule_id=RULE_ID,
+                target_subject="10.0.0.1",
+                cited_fact_ids=["banner"],
+                claim=None,
+                changed_from_blind=False,
+                stance=Stance.AGREE,
+            )
+        ],
+    )
+    tool = FakeTool()
+    model = scripted_model(blind, reply)
+    pipeline, factory, ctx, _ = real_stack(model)
+    with factory.override_model(model):
+        ledger = await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
+
+    assert ledger.errors == {}
+    assert len(model.calls) == 2
+    blind_text, reveal_text = model.prompt_text(0), model.prompt_text(1)
+    for verdict in (RULE_TITLE, RULE_ID, "end-of-life"):
+        assert verdict not in blind_text
+    assert RULE_TITLE in reveal_text
+    blind_pack = json.loads(blind_text[blind_text.index("{") : blind_text.rindex("}") + 1])
+    assert "10.0.0.1" not in blind_pack["spans"]["banner"]  # the span reached the model pseudonymised
+    finding = ledger.findings[0]
+    assert (finding.state, finding.origin, finding.severity) == (
+        ReconciliationState.AGREE,
+        Origin.BOTH,
+        Severity.HIGH,
+    )
+    assert finding.llm_views[0].blind_claimed is True
+    assert all(info.function_tools == [] for info in model.infos)
