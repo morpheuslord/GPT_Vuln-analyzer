@@ -23,8 +23,6 @@ dist/
 .ruff_cache/
 .pytest_cache/
 
-# Runtime output
-outputs/*.json
 
 # Editor
 .vscode/

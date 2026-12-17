@@ -1,0 +1,104 @@
+/* GVA palette: deep ink, signal teal, one amber accent for "needs a human". */
+:root {
+  --gva-ink: #0b1220;
+  --gva-teal: #0f9d8e;
+  --gva-teal-bright: #2dd4bf;
+  --gva-amber: #f59e0b;
+}
+
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: var(--gva-ink);
+  --md-primary-fg-color--light: #1d2a44;
+  --md-primary-fg-color--dark: #060a14;
+  --md-primary-bg-color: #f4f7fb;
+  --md-accent-fg-color: var(--gva-teal);
+  --md-typeset-a-color: #0b7a6e;
+  --md-default-bg-color: #fbfcfe;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-hue: 222;
+  --md-primary-fg-color: var(--gva-ink);
+  --md-primary-fg-color--light: #1d2a44;
+  --md-primary-fg-color--dark: #060a14;
+  --md-primary-bg-color: #e6edf7;
+  --md-accent-fg-color: var(--gva-teal-bright);
+  --md-typeset-a-color: var(--gva-teal-bright);
+  --md-default-bg-color: #0b1220;
+  --md-default-bg-color--light: #111a2e;
+  --md-code-bg-color: #111a2e;
+}
+
+.md-header,
+.md-tabs {
+  background-color: var(--gva-ink);
+}
+
+.md-typeset h1,
+.md-typeset h2 {
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+
+.md-typeset code {
+  border-radius: 4px;
+}
+
+/* Landing page */
+.gva-hero {
+  padding: 3rem 0 2rem;
+}
+
+.gva-hero h1 {
+  font-size: clamp(2rem, 5vw, 3.2rem);
+  line-height: 1.1;
+  margin: 0 0 1rem;
+}
+
+.gva-hero .gva-lede {
+  font-size: 1.15rem;
+  max-width: 40rem;
+  opacity: 0.85;
+}
+
+.gva-hero .md-button {
+  margin: 1rem 0.5rem 0 0;
+}
+
+.md-typeset .md-button--primary {
+  background-color: var(--gva-teal);
+  border-color: var(--gva-teal);
+  color: #fff;
+}
+
+.md-typeset .grid.cards > ul > li {
+  border-radius: 10px;
+  border-color: color-mix(in srgb, var(--gva-teal) 30%, transparent);
+}
+
+.md-typeset .grid.cards > ul > li:hover {
+  border-color: var(--gva-teal);
+  box-shadow: 0 6px 24px -12px var(--gva-teal);
+}
+
+/* Reconciliation state badges used on the concept pages */
+.gva-state {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid currentColor;
+}
+
+.gva-state--ok { color: #0b7a6e; }
+.gva-state--warn { color: #b45309; }
+.gva-state--bad { color: #b91c1c; }
+
+[data-md-color-scheme="slate"] .gva-state--ok { color: var(--gva-teal-bright); }
+[data-md-color-scheme="slate"] .gva-state--warn { color: #fbbf24; }
+[data-md-color-scheme="slate"] .gva-state--bad { color: #f87171; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

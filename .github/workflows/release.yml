@@ -1,0 +1,224 @@
+name: Release
+
+# Tag v3.0.0a1 -> TestPyPI, :edge image, GitHub pre-release.
+# Tag v3.0.0   -> PyPI, :3.0.0 / :3.0 / :3 / :latest image, GitHub release.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/morpheuslord/gva
+
+jobs:
+  meta:
+    name: Classify tag
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      final: ${{ steps.v.outputs.final }}
+    steps:
+      - id: v
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          if [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "final=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "final=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  dist:
+    name: Build web assets, sdist and wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0   # hatch-vcs reads the version from the tag
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: Build the web UI
+        run: |
+          if [ -f web/package.json ]; then
+            cd web
+            npm ci
+            npm run build   # writes into src/gva/interfaces/web/static
+          else
+            echo "No web/ folder in this tag, building without the web UI."
+          fi
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      # hatch-vcs adds a local "+g<hash>" version to a dirty work tree, and PyPI rejects local versions.
+      # So the build runs on the clean checkout, before anything below rewrites tracked files.
+      - name: Check the work tree is clean
+        run: |
+          if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+            git status --short >&2
+            echo "Tracked files changed before the build; the version would not be the tag's." >&2
+            exit 1
+          fi
+      - run: uv build
+      - name: Check the version is the tag's
+        run: |
+          ls dist/
+          if ls dist/ | grep -E '\+|\.dev[0-9]'; then
+            echo "The built version is not a clean release version (local or dev segment)." >&2
+            exit 1
+          fi
+      - name: Check the wheel carries the web assets
+        run: |
+          if [ -f web/package.json ]; then
+            unzip -l dist/*.whl | grep -q "gva/interfaces/web/static/index.html"
+          fi
+      # Regenerated after the build: this rewrites the tracked seed copy, which no longer matters.
+      # --no-sync keeps the dev group out of the environment, so the table lists only what ships.
+      - name: Generate THIRD_PARTY_NOTICES
+        run: |
+          uv sync --all-extras --no-dev
+          uv run --no-sync python scripts/generate_notices.py THIRD_PARTY_NOTICES
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dist
+          path: |
+            dist/
+            THIRD_PARTY_NOTICES
+
+  publish-testpypi:
+    name: Publish to TestPyPI
+    needs: [meta, dist]
+    if: needs.meta.outputs.final == 'false'
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write   # trusted publishing, no API token stored
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          packages-dir: dist/
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: [meta, dist]
+    if: needs.meta.outputs.final == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/
+
+  image:
+    name: Build and push the container image
+    # The image is only pushed once the package it carries is on (Test)PyPI. Only one of the two publish
+    # jobs runs for a tag, and the other is skipped, so the condition checks for either.
+    needs: [meta, dist, publish-testpypi, publish-pypi]
+    if: ${{ !cancelled() && needs.dist.result == 'success' && (needs.publish-testpypi.result == 'success' || needs.publish-pypi.result == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dist
+          path: .
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=${{ needs.meta.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ needs.meta.outputs.final }}
+            type=semver,pattern={{major}},enable=${{ needs.meta.outputs.final }}
+            type=raw,value=latest,enable=${{ needs.meta.outputs.final }}
+            type=raw,value=edge,enable=${{ needs.meta.outputs.final == 'false' }}
+      - id: push
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: GVA_VERSION=${{ needs.meta.outputs.version }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  github-release:
+    name: GitHub Release
+    needs: [meta, image]
+    # The image job only runs after a successful publish, so its success covers both.
+    # The explicit condition is needed because one publish job is always skipped upstream.
+    if: ${{ !cancelled() && needs.image.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dist
+          path: artifacts
+      - name: Pull this version's notes out of CHANGELOG.md
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            # Pre-releases usually have no section of their own: fall back to Unreleased.
+            awk '/^## \[Unreleased\]/ { on = 1; next } on && /^## \[/ { exit } on { print }' CHANGELOG.md > notes.md
+          fi
+          if [ ! -s notes.md ]; then
+            echo "No changelog entry found for ${VERSION}" >&2
+            exit 1
+          fi
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FINAL: ${{ needs.meta.outputs.final }}
+        run: |
+          flags=()
+          if [ "$FINAL" != "true" ]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file notes.md \
+            "${flags[@]}" \
+            artifacts/dist/* artifacts/THIRD_PARTY_NOTICES
