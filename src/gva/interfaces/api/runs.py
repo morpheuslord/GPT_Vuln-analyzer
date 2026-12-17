@@ -241,9 +241,9 @@ class RunManager:
         self._confine(workflow)
         inputs = self._without_inline_secret(request.inputs)
         if request.mfa_token is not None:
-            # The engine takes workflow secrets as plain strings under SECRET_INPUTS, hands them
-            # only to tools that declare the field, and redacts them from everything it emits.
-            inputs["mfa_token"] = request.mfa_token.get_secret_value()
+            # The engine takes workflow secrets as SecretStr under SECRET_INPUTS, hands them only
+            # to tools that declare the field, and redacts them from everything it emits.
+            inputs["mfa_token"] = request.mfa_token
         record = self._new_record("workflow", workflow.name)
         coro = self.engine.run(
             workflow,

@@ -166,9 +166,9 @@ class LiveBackend(TuiBackend):
         inputs: dict[str, Any] = dict(request.inputs)
         if request.mfa_token is not None:
             # The engine moves the code into its own redacting secret store and gives it only
-            # to steps whose tool declares the field. It reads the plain value, so unwrap it
-            # here, at the last moment, and nowhere the TUI keeps state.
-            inputs[MFA_FIELD] = request.mfa_token.get_secret_value()
+            # to steps whose tool declares the field. It takes the SecretStr as it is, so the
+            # TUI never unwraps the code.
+            inputs[MFA_FIELD] = request.mfa_token
         engine = WorkflowEngine(self._settings, self._get_runner())
         return await engine.run(
             request.workflow_path,

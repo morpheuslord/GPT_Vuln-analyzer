@@ -186,7 +186,10 @@ def test_workflow_mfa_token_reaches_engine_and_leaks_nowhere(rig: Rig) -> None:
     res = rig.client.post("/workflows/runs", json={"workflow": WORKFLOW, "mfa_token": "otp-424242"})
     assert res.status_code == 202
     status = rig.finish(res.json()["run_id"])
-    assert rig.engine.calls[0]["inputs"] == {"mfa_token": "otp-424242"}
+    sent = rig.engine.calls[0]["inputs"]
+    assert set(sent) == {"mfa_token"}
+    assert isinstance(sent["mfa_token"], SecretStr)
+    assert sent["mfa_token"].get_secret_value() == "otp-424242"
     assert "otp-424242" not in res.text + str(status)
 
 
