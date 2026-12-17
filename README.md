@@ -79,10 +79,13 @@ Copy [`.env.example`](.env.example) to `.env` for every setting. The 2.x variabl
 
 ## Safety
 
-GVA is for systems you are authorised to test. Every contact with a target passes a scope guard, and tools are
-grouped into three tiers: `passive`, `safe_active` and `intrusive`. Intrusive runs (root scans, NSE `vuln`
-scripts, state-changing API tests) need both `--allow-intrusive` and `allow_intrusive: true` in the scope file.
-In the container, root-only nmap profiles also need `--cap-add NET_RAW --cap-add NET_ADMIN`
+GVA is a triage tool, not a penetration-testing or exploitation framework: it ships no exploits, payloads or
+attack modules, and cloud ingest is read-only. Use it on systems you are authorised to assess. Every contact
+with a target passes a scope guard, and tools are grouped into three tiers: `passive`, `safe_active` and
+`intrusive`. Intrusive runs (root scans, NSE `vuln` scripts, state-changing API tests) need both
+`--allow-intrusive` and `allow_intrusive: true` in the scope file.
+In the container, root-only nmap profiles also need an explicit opt-in for that run:
+`--user root --cap-drop ALL --cap-add NET_RAW --cap-add NET_ADMIN`
 ([details](https://morpheuslord.github.io/GPT_Vuln-analyzer/quickstart/docker/)).
 
 ## Interfaces and integrations

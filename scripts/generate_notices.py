@@ -32,7 +32,8 @@ BUNDLED = (
         "Scapy",
         "GNU General Public License v2.0",
         "https://github.com/secdev/scapy/blob/master/LICENSE",
-        "Only installed through the optional `pcap` extra (included in the container image).",
+        "A Python library the pcap tool imports, so unlike the two programs above it runs inside the GVA "
+        "process. Installed only through the optional `pcap` extra (included in the container image).",
     ),
 )
 
@@ -80,8 +81,8 @@ class NoticeBuilder:
             "",
             "GVA itself is released under the MIT licence. It uses and ships the following software.",
             "",
-            "Bundled programs (separate processes, not linked into GVA)",
-            "-----------------------------------------------------------",
+            "Bundled programs and copyleft components",
+            "----------------------------------------",
         ]
         for name, licence, url, note in BUNDLED:
             lines += [f"* {name}: {licence}", f"  {url}", f"  {note}", ""]
