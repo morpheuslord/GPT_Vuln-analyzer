@@ -36,11 +36,20 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from gva.core.findings import Severity
+from gva.errors import ConfigError
 from gva.scope import Scope
 from gva.settings import LLMMode
+
+# A workflow file is a few KiB; refuse anything absurd before parsing it.
+MAX_WORKFLOW_BYTES = 1024 * 1024
+# YAML aliases can make a small file expand into billions of values ("billion laughs"), and deep
+# nesting can exhaust the stack. The parsed document must stay within these bounds.
+MAX_DOCUMENT_NODES = 100_000
+MAX_DOCUMENT_DEPTH = 64
 
 # Step IDs are used as JMESPath identifiers (steps.<id>.output), so no hyphens or dots.
 STEP_ID_PATTERN = r"^[A-Za-z_][A-Za-z0-9_]*$"
@@ -148,9 +157,19 @@ class Workflow(BaseModel):
     inputs: dict[str, Any] = Field(default_factory=dict)
     env: list[str] = Field(default_factory=list)
     concurrency: int = Field(default=4, ge=1, le=64)
+    # Optional per-tool caps (tool name -> simultaneous invocations), on top of ``concurrency``.
+    tool_concurrency: dict[str, int] = Field(default_factory=dict)
     steps: list[Step] = Field(min_length=1)
     report: ReportSpec = Field(default_factory=ReportSpec)
     state: Path | None = None
+
+    @field_validator("tool_concurrency")
+    @classmethod
+    def _caps_are_positive(cls, value: dict[str, int]) -> dict[str, int]:
+        bad = sorted(name for name, cap in value.items() if cap < 1)
+        if bad:
+            raise ValueError(f"tool_concurrency must be at least 1 for: {bad}")
+        return value
 
     @model_validator(mode="after")
     def _steps_refer_to_real_steps(self) -> Workflow:
@@ -172,12 +191,85 @@ class Workflow(BaseModel):
     def from_yaml(cls, text: str, base_dir: Path | None = None) -> Workflow:
         """Parse workflow YAML (``yaml.safe_load``) and validate it.
 
-        A relative ``scope`` or ``state`` path is resolved against ``base_dir``. Invalid
-        YAML or a schema error raises ``ConfigError`` naming the field.
+        The YAML is treated as hostile: it is size-checked, alias bombs and deep nesting are
+        refused, and the paths it names (``scope``, ``state``, ``report.out_dir``) must be
+        relative and stay below their base directory. A relative ``scope`` or ``state`` is
+        resolved against ``base_dir``; ``out_dir`` stays relative to the working directory.
+        Command-line flags and API options may still point anywhere the operator chooses.
+        Invalid YAML or a schema error raises ``ConfigError`` naming the field.
         """
-        raise NotImplementedError("w9-workflow")
+        if len(text) > MAX_WORKFLOW_BYTES:
+            raise ConfigError(f"workflow is larger than {MAX_WORKFLOW_BYTES} bytes")
+        try:
+            data = yaml.safe_load(text)
+        except yaml.YAMLError as exc:
+            raise ConfigError(f"workflow is not valid YAML: {exc}") from exc
+        except RecursionError:
+            raise ConfigError("workflow YAML is nested too deeply") from None
+        if not isinstance(data, dict):
+            raise ConfigError("workflow must be a YAML mapping at the top level")
+        cls.check_shape(data, "workflow")
+        try:
+            workflow = cls.model_validate(data)
+        except ValidationError as exc:
+            problems = "; ".join(
+                f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}"
+                for err in exc.errors(include_input=False, include_url=False)
+            )
+            raise ConfigError(f"invalid workflow: {problems}") from None
+        workflow._check_paths_stay_inside()
+        if base_dir is not None:
+            if isinstance(workflow.scope, Path):
+                workflow.scope = base_dir / workflow.scope
+            if workflow.state is not None:
+                workflow.state = base_dir / workflow.state
+        return workflow
+
+    @staticmethod
+    def check_shape(data: Any, what: str) -> None:
+        """Refuse a parsed document that is too deep or expands into too many values.
+
+        The walk is iterative and stops as soon as a limit is passed, so a YAML alias bomb is
+        caught after at most ``MAX_DOCUMENT_NODES`` steps instead of being expanded.
+        """
+        stack: list[tuple[Any, int]] = [(data, 0)]
+        seen = 0
+        while stack:
+            value, depth = stack.pop()
+            seen += 1
+            if seen > MAX_DOCUMENT_NODES:
+                raise ConfigError(f"{what} has more than {MAX_DOCUMENT_NODES} values (YAML aliases expand too far?)")
+            if depth > MAX_DOCUMENT_DEPTH:
+                raise ConfigError(f"{what} is nested deeper than {MAX_DOCUMENT_DEPTH} levels")
+            if isinstance(value, dict):
+                stack.extend((item, depth + 1) for pair in value.items() for item in pair)
+            elif isinstance(value, list | tuple | set):
+                stack.extend((item, depth + 1) for item in value)
+
+    def _check_paths_stay_inside(self) -> None:
+        """Refuse absolute paths and ``..`` in paths read from YAML.
+
+        A workflow posted to the API must not make the server read a file elsewhere (its error
+        text would leak bits of it) or write reports and databases outside the working area.
+        """
+        named = {"scope": self.scope, "state": self.state, "report.out_dir": self.report.out_dir}
+        for label, path in named.items():
+            if not isinstance(path, Path):
+                continue
+            if path.is_absolute() or path.anchor or ".." in path.parts:
+                raise ConfigError(
+                    f"workflow {label} {str(path)[:200]!r} must be a relative path without '..'; "
+                    "use the matching command-line flag for another location"
+                )
 
     @classmethod
     def from_file(cls, path: Path) -> Workflow:
         """Read and parse a workflow file; paths inside it are relative to its directory."""
-        raise NotImplementedError("w9-workflow")
+        try:
+            if path.stat().st_size > MAX_WORKFLOW_BYTES:
+                raise ConfigError(f"workflow file {path} is larger than {MAX_WORKFLOW_BYTES} bytes")
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise ConfigError(f"cannot read workflow file {path}: {exc}") from exc
+        return cls.from_yaml(text, base_dir=path.resolve().parent)
+

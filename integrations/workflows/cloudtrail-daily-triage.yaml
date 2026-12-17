@@ -1,0 +1,23 @@
+# Pull only the CloudTrail objects written since the last run, triage them, score the findings.
+# The ingest cursor (last S3 key read) lives in the state database, so schedule this with cron or CI
+# and keep ./.gva/state.db between runs (CI cache or artifact).
+# Credentials come from the usual AWS environment/role, never from this file.
+version: 1
+name: cloudtrail-daily-triage
+description: Daily triage of new CloudTrail logs from S3.
+llm: { mode: blind-reveal, batch_hosts: 25 }
+inputs:
+  uri: s3://example-cloudtrail-bucket/AWSLogs/
+steps:
+  - id: logs
+    tool: ingest
+    with: { uri: "${{ inputs.uri }}" }
+  - id: score
+    tool: score
+    needs: [logs]
+report:
+  formats: [sarif, markdown]
+  out_dir: ./gva-report
+  diff_against: last_run
+  fail_on: high
+state: ./.gva/state.db
