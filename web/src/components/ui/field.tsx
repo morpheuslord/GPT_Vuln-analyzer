@@ -15,6 +15,8 @@ interface FieldProps {
   /** Shown after the label in quieter text, like "optional". */
   aside?: ReactNode;
   className?: string;
+  /** A fixed id for the control, so a form can move focus to it after a failed submit. */
+  id?: string;
   children: (control: FieldControlProps) => ReactNode;
 }
 
@@ -22,8 +24,9 @@ interface FieldProps {
  * Label, hint and error wired to one control. The error is linked with
  * aria-describedby and marked with a word, not only a colour.
  */
-export function Field({ label, hint, error, aside, className, children }: FieldProps) {
-  const id = useId();
+export function Field({ label, hint, error, aside, className, id: fixedId, children }: FieldProps) {
+  const generated = useId();
+  const id = fixedId ?? generated;
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [errorId, hintId].filter(Boolean).join(" ") || undefined;
