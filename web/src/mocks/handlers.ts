@@ -46,7 +46,7 @@ export class MockApi {
 
   handlers(): HttpHandler[] {
     return [
-      http.get("*/health", () => HttpResponse.json({ ...HEALTH, auth_required: Boolean(this.options.requireToken) })),
+      http.get("*/health", ({ request }) => this.health(request)),
       http.get("*/tools", ({ request }) => this.guard(request) ?? HttpResponse.json(TOOLS)),
       http.post("*/scans", async ({ request }) => this.guard(request) ?? this.startScan(await request.json())),
       http.post("*/workflows/runs", async ({ request }) => this.guard(request) ?? this.startWorkflow(await request.json())),
@@ -65,6 +65,15 @@ export class MockApi {
     const headers: Record<string, string> = status === 401 ? { "WWW-Authenticate": "Bearer" } : {};
     const body: ErrorBody = { code, detail };
     return HttpResponse.json(body, { status, headers });
+  }
+
+  /** Like the server: callers without the token learn only status, version and that a token is needed. */
+  private health(request: Request): Response {
+    const required = Boolean(this.options.requireToken);
+    if (required && this.guard(request)) {
+      return HttpResponse.json({ status: HEALTH.status, version: HEALTH.version, auth_required: true });
+    }
+    return HttpResponse.json({ ...HEALTH, auth_required: required });
   }
 
   private guard(request: Request): Response | undefined {
@@ -184,6 +193,16 @@ export class MockApi {
     const pause = this.options.eventDelayMs;
     const encoder = new TextEncoder();
     const finishes = history.at(-1)?.kind === "run_finished";
+    const record = this.run(runId);
+    // Like the real server, a run that streamed its last event is over when the stream ends.
+    const settle = () => {
+      if (!finishes || !record || (record.state !== "running" && record.state !== "queued")) return;
+      const data = history.at(-1)?.data ?? {};
+      record.state = "succeeded";
+      record.finished = new Date().toISOString();
+      record.exit_code = typeof data.exit_code === "number" ? data.exit_code : 0;
+      record.finding_counts = (data.finding_counts as RunStatus["finding_counts"]) ?? {};
+    };
     const body = new ReadableStream<Uint8Array>({
       async start(controller) {
         for (let index = start; index < history.length; index += 1) {
@@ -193,7 +212,10 @@ export class MockApi {
         }
         // A run that is still going keeps the connection open with pings, like the real server.
         if (!finishes) controller.enqueue(encoder.encode(": ping\n\n"));
-        else controller.close();
+        else {
+          settle();
+          controller.close();
+        }
       },
     });
     return new HttpResponse(body, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" } });

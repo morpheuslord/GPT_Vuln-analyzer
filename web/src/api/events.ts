@@ -148,6 +148,8 @@ export class RunEventStream {
   private readonly backoffMs: (attempt: number) => number;
   private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
   private readonly seen = new Set<string>();
+  /** Events handed to the caller so far, across reconnects. */
+  private delivered = 0;
   private lastEventId: string | undefined;
 
   constructor(
@@ -175,13 +177,16 @@ export class RunEventStream {
     let attempt = 0;
     while (!signal.aborted) {
       onStatus(attempt === 0 ? "connecting" : "reconnecting");
+      const before = this.delivered;
       try {
         const outcome = await this.connect(onEvent, onStatus, signal);
         if (outcome !== "dropped") {
           onStatus(outcome);
           return;
         }
-        attempt = 0;
+        // Only a connection that made progress resets the backoff; a server that keeps
+        // closing at once must not be hammered forever.
+        if (this.delivered > before) attempt = 0;
       } catch {
         if (signal.aborted) return;
       }
@@ -248,6 +253,7 @@ export class RunEventStream {
       this.skipped += 1;
       return false;
     }
+    this.delivered += 1;
     onEvent(event);
     return event.kind === "run_finished";
   }

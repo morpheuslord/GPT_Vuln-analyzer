@@ -29,7 +29,7 @@ export const CommandPalette = forwardRef<PaletteHandle, { onShowShortcuts: () =>
   const [search, setSearch] = useState("");
   const navigate = useNavigate();
   const { setTheme } = usePreferences();
-  const runs = useRuns();
+  const runs = useRuns(isOpen);
 
   useImperativeHandle(ref, () => ({
     open: () => {

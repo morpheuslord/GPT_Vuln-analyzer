@@ -23,9 +23,9 @@ describe("RunProgress", () => {
 
   it("folds the recorded workflow into the exact final matrix", () => {
     const progress = RunProgress.from(RUN_WORKFLOW, WORKFLOW_EVENTS);
-    expect(progress.rows()).toEqual([PIPELINE_ROW, "anthropic", "openai"]);
+    expect(progress.rows()).toEqual([PIPELINE_ROW, "claude", "openai"]);
     expect(row(progress, PIPELINE_ROW)).toEqual(["done", "done", "na", "na", "na", "done", "done"]);
-    expect(row(progress, "anthropic")).toEqual(["na", "na", "done", "done", "done", "na", "na"]);
+    expect(row(progress, "claude")).toEqual(["na", "na", "done", "done", "done", "na", "na"]);
     expect(row(progress, "openai")).toEqual(["na", "na", "failed", "skipped", "skipped", "na", "na"]);
     expect(progress.phase).toBe("finished");
     expect(progress.exitCode).toBe(1);
@@ -45,14 +45,14 @@ describe("RunProgress", () => {
     const progress = RunProgress.from(RUN_WORKFLOW, WORKFLOW_EVENTS.slice(0, 6));
     expect(progress.phase).toBe("running");
     expect(row(progress, PIPELINE_ROW).slice(0, 2)).toEqual(["done", "done"]);
-    expect(progress.cell("anthropic", "B")).toBe("running");
+    expect(progress.cell("claude", "B")).toBe("running");
     expect(progress.cell("openai", "B")).toBe("running");
   });
 
   it("clears the matrix when the next workflow step starts", () => {
     const progress = RunProgress.from(RUN_WORKFLOW, WORKFLOW_EVENTS.slice(0, 16));
     expect(progress.currentStep).toBe("tls");
-    expect(row(progress, "anthropic")).toEqual(["na", "na", "idle", "idle", "idle", "na", "na"]);
+    expect(row(progress, "claude")).toEqual(["na", "na", "idle", "idle", "idle", "na", "na"]);
   });
 
   it("copes with out-of-order stages for one provider", () => {

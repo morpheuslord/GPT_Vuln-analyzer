@@ -139,6 +139,11 @@ export class GvaClient {
     return token ? { Authorization: `Bearer ${token}` } : {};
   }
 
+  /** Where the bearer token is kept; the Settings page saves and forgets it here. */
+  get tokenStore(): TokenStore {
+    return this.tokens;
+  }
+
   /** The fetch the event stream should use, so tests can swap it with the client's. */
   get fetcher(): typeof fetch {
     return this.fetchImpl;

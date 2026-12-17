@@ -162,6 +162,14 @@ describe("RunEventStream", () => {
     expect(statuses).toEqual(["connecting", "reconnecting", "failed"]);
   });
 
+  it("gives up on a server that keeps closing the stream without sending anything", async () => {
+    const handler = vi.fn(() => sse(": ping\n\n"));
+    server.use(http.get("*/runs/:runId/events", handler));
+    const { statuses } = await follow(RUN_WORKFLOW, 2);
+    expect(handler).toHaveBeenCalledTimes(3);
+    expect(statuses.at(-1)).toBe("failed");
+  });
+
   it("skips malformed JSON, foreign runs and unknown kinds", async () => {
     const finished = WORKFLOW_EVENTS.at(-1)!;
     const body =

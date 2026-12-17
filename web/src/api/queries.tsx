@@ -1,8 +1,8 @@
-import { QueryClient, useQueries, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, QueryClient, useQueries, useQuery } from "@tanstack/react-query";
 import { createContext, useContext, type ReactNode } from "react";
 
 import { GvaClient } from "./client";
-import type { DiffFilter, Finding, RunState } from "./contract";
+import type { DiffFilter, Finding, RunKind, RunState } from "./contract";
 import { ApiError } from "./errors";
 
 const ClientContext = createContext<GvaClient | null>(null);
@@ -23,6 +23,7 @@ export const queryKeys = {
   health: ["health"] as const,
   tools: ["tools"] as const,
   runs: ["runs"] as const,
+  runsPage: (state: RunState | "", kind: RunKind | "", limit: number) => ["runs", state, kind, limit] as const,
   run: (id: string) => ["run", id] as const,
   findings: (id: string) => ["run", id, "findings"] as const,
   diff: (id: string, filter: DiffFilter) => ["run", id, "diff", filter] as const,
@@ -55,9 +56,25 @@ export function useTools() {
   return useQuery({ queryKey: queryKeys.tools, queryFn: ({ signal }) => client.listTools(signal), staleTime: 60_000 });
 }
 
-export function useRuns() {
+/** The newest 200 runs. `enabled` lets a closed palette skip the request until it opens. */
+export function useRuns(enabled = true) {
   const client = useClient();
-  return useQuery({ queryKey: queryKeys.runs, queryFn: ({ signal }) => client.listRuns({ limit: 200 }, signal) });
+  return useQuery({ queryKey: queryKeys.runs, queryFn: ({ signal }) => client.listRuns({ limit: 200 }, signal), enabled });
+}
+
+/**
+ * The newest `limit` runs matching the filters, for the Runs page. Growing `limit` loads
+ * older runs; the previous list stays on screen while the longer one loads.
+ */
+export function useRunsPage(state: RunState | "", kind: RunKind | "", limit: number) {
+  const client = useClient();
+  return useQuery({
+    queryKey: queryKeys.runsPage(state, kind, limit),
+    queryFn: ({ signal }) =>
+      client.listRuns({ state: state || undefined, kind: kind || undefined, limit }, signal),
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) => (query.state.data?.some((run) => ACTIVE_STATES.includes(run.state)) ? 5_000 : false),
+  });
 }
 
 /** A run's status, polled every 2 s while it is queued or running. */

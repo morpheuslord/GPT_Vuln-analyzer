@@ -7,7 +7,11 @@ export function ConnectionStatus() {
   const health = useHealth();
   let word = "Checking";
   let tone = "bg-graphite";
-  if (health.data) {
+  if (health.data && health.data.auth_required && !Array.isArray(health.data.providers_usable)) {
+    // The server answers anonymous callers with only its status, version and auth_required.
+    word = "Token needed";
+    tone = "bg-sev-medium";
+  } else if (health.data) {
     word = health.data.status === "ok" ? "Connected" : "Connected, needs attention";
     tone = health.data.status === "ok" ? "bg-pencil" : "bg-sev-medium";
   } else if (health.error) {
