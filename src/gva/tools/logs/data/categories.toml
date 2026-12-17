@@ -1,0 +1,10 @@
+# Keyword table for the deterministic template classifier. First matching category wins,
+# in the order listed in "order". Matching is on the lower-cased template pattern.
+order = ["auth_failure", "auth_success", "privilege", "network", "service_error"]
+
+[categories]
+auth_failure = ["failed password", "authentication failure", "invalid user", "failed login", "login failed", "incorrect password", "access denied", "bad password"]
+auth_success = ["accepted password", "accepted publickey", "session opened for user", "login successful", "successful login"]
+privilege = ["sudo", "privilege", "added to group", "became root", "su: ", "root shell"]
+network = ["connection refused", "connection timed out", "link is down", "port scan", "connection reset"]
+service_error = ["segfault", "out of memory", "oom", "failed to start", "crashed", "core dumped", "panic"]
