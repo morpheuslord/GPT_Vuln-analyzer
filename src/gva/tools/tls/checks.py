@@ -1,4 +1,7 @@
-"""TLS rules: protocols, suites and certificate judged against a named Mozilla profile, plus RFC 8996 and named vulns."""
+"""TLS rules: protocols, suites and certificate judged against a named Mozilla profile.
+
+RFC 8996 protocol deprecation and the named vulnerabilities testssl.sh reports are checked too.
+"""
 
 from __future__ import annotations
 
@@ -100,7 +103,8 @@ class TlsChecker:
         if has12 is False and has13 is False:
             self.out.finding(
                 "TLS-PROTO-NONE12", "RFC 9325", "Neither TLS 1.2 nor TLS 1.3 is offered", Severity.HIGH,
-                [ids.get("TLSv1.2"), ids.get("TLSv1.3")], remediation="Enable TLS 1.2 and TLS 1.3 as RFC 9325 requires.",
+                [ids.get("TLSv1.2"), ids.get("TLSv1.3")],
+                remediation="Enable TLS 1.2 and TLS 1.3 as RFC 9325 requires.",
             )
         if profile.expects_tls13 and has13 is False:
             self.out.finding(
@@ -166,7 +170,9 @@ class TlsChecker:
         """Forward secrecy: trust the engine's answer when it says yes, otherwise read it from the suite name."""
         if entry.forward_secrecy:
             return True
-        return bool(FORWARD_SECRET.match(entry.name)) if entry.forward_secrecy is not None or "-" in entry.name else None
+        if entry.forward_secrecy is None and "-" not in entry.name:
+            return None
+        return bool(FORWARD_SECRET.match(entry.name))
 
     # ---------------------------------------------------------- certificate
 
@@ -178,9 +184,12 @@ class TlsChecker:
             "issuer": self.out.fact("tls.cert.issuer", "tls.cert", cert.issuer),
             "key": self.out.fact("tls.cert.key", "tls.cert", {"type": cert.key_type, "bits": cert.key_bits}),
             "sig": self.out.fact("tls.cert.sig_alg", "tls.cert", cert.sig_alg),
-            "after": self.out.fact("tls.cert.not_after", "tls.cert", cert.not_after.isoformat() if cert.not_after else None),
-            "before": self.out.fact("tls.cert.not_before", "tls.cert", cert.not_before.isoformat() if cert.not_before else None),
-            "chain": self.out.fact("tls.cert.chain", "tls.cert", {"trusted": cert.chain_trusted, "issues": cert.chain_issues[:10]}),
+            "after": self.out.fact("tls.cert.not_after", "tls.cert",
+                cert.not_after.isoformat() if cert.not_after else None),
+            "before": self.out.fact("tls.cert.not_before", "tls.cert",
+                cert.not_before.isoformat() if cert.not_before else None),
+            "chain": self.out.fact("tls.cert.chain", "tls.cert", {"trusted": cert.chain_trusted,
+                "issues": cert.chain_issues[:10]}),
         }  # fmt: skip
         if cert.not_after:
             left = cert.not_after - self.now
@@ -233,7 +242,8 @@ class TlsChecker:
         elif cert.chain_issues:
             self.out.finding(
                 "TLS-CERT-CHAIN", "RFC 5280", "Certificate chain has problems", Severity.MEDIUM, [ids["chain"]],
-                description="; ".join(cert.chain_issues[:3])[:300], remediation="Replace weakly signed chain certificates.",
+                description="; ".join(cert.chain_issues[:3])[:300],
+                remediation="Replace weakly signed chain certificates.",
             )
         self._key_and_signature(cert, ids, refs)
 
@@ -251,7 +261,9 @@ class TlsChecker:
                     "TLS-CERT-KEY", f"Mozilla Server Side TLS {profile.version}",
                     f"{kind} key of {cert.key_bits} bits is below the {profile.name} profile minimum", Severity.HIGH,
                     [ids["key"], refs["profile"]],
-                    remediation=f"Use an RSA key of at least {profile.min_rsa_bits} bits or an EC key on P-256 or better.",
+                    remediation=(
+                        f"Use an RSA key of at least {profile.min_rsa_bits} bits or an EC key on P-256 or better."
+                    ),
                     cwe="CWE-326",
                 )
         sig = (cert.sig_alg or "").lower()
@@ -303,7 +315,8 @@ class TlsChecker:
             return
         fid = self.out.fact(
             "tls.hsts", "tls.hsts",
-            {"max_age": obs.hsts_max_age, "include_subdomains": obs.hsts_include_subdomains, "preload": obs.hsts_preload},
+            {"max_age": obs.hsts_max_age, "include_subdomains": obs.hsts_include_subdomains,
+                "preload": obs.hsts_preload},
         )  # fmt: skip
         if obs.hsts_max_age == 0:
             self.out.finding(
@@ -328,7 +341,8 @@ class TlsChecker:
                 continue
             severity, cve, title = VULNS.get(name, (Severity.MEDIUM, "", name.title()))
             self.out.finding(
-                f"TLS-VULN-{name}", "testssl.sh" if obs.engine == "testssl" else "GVA", f"Server reported vulnerable to {title}",
+                f"TLS-VULN-{name}", "testssl.sh" if obs.engine == "testssl" else "GVA",
+                f"Server reported vulnerable to {title}",
                 severity, [fid], description=result.detail[:300],
                 remediation="Patch the TLS library and disable the affected protocol or suite features.",
                 cves=[cve] if cve else [],

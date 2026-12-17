@@ -277,7 +277,8 @@ class JwtChecker:
         if len(names) > MAX_CLAIM_FACTS:
             self.out.warn(f"token has {len(names)} claims; only the first {MAX_CLAIM_FACTS} were recorded")
         for name in names[:MAX_CLAIM_FACTS]:
-            refs[name] = self.out.fact(f"jwt.claim.{self.out.safe_id(name, 40)}", "jwt.claim", self._plain(payload[name]))
+            refs[name] = self.out.fact(f"jwt.claim.{self.out.safe_id(name, 40)}", "jwt.claim",
+                self._plain(payload[name]))
         times = {name: self._time(name, payload.get(name), refs.get(name)) for name in ("exp", "nbf", "iat")}
         self._expiry(payload, refs, times)
         for name in ("nbf", "iat"):
@@ -353,7 +354,8 @@ class JwtChecker:
         if name == "nbf":
             if exp is not None and value > exp:
                 self.out.finding(
-                    "JWT-NBF", "RFC 7519 4.1.5", "nbf is after exp", Severity.MEDIUM, [refs.get("nbf"), refs.get("exp")],
+                    "JWT-NBF", "RFC 7519 4.1.5", "nbf is after exp", Severity.MEDIUM,
+                    [refs.get("nbf"), refs.get("exp")],
                     remediation="Issue tokens with nbf at or before exp.",
                 )
             elif value - self.now > FAR.total_seconds():
@@ -364,7 +366,8 @@ class JwtChecker:
         else:
             if exp is not None and value > exp:
                 self.out.finding(
-                    "JWT-IAT", "RFC 7519 4.1.6", "iat is after exp", Severity.MEDIUM, [refs.get("iat"), refs.get("exp")],
+                    "JWT-IAT", "RFC 7519 4.1.6", "iat is after exp", Severity.MEDIUM,
+                    [refs.get("iat"), refs.get("exp")],
                     remediation="Issue tokens with iat before exp.",
                 )
             elif value - self.now > IAT_SKEW.total_seconds():

@@ -52,7 +52,10 @@ class TlsTool(Tool[TlsInput]):
             # each one is the ID of the fact that carries the text.
             cert = obs.certificate
             sans = "\n".join(cert.sans[:200])
-            for fact_id, text in (("tls.cert.subject_cn", cert.subject_cn), ("tls.cert.issuer", cert.issuer), ("tls.cert.sans", sans)):
+            named = (
+                ("tls.cert.subject_cn", cert.subject_cn), ("tls.cert.issuer", cert.issuer), ("tls.cert.sans", sans),
+            )
+            for fact_id, text in named:
                 if text:
                     untrusted[fact_id] = text
         data: dict[str, Any] = {
@@ -74,7 +77,8 @@ class TlsTool(Tool[TlsInput]):
         if inputs.engine != "builtin":
             if located is not None:
                 try:
-                    entries = await runner.run(host, port, inputs.testssl_timeout, inputs.starttls, ips[0] if ips else None)
+                    entries = await runner.run(host, port, inputs.testssl_timeout, inputs.starttls,
+                        ips[0] if ips else None)
                     return TestsslParser().parse(entries), None
                 except TestsslError as exc:
                     if inputs.engine == "testssl":

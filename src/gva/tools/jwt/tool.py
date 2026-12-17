@@ -98,4 +98,5 @@ class JwtTool(Tool[JwtInput]):
         matched = [rules for phrase, rules in CLAIM_RULES.items() if phrase in text]
         if not matched:
             return None
-        return VerificationStatus.VERIFIED if all(fired & set(rules) for rules in matched) else VerificationStatus.REFUTED
+        held = all(fired & set(rules) for rules in matched)
+        return VerificationStatus.VERIFIED if held else VerificationStatus.REFUTED

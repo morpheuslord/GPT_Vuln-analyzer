@@ -47,7 +47,8 @@ class HttpChecker:
         if primary.status >= 400:
             out.warn(f"the page answered with status {primary.status}; headers were still audited")
         if primary.body_excerpt:
-            out.fact("http.body", "http.body", {"length": len(primary.body_excerpt), "truncated": primary.body_truncated})
+            out.fact("http.body", "http.body", {"length": len(primary.body_excerpt),
+                "truncated": primary.body_truncated})
         if cors is not None:
             CorsEvaluator(out).evaluate(cors)
         else:

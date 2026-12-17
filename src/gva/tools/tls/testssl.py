@@ -27,7 +27,8 @@ INSTALL_HINT = (
 )
 
 _PROTOCOL_IDS = {
-    "SSLv2": "SSLv2", "SSLv3": "SSLv3", "TLS1": "TLSv1.0", "TLS1_1": "TLSv1.1", "TLS1_2": "TLSv1.2", "TLS1_3": "TLSv1.3",
+    "SSLv2": "SSLv2", "SSLv3": "SSLv3", "TLS1": "TLSv1.0", "TLS1_1": "TLSv1.1", "TLS1_2": "TLSv1.2",
+    "TLS1_3": "TLSv1.3",
 }  # fmt: skip
 _CIPHER_ID = re.compile(r"^cipher-(ssl2|ssl3|tls1_3|tls1_2|tls1_1|tls1_0|tls1)_x[0-9a-fA-F]+$")
 _CIPHER_PROTOCOL = {
@@ -200,7 +201,8 @@ class TestsslParser:
         cert = CertInfo(subject_cn=text("cert_commonName"), issuer=text("cert_caIssuers"))
         sans = text("cert_subjectAltName")
         if sans:
-            cert.sans = [s.removeprefix("DNS:").removeprefix("IP Address:") for s in sans.replace(",", " ").split()][:200]
+            names = sans.replace(",", " ").split()
+            cert.sans = [s.removeprefix("DNS:").removeprefix("IP Address:") for s in names][:200]
         cert.not_before = self._date(text("cert_notBefore"))
         cert.not_after = self._date(text("cert_notAfter"))
         key = text("cert_keySize")

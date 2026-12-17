@@ -171,7 +171,9 @@ class BuiltinProber:
                 rejected.add(suite)
         obs.ciphers["TLSv1.2"] = accepted
         if missing:
-            obs.skipped.append(f"{len(missing)} suites the local OpenSSL does not provide were not tested: {', '.join(missing)}")
+            obs.skipped.append(
+                f"{len(missing)} suites the local OpenSSL does not provide were not tested: {', '.join(missing)}"
+            )
         obs.skipped.append("TLS 1.2 suites outside the profile and the short legacy list were not enumerated")
         if any("DES-CBC3" in c.name for c in accepted):
             obs.vulnerabilities["SWEET32"] = VulnResult(vulnerable=True, detail="a 3DES suite is accepted")

@@ -29,7 +29,8 @@ class HeaderAuditor:
         kind = resp.kind
         https = resp.url.lower().startswith("https://")
         untrusted = self._facts(resp)
-        self.out.fact("http.response", "http.response", {"status": resp.status, "kind": kind, "https": https, "url": resp.url[:300]})
+        self.out.fact("http.response", "http.response", {"status": resp.status, "kind": kind, "https": https,
+            "url": resp.url[:300]})
         severity = {"html": Severity.MEDIUM, "json": Severity.LOW, "other": Severity.INFO}[kind]
         low = {"html": Severity.LOW, "json": Severity.LOW, "other": Severity.INFO}[kind]
         self._hsts(resp, https, severity)
@@ -38,7 +39,10 @@ class HeaderAuditor:
                 "HTTP-CSP-MISSING", "OWASP Secure Headers", "No Content-Security-Policy", severity,
                 [self._ref("content-security-policy"), "http.response"],
                 description=f"Response type: {kind}. A CSP limits what injected script can do.",
-                remediation="Send a Content-Security-Policy with nonce-based script-src, object-src 'none' and base-uri 'none'.",
+                remediation=(
+                    "Send a Content-Security-Policy with nonce-based script-src, object-src 'none' "
+                    "and base-uri 'none'."
+                ),
             )
         xcto = resp.first("x-content-type-options")
         if xcto is None or xcto.strip().lower() != "nosniff":
@@ -88,7 +92,8 @@ class HeaderAuditor:
             seen.add(name)
             if self.standards.known_header(name):
                 values = resp.header_values(name)
-                fid = self.out.fact(f"http.header.{name}", "http.header", values[0][:500] if len(values) == 1 else [v[:500] for v in values[:5]])
+                fid = self.out.fact(f"http.header.{name}", "http.header",
+                    values[0][:500] if len(values) == 1 else [v[:500] for v in values[:5]])
                 if fid and name in DISCLOSING:
                     untrusted[fid] = values[0]
             else:
@@ -112,7 +117,8 @@ class HeaderAuditor:
             if values:
                 self.out.finding(
                     "HTTP-HSTS-OVER-HTTP", "RFC 6797 8.1", "HSTS sent over plain HTTP is ignored", Severity.INFO,
-                    [ref], remediation="Send Strict-Transport-Security only on HTTPS responses and redirect HTTP to HTTPS.",
+                    [ref],
+                    remediation="Send Strict-Transport-Security only on HTTPS responses and redirect HTTP to HTTPS.",
                 )
             return
         if not values:
@@ -140,8 +146,10 @@ class HeaderAuditor:
             )
         if preload and (not include or max_age < HSTS_PRELOAD_MIN):
             self.out.finding(
-                "HTTP-HSTS-PRELOAD-INVALID", "hstspreload.org", "preload needs includeSubDomains and a one year max-age",
-                Severity.LOW, [ref], remediation="Add includeSubDomains and raise max-age to 31536000 before preloading.",
+                "HTTP-HSTS-PRELOAD-INVALID", "hstspreload.org",
+                "preload needs includeSubDomains and a one year max-age",
+                Severity.LOW, [ref],
+                remediation="Add includeSubDomains and raise max-age to 31536000 before preloading.",
             )
 
     @staticmethod
@@ -165,7 +173,8 @@ class HeaderAuditor:
         value = (resp.first("referrer-policy") or "").strip().lower()
         if not value:
             self.out.finding(
-                "HTTP-REFERRER-MISSING", "OWASP Secure Headers", "No Referrer-Policy", low if kind == "html" else Severity.INFO,
+                "HTTP-REFERRER-MISSING", "OWASP Secure Headers", "No Referrer-Policy",
+                low if kind == "html" else Severity.INFO,
                 ["http.response"], remediation="Send Referrer-Policy: strict-origin-when-cross-origin or stricter.",
             )
         elif value.split(",")[-1].strip() in WEAK_REFERRER:

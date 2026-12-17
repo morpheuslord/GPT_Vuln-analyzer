@@ -180,7 +180,9 @@ class SafeFetcher:
             await self._sleep(wait)
         self._last = self._clock()
 
-    async def _send(self, client: httpx.AsyncClient, method: str, url: str, headers: dict[str, str]) -> HttpResponseRecord:
+    async def _send(
+        self, client: httpx.AsyncClient, method: str, url: str, headers: dict[str, str]
+    ) -> HttpResponseRecord:
         try:
             async with asyncio.timeout(self.timeout * 2):
                 async with client.stream(method, url, headers=headers) as response:
@@ -202,6 +204,7 @@ class SafeFetcher:
         text = body.decode(response.encoding or "utf-8", "replace") if any(t in ctype.lower() for t in TEXTUAL) else ""
         return HttpResponseRecord(
             url=str(response.url), status=response.status_code, http_version=response.http_version,
-            headers=raw_headers[:MAX_HEADERS], set_cookies=[v[:MAX_HEADER_VALUE] for v in response.headers.get_list("set-cookie")][:50],
+            headers=raw_headers[:MAX_HEADERS],
+            set_cookies=[v[:MAX_HEADER_VALUE] for v in response.headers.get_list("set-cookie")][:50],
             body_excerpt=text, body_truncated=truncated, content_type=ctype[:200],
         )  # fmt: skip

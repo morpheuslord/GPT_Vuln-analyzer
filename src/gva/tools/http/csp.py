@@ -39,9 +39,12 @@ class JsonpCatalog:
 
     VERSION = "2026.12"
     ENTRIES = (
-        BypassHost("CSP-HOST-001", "ajax.googleapis.com", "angular", "serves AngularJS, whose template injection runs script"),
-        BypassHost("CSP-HOST-002", "accounts.google.com", "jsonp", "JSONP callback on the OAuth revoke endpoint", "/o/oauth2/revoke"),
-        BypassHost("CSP-HOST-003", "www.google.com", "jsonp", "JSONP callback on the search suggestions endpoint", "/complete/search"),
+        BypassHost("CSP-HOST-001", "ajax.googleapis.com", "angular",
+            "serves AngularJS, whose template injection runs script"),
+        BypassHost("CSP-HOST-002", "accounts.google.com", "jsonp", "JSONP callback on the OAuth revoke endpoint",
+            "/o/oauth2/revoke"),
+        BypassHost("CSP-HOST-003", "www.google.com", "jsonp", "JSONP callback on the search suggestions endpoint",
+            "/complete/search"),
         BypassHost("CSP-HOST-004", "cdnjs.cloudflare.com", "angular", "hosts old AngularJS and other script gadgets"),
         BypassHost("CSP-HOST-005", "cdn.jsdelivr.net", "open-upload", "serves any npm or GitHub file on request"),
         BypassHost("CSP-HOST-006", "unpkg.com", "open-upload", "serves any npm package file on request"),
@@ -161,12 +164,15 @@ class CspAnalyser:
         if "'unsafe-inline'" in lowered:
             if neutralised:
                 self.out.finding(
-                    "HTTP-CSP-UNSAFE-INLINE-IGNORED", "W3C CSP3", "'unsafe-inline' is ignored because a nonce or hash is present",
-                    Severity.INFO, [fid], remediation="Keep the nonce or hash; 'unsafe-inline' only matters for old browsers.",
+                    "HTTP-CSP-UNSAFE-INLINE-IGNORED", "W3C CSP3",
+                    "'unsafe-inline' is ignored because a nonce or hash is present",
+                    Severity.INFO, [fid],
+                    remediation="Keep the nonce or hash; 'unsafe-inline' only matters for old browsers.",
                 )
             else:
                 self.out.finding(
-                    "HTTP-CSP-UNSAFE-INLINE", "Weichselbaum et al. 2016", "script-src allows unsafe-inline without a nonce or hash",
+                    "HTTP-CSP-UNSAFE-INLINE", "Weichselbaum et al. 2016",
+                    "script-src allows unsafe-inline without a nonce or hash",
                     Severity.HIGH, [fid], description="Injected inline script runs, so the policy does not stop XSS.",
                     remediation="Remove 'unsafe-inline' and add per-response nonces or hashes.", cwe="CWE-79",
                 )
@@ -179,7 +185,8 @@ class CspAnalyser:
             wild = [s for s in parsed.get(directive, []) if s.lower() in WILDCARD_SOURCES]
             if wild and not (directive == "default-src" and "script-src" in parsed and "object-src" in parsed):
                 self.out.finding(
-                    "HTTP-CSP-WILDCARD", "Weichselbaum et al. 2016", f"{directive} allows any origin ({', '.join(wild)})",
+                    "HTTP-CSP-WILDCARD", "Weichselbaum et al. 2016",
+                    f"{directive} allows any origin ({', '.join(wild)})",
                     Severity.HIGH if directive != "default-src" else Severity.MEDIUM, [fid],
                     remediation=f"Replace the wildcard in {directive} with specific hosts, nonces or hashes.",
                 )
@@ -190,7 +197,8 @@ class CspAnalyser:
             )
         if "object-src" not in parsed and "default-src" not in parsed:
             self.out.finding(
-                "HTTP-CSP-MISSING-OBJECT-SRC", "Weichselbaum et al. 2016", "object-src is not restricted", Severity.MEDIUM,
+                "HTTP-CSP-MISSING-OBJECT-SRC", "Weichselbaum et al. 2016", "object-src is not restricted",
+                Severity.MEDIUM,
                 [fid], remediation="Add object-src 'none'.",
             )
         if "base-uri" not in parsed:
@@ -202,7 +210,8 @@ class CspAnalyser:
         for nonce in nonces:
             if len(nonce) < 22 or not BASE64ISH.match(nonce):
                 self.out.finding(
-                    "HTTP-CSP-NONCE-WEAK", "W3C CSP3", "Nonce is shorter than 128 bits of base64 or not base64", Severity.MEDIUM,
+                    "HTTP-CSP-NONCE-WEAK", "W3C CSP3", "Nonce is shorter than 128 bits of base64 or not base64",
+                    Severity.MEDIUM,
                     [fid], remediation="Generate nonces from a secure random source, at least 128 bits, per response.",
                 )
         if nonces & other_nonces:
@@ -213,7 +222,8 @@ class CspAnalyser:
             )
         if nonces and strict_dynamic and "'unsafe-inline'" not in lowered:
             self.out.finding(
-                "HTTP-CSP-STRICT-DYNAMIC-OK", "W3C CSP3", "script-src uses nonces with strict-dynamic", Severity.INFO, [fid],
+                "HTTP-CSP-STRICT-DYNAMIC-OK", "W3C CSP3", "script-src uses nonces with strict-dynamic", Severity.INFO,
+                [fid],
                 remediation="No change needed.",
             )
         if not strict_dynamic:

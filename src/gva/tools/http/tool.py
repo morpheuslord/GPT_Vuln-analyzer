@@ -21,7 +21,8 @@ from gva.tools.http.models import HttpInput, HttpResponseRecord
 from gva.tools.web_report import ReportBuilder
 
 HEADER_NAME = re.compile(
-    r"\b(?:X-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*|[A-Z][A-Za-z]+(?:-[A-Z][A-Za-z]+)*-(?:Policy|Options|Security|Pins|Control|Protection))\b"
+    r"\b(?:X-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*"
+    r"|[A-Z][A-Za-z]+(?:-[A-Z][A-Za-z]+)*-(?:Policy|Options|Security|Pins|Control|Protection))\b"
 )
 
 
@@ -84,7 +85,8 @@ class HttpTool(Tool[HttpInput]):
 
     @staticmethod
     def _observation(url: str, data: dict[str, Any], untrusted: dict[str, str]) -> RawObservation:
-        return RawObservation(tool="http", subject=url, data=data, untrusted_strings=untrusted, collected_at=datetime.now(UTC))
+        return RawObservation(tool="http", subject=url, data=data, untrusted_strings=untrusted,
+            collected_at=datetime.now(UTC))
 
     def analyse(self, raw: RawObservation) -> DeterministicReport:
         data = raw.data
@@ -120,7 +122,8 @@ class HttpTool(Tool[HttpInput]):
         text = f"{claim.title} {claim.reasoning} {claim.remediation}"
         if "exploitable" in text.lower() and "cors" in text.lower():
             probe = next((f for f in report.facts if f.fact_id == "cors.exploitable_by_probe"), None)
-            return VerificationStatus.VERIFIED if probe is not None and probe.value is True else VerificationStatus.REFUTED
+            shown = probe is not None and probe.value is True
+            return VerificationStatus.VERIFIED if shown else VerificationStatus.REFUTED
         for name in HEADER_NAME.findall(text):
             if not self.standards.known_header(name):
                 return VerificationStatus.REFUTED
