@@ -9,10 +9,13 @@ changes severity.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import operator
 import os
 import re
+import tempfile
 import tomllib
 from pathlib import Path
 from typing import Literal
@@ -82,7 +85,8 @@ class TemplateMiner:
         leaf = self._tree.setdefault((len(tokens), prefix), [])
         best, best_sim = None, -1.0
         for cluster in leaf:
-            sim = sum(a == b for a, b in zip(cluster.tokens, tokens, strict=True)) / len(tokens)
+            # Token lists in one leaf always have the same length; map(eq) keeps this loop in C.
+            sim = sum(map(operator.eq, cluster.tokens, tokens)) / len(tokens)
             if sim > best_sim:
                 best, best_sim = cluster, sim
         if best is not None and (best_sim >= self.sim_threshold or len(leaf) >= self.MAX_LEAF_CLUSTERS):
@@ -150,37 +154,74 @@ class CachedTemplate(BaseModel):
 
 
 class TemplateCache:
-    """Remembers labelled templates between runs. A bad or unwritable cache never stops a run."""
+    """Remembers labelled templates between runs. A bad or unwritable cache never stops a run.
+
+    The cache path comes from the caller, so it is treated with suspicion: a file that is
+    not a GVA cache (or is a symlink, or is huge) is left exactly as it is and nothing is
+    written over it, and saving goes through a fresh temporary file in the same folder.
+    """
+
+    VERSION = 1
+    MAX_BYTES = 16 * 1024 * 1024
+    MAX_ENTRIES = 50_000
 
     def __init__(self, path: Path | None, classifier: TemplateClassifier | None = None) -> None:
         self.path = path
         self.classifier = classifier or TemplateClassifier()
         self.entries: dict[str, CachedTemplate] = {}
         self.warnings: list[str] = []
+        # False once the path turned out to hold something that is not our cache.
+        self._writable = True
 
     def load(self) -> None:
-        if self.path is None or not self.path.exists():
-            return
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            self.entries = {k: CachedTemplate.model_validate(v) for k, v in data["templates"].items()}
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            self.entries = {}
-            try:
-                self.path.replace(self.path.with_suffix(self.path.suffix + ".corrupt"))
-            except OSError:
-                pass
-            self.warnings.append(f"template cache {self.path.name} was unreadable and was set aside")
-
-    def save(self) -> None:
+        """Read the cache if it is ours; otherwise leave the file alone and stop saving to it."""
         if self.path is None:
             return
-        tmp = self.path.with_suffix(self.path.suffix + ".tmp")
+        path = self.path
+        if path.is_symlink() or (path.exists() and not path.is_file()):
+            self._refuse("is not a regular file")
+            return
+        if not path.exists():
+            return
         try:
-            tmp.write_text(json.dumps({"version": 1, "templates": {k: v.model_dump() for k, v in self.entries.items()}}), encoding="utf-8")
+            if path.stat().st_size == 0:
+                return  # an empty file someone created for us
+            if path.stat().st_size > self.MAX_BYTES:
+                raise ValueError("too large")
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if data.get("version") != self.VERSION or len(data["templates"]) > self.MAX_ENTRIES:
+                raise ValueError("not a GVA template cache")
+            self.entries = {str(k): CachedTemplate.model_validate(v) for k, v in data["templates"].items()}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            self.entries = {}
+            self._refuse("is not a readable GVA template cache")
+
+    def _refuse(self, why: str) -> None:
+        self._writable = False
+        name = self.path.name if self.path else "template cache"
+        self.warnings.append(f"template cache {name} {why}; it was left untouched and new labels are not saved")
+
+    def save(self) -> None:
+        """Write the cache atomically, never through a symlink and never over a file that was not ours."""
+        if self.path is None or not self._writable:
+            return
+        if self.path.is_symlink():
+            self._refuse("is a symlink")
+            return
+        body = json.dumps({"version": self.VERSION, "templates": {k: v.model_dump() for k, v in self.entries.items()}})
+        tmp: str | None = None
+        try:
+            fd, tmp = tempfile.mkstemp(prefix=f".{self.path.name}.", suffix=".tmp", dir=self.path.parent)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(body)
             os.replace(tmp, self.path)
+            tmp = None
         except OSError as exc:
-            self.warnings.append(f"template cache could not be saved: {exc.strerror or exc}")
+            self.warnings.append(f"template cache could not be saved: {exc.strerror or type(exc).__name__}")
+        finally:
+            if tmp is not None:
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp)
 
     def known(self, template_id: str) -> CachedTemplate | None:
         return self.entries.get(template_id)
@@ -198,6 +239,8 @@ class TemplateCache:
         """Store a label. Model-proposed labels must use an allowed category and fit an example."""
         if source == "llm":
             if category not in self.classifier.allowed or example is None or not self.matches(pattern, example):
+                return False
+            if template_id not in self.entries and len(self.entries) >= self.MAX_ENTRIES:
                 return False
         self.entries[template_id] = CachedTemplate(pattern=pattern, category=category, source=source)
         return True

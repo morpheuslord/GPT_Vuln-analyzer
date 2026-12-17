@@ -76,12 +76,50 @@ def test_cache_round_trip(tmp_path: Path) -> None:
     assert d.known("abc").category == "auth_failure"  # type: ignore[union-attr]
 
 
-def test_corrupt_cache_ignored_and_moved_aside(tmp_path: Path) -> None:
+def test_corrupt_cache_ignored_and_left_untouched(tmp_path: Path) -> None:
+    # The path is caller-supplied: a file that is not our cache is never moved or overwritten.
     p = tmp_path / "c.json"
     p.write_text("{not json")
     c = TemplateCache(p)
     c.load()
-    assert c.entries == {} and c.warnings and (tmp_path / "c.json.corrupt").exists()
+    assert c.entries == {} and c.warnings
+    c.remember("a", "x", "other", "rule")
+    c.save()
+    assert p.read_text() == "{not json" and sorted(x.name for x in tmp_path.iterdir()) == ["c.json"]
+
+
+def test_cache_pointed_at_a_foreign_file_never_clobbers_it(tmp_path: Path) -> None:
+    victim = tmp_path / "passwd"
+    victim.write_text("root:x:0:0:root:/root:/bin/bash\n")
+    c = TemplateCache(victim)
+    c.load()
+    c.remember("a", "x", "other", "rule")
+    c.save()
+    assert victim.read_text().startswith("root:x:0:0")
+
+
+def test_cache_symlink_is_neither_read_nor_written(tmp_path: Path) -> None:
+    import os
+
+    target = tmp_path / "elsewhere.json"
+    target.write_text('{"version": 1, "templates": {}}')
+    link = tmp_path / "c.json"
+    os.symlink(target, link)
+    c = TemplateCache(link)
+    c.load()
+    c.remember("a", "x", "other", "rule")
+    c.save()
+    assert c.warnings and target.read_text() == '{"version": 1, "templates": {}}' and link.is_symlink()
+
+
+def test_empty_cache_file_is_adopted(tmp_path: Path) -> None:
+    p = tmp_path / "c.json"
+    p.touch()
+    c = TemplateCache(p)
+    c.load()
+    c.remember("a", "x", "other", "rule")
+    c.save()
+    assert json.loads(p.read_text())["templates"]["a"]["category"] == "other"
 
 
 def test_cache_with_wrong_shape_is_treated_as_corrupt(tmp_path: Path) -> None:

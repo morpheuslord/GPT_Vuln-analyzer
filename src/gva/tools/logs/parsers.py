@@ -84,7 +84,12 @@ class LogParser(ABC):
 class SyslogParser(LogParser):
     """RFC 5424 and the older BSD (RFC 3164) layout."""
 
-    RFC5424 = re.compile(r"^<(\d{1,3})>(\d) (\S+) (\S+) (\S+) (\S+) (\S+) (-|(?:\[.*?\])+)(?: (.*))?$")
+    # Structured data is "-" or one or more [..] elements; inside an element "]" only appears
+    # escaped. Each element matches exactly one way, so a hostile "[][][]...x" line cannot
+    # make the engine try every split (the old "(?:\[.*?\])+" was exponential on it).
+    RFC5424 = re.compile(
+        r"^<(\d{1,3})>(\d{1,2}) (\S+) (\S+) (\S+) (\S+) (\S+) (-|(?:\[(?:[^\]\\]|\\.)*\])+)(?: (.*))?$", re.DOTALL
+    )
     RFC3164 = re.compile(
         r"^(?:<(\d{1,3})>)?([A-Z][a-z]{2})\s+(\d{1,2})\s+(\d\d):(\d\d):(\d\d)\s+(\S+)\s+([^\s:\[]+)(?:\[(\d+)\])?:\s?(.*)$"
     )

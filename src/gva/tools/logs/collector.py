@@ -8,8 +8,10 @@ an example or a group sample.
 from __future__ import annotations
 
 import gzip
+import io
 import os
 import re
+import zlib
 from collections.abc import Iterator
 from datetime import date, datetime
 from pathlib import Path
@@ -52,23 +54,44 @@ class LogScan(BaseModel):
 
 
 class LogRedactor:
-    """Masks credential-looking text. It errs on the side of hiding too much."""
+    """Masks credential-looking text. It errs on the side of hiding too much.
 
+    Keys are matched anywhere (so ``access_token`` and ``db_password`` count), quoted or
+    not, and the value may be quoted. Every quantifier is bounded so a hostile line cannot
+    make a pattern backtrack for long.
+    """
+
+    KEYS = (
+        r"password|passwd|pwd|passphrase|token|secret|api[_-]?key|apikey|access[_-]?key|private[_-]?key"
+        r"|credentials?|session[_-]?id|cookie"
+    )
     PATTERNS = (
-        re.compile(r"(?i)\b(password|passwd|pwd|passphrase|token|secret|api[_-]?key|apikey|access[_-]?key)(\s*[=:]\s*)\S+"),
-        re.compile(r"(?i)\b(authorization)(\s*:\s*)(?:basic|bearer)?\s*\S+"),
-        re.compile(r"(?i)\b(basic|bearer)(\s+)[A-Za-z0-9+/=._~-]{8,}"),
-        re.compile(r"(?s)(-----BEGIN [A-Z ]*PRIVATE KEY-----)()(?:.*?-----END [A-Z ]*PRIVATE KEY-----|.*$)"),
+        # key = value, key: value, "key": "value", key='value'
+        re.compile(
+            rf"(?i)((?:{KEYS})[\"']?[ \t]{{0,8}}[=:][ \t]{{0,8}})(\"(?:[^\"\\]|\\.){{0,512}}\"|'[^']{{0,512}}'|[^\s,;&\"']{{1,512}})"
+        ),
+        # Authorization / Proxy-Authorization headers, any scheme
+        re.compile(r"(?i)(authorization[ \t]{0,8}[:=][ \t]{0,8})((?:[a-z][\w-]{0,30}[ \t]{1,8})?[^\s,;]{1,2048})"),
+        # A bare "Basic xxx" or "Bearer xxx" anywhere
+        re.compile(r"(?i)(\b(?:basic|bearer)[ \t]{1,8})([A-Za-z0-9+/=._~-]{8,2048})"),
+        # user:password@ inside a URL
+        re.compile(r"(?i)(\b[a-z][a-z0-9+.-]{1,15}://[^/\s:@]{1,256}:)([^/\s@]{1,256})(?=@)"),
+        # PEM private keys, whole block (or to the end of the line when it is cut off)
+        re.compile(r"(?s)(-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----)(.*?-----END [A-Z ]{0,40}PRIVATE KEY-----|.*$)"),
     )
 
     def redact(self, text: str) -> str:
+        """Replace every secret value with ``[REDACTED]``, keeping the key so the line still reads."""
         for pattern in self.PATTERNS:
-            text = pattern.sub(lambda m: f"{m.group(1)}{m.group(2)}[REDACTED]", text)
+            text = pattern.sub(lambda m: f"{m.group(1)}[REDACTED]", text)
         return text
 
 
 class LogCollector:
     """Reads a file or folder and returns a ``LogScan``."""
+
+    MAX_DIRS = 10_000
+    GZIP_MAGIC = b"\x1f\x8b"
 
     def __init__(self, inputs: LogsInput, now: datetime) -> None:
         self.inputs = inputs
@@ -84,6 +107,7 @@ class LogCollector:
         self._memo: dict[str, tuple[str | None, str | None]] = {}
 
     def run(self) -> LogScan:
+        """Read every file under the caps and fold every line in."""
         self.cache.load()
         for path in self._discover():
             self._read_file(path)
@@ -93,13 +117,26 @@ class LogCollector:
         return self.scan
 
     def _discover(self) -> list[Path]:
+        """The files to read: the path itself, or the regular files under a folder.
+
+        Inside a folder, symlinks (files and folders) are skipped so a link cannot pull in
+        files from elsewhere or loop, and devices, pipes and sockets are skipped so nothing
+        can block the read. A path given directly may be a symlink to a regular file.
+        """
         root = self.inputs.path
         if not root.exists():
-            raise LogsError(f"no such file or folder: {root}")
+            raise LogsError(f"no such file or folder: {root.name or root}")
         if root.is_file():
             return [root]
+        if not root.is_dir():
+            raise LogsError(f"not a regular file or folder: {root.name or root}")
         found: list[Path] = []
+        dirs_seen = 0
         for current, dirs, names in os.walk(root, followlinks=False):
+            dirs_seen += 1
+            if dirs_seen > self.MAX_DIRS:
+                self._cap(f"more than {self.MAX_DIRS} folders; the rest were not searched")
+                return found
             here = Path(current)
             for d in list(dirs):
                 if (here / d).is_symlink():
@@ -110,6 +147,8 @@ class LogCollector:
                 p = here / name
                 if p.is_symlink():
                     self._warn(f"skipped symlinked file {name}")
+                elif not p.is_file():
+                    self._warn(f"skipped {name}: not a regular file")
                 elif len(found) >= self.inputs.max_files:
                     self._cap(f"max_files ({self.inputs.max_files}) reached; remaining files were not read")
                     return found
@@ -125,55 +164,72 @@ class LogCollector:
         self.scan.complete = False
         self._warn(text)
 
-    def _open(self, path: Path) -> IO[str]:
-        opener = gzip.open if path.suffix == ".gz" else open
-        return opener(path, "rt", encoding="utf-8", errors="replace")  # type: ignore[no-any-return,call-overload]
+    def _text(self, raw: IO[bytes]) -> IO[str]:
+        """Text view of an open file, decompressing when it starts with the gzip magic (whatever its name)."""
+        compressed = raw.read(2) == self.GZIP_MAGIC
+        raw.seek(0)
+        binary: IO[bytes] = gzip.GzipFile(fileobj=raw, mode="rb") if compressed else raw
+        return io.TextIOWrapper(binary, encoding="utf-8", errors="replace")
 
     def _lines(self, handle: IO[str]) -> Iterator[str]:
-        """Yield lines, cutting any line past the limit and discarding the rest of it."""
+        """Yield lines under the line, byte and line-count caps.
+
+        An overlong line is cut and the rest of it is skipped in bounded chunks. Skipped
+        text still counts toward ``max_bytes``, so a gzip bomb that is one endless line
+        stops at the cap instead of being decompressed to the end.
+        """
         limit = self.inputs.max_line_bytes
-        while True:
+        while not self._stopped:
             chunk = handle.readline(limit + 1)
             if not chunk:
+                return
+            if not self._count_bytes(len(chunk)):
                 return
             if len(chunk) > limit and not chunk.endswith("\n"):
                 while True:  # drop the remainder of an overlong line without keeping it
                     rest = handle.readline(1 << 16)
-                    if not rest or rest.endswith("\n"):
+                    if not rest or not self._count_bytes(len(rest)):
                         break
+                    if rest.endswith("\n"):
+                        break
+                if self._stopped:
+                    return
+            self.scan.lines += 1
+            if self.scan.lines > self.inputs.max_lines:
+                self.scan.lines -= 1
+                self._stop(f"max_lines ({self.inputs.max_lines}) reached; later lines were not read")
+                return
             yield chunk
+
+    def _count_bytes(self, n: int) -> bool:
+        """Add ``n`` characters to the running total; False (and stop) once past ``max_bytes``."""
+        self._bytes += n
+        if self._bytes > self.inputs.max_bytes:
+            self._stop(f"max_bytes ({self.inputs.max_bytes}) reached; later data was not read")
+            return False
+        return True
+
+    def _stop(self, text: str) -> None:
+        self._cap(text)
+        self._stopped = True
 
     def _read_file(self, path: Path) -> None:
         """Fold one file in. A cap sets ``_stopped`` so the caller reads no further files."""
         selector = ParserSelector(self.inputs.format, self.inputs.max_line_bytes, self.now.year)
         try:
-            handle = self._open(path)
+            raw = path.open("rb")
         except OSError as exc:
-            self._warn(f"could not open {path.name}: {exc.strerror or exc}")
+            self._warn(f"could not open {path.name}: {exc.strerror or type(exc).__name__}")
             return
         self.scan.files.append(path.name)
-        try:
-            with handle:
-                for record in selector.parse_stream(self._counted(handle), path.name):
-                    self._fold(record)
-        except (OSError, EOFError, UnicodeError, gzip.BadGzipFile) as exc:
-            self._warn(f"{path.name} ended early: {type(exc).__name__}")
-            self.scan.complete = False
-
-    def _counted(self, handle: IO[str]) -> Iterator[str]:
-        for line in self._lines(handle):
-            self.scan.lines += 1
-            self._bytes += len(line)
-            if self.scan.lines > self.inputs.max_lines:
-                self.scan.lines -= 1
-                self._cap(f"max_lines ({self.inputs.max_lines}) reached; later lines were not read")
-                self._stopped = True
-                return
-            if self._bytes > self.inputs.max_bytes:
-                self._cap(f"max_bytes ({self.inputs.max_bytes}) reached; later data was not read")
-                self._stopped = True
-                return
-            yield line
+        with raw:  # a GzipFile never closes the file it wraps, so close it here
+            try:
+                with self._text(raw) as handle:
+                    for record in selector.parse_stream(self._lines(handle), path.name):
+                        self._fold(record)
+            except (OSError, EOFError, UnicodeError, zlib.error) as exc:  # BadGzipFile is an OSError
+                self._warn(f"{path.name} ended early: {type(exc).__name__}")
+                self.scan.complete = False
 
     def _fold(self, record: LogRecord) -> None:
         self.scan.records += 1
@@ -189,7 +245,7 @@ class LogCollector:
             category, known = self._label(self.miner.pattern(index))
             sample = record.message
         elif record.signature:
-            sample = record.signature
+            sample = self.redactor.redact(record.signature)
         self.grouper.add(record, category, known, sample)
 
     def _label(self, pattern: str) -> tuple[str | None, bool]:
