@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from gva.errors import GVAError, ToolUnavailable
+from gva.errors import ConfigError, GVAError, ToolUnavailable
 from gva.tools.nmap.models import NmapInputs
 from gva.tools.nmap.profiles import PROFILES
 from gva.tools.nmap.runner import MAX_OUTPUT, NmapRunner
@@ -78,3 +78,29 @@ async def test_huge_stdout_capped(tmp_path):
     binary = fake_nmap(tmp_path, "head -c 40000000 /dev/zero | tr '\\0' 'a'\n")
     out = await NmapRunner(binary).run(NmapInputs(target="a.com"), ["1.1.1.1"])
     assert len(out) <= MAX_OUTPUT
+
+
+def test_ipv6_targets_get_dash_6_before_targets():
+    args = NmapRunner().build_args(NmapInputs(target="2001:db8::1"), ["2001:db8::1"])
+    assert "-6" in args and args.index("-6") < args.index("--") and args[-1] == "2001:db8::1"
+    assert "-6" not in NmapRunner().build_args(NmapInputs(target="10.0.0.1"), ["10.0.0.0/30"])
+    assert "-6" in NmapRunner().build_args(NmapInputs(target="2001:db8::/120"), ["2001:db8::/120"])
+
+
+@pytest.mark.parametrize("targets", [["10.0.0.1", "2001:db8::1"], ["web.example.com"], ["-oN"]])
+def test_mixed_families_or_non_addresses_refused(targets):
+    with pytest.raises(GVAError):
+        NmapRunner().build_args(NmapInputs(target="10.0.0.1"), targets)
+
+
+def test_scan_args_from_port_plan_used_as_given():
+    scan_args = ["-Pn", "-sT", "--top-ports", "100", "--exclude-ports", "23"]
+    args = NmapRunner().build_args(NmapInputs(target="10.0.0.1"), ["10.0.0.1"], scan_args=scan_args)
+    assert args[1:7] == scan_args
+
+
+async def test_sudo_missing_is_config_error(tmp_path, monkeypatch):
+    binary = fake_nmap(tmp_path, "echo '<nmaprun/>'\n")
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    with pytest.raises(ConfigError, match="sudo"):
+        await NmapRunner(binary).run(NmapInputs(target="a.com", profile=6), ["10.0.0.1"], use_sudo=True)

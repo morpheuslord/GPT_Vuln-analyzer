@@ -102,4 +102,6 @@ class CandidateMatcher:
 
 
 # Daemons that distros usually patch in place, so a banner version says little.
-_LINUX_DAEMONS = frozenset({"openssh", "apache", "nginx", "openssl", "bind", "postfix", "exim", "samba", "proftpd", "vsftpd"})
+_LINUX_DAEMONS = frozenset(
+    {"openssh", "apache", "nginx", "openssl", "bind", "postfix", "exim", "samba", "proftpd", "vsftpd"}
+)

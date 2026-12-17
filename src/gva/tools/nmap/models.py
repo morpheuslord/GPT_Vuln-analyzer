@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from gva.tools.nmap.ports import PortPlan
 from gva.tools.nmap.profiles import PROFILES
 
 _TARGET_RE = re.compile(r"^[A-Za-z0-9._:/\-\[\]%]+$")
@@ -58,13 +59,7 @@ class NmapInputs(BaseModel):
 
     def port_numbers(self) -> list[int]:
         """Every port named by ``ports``, for scope checks. Empty when none were given."""
-        if not self.ports:
-            return []
-        numbers: list[int] = []
-        for part in self.ports.split(","):
-            low, _, high = part.partition("-")
-            numbers.extend(range(int(low), int(high or low) + 1))
-        return numbers
+        return PortPlan.expand(self.ports) if self.ports else []
 
 
 class ScriptResult(BaseModel):

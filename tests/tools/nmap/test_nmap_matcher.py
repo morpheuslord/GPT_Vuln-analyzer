@@ -87,7 +87,9 @@ def test_no_index_returns_empty_and_reports_unavailable():
     assert matcher.match(svc()) == [] and not matcher.available
 
 
-@pytest.mark.parametrize("bad", ["cpe:/a:", "", "cpe:2.3:a:::", "cpe:2.3:a:x:y", "nonsense", "cpe:/a:x:y:-", "cpe:/a:x:y:*"])
+@pytest.mark.parametrize(
+    "bad", ["cpe:/a:", "", "cpe:2.3:a:::", "cpe:2.3:a:x:y", "nonsense", "cpe:/a:x:y:-", "cpe:/a:x:y:*"]
+)
 def test_malformed_cpe_ignored(bad):
     assert CandidateMatcher.to_cpe23(bad) is None
 

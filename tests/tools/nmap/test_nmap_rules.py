@@ -49,7 +49,9 @@ def test_database_exposed():
 def test_old_version_low_confidence():
     _, findings = run("quick_open.xml")
     old = [f for f in findings if f.rule_id == "GVA-NMAP-007"]
-    assert {f.subject for f in old} == {"10.0.0.5:tcp/22"} and old[0].rule_confidence <= 0.3
+    # OpenSSH 7.2 (before 7.4) and MySQL 5.7 (before 8.0) are old; Apache 2.4.18 is not.
+    assert {f.subject for f in old} == {"10.0.0.5:tcp/22", "10.0.0.5:tcp/3306"}
+    assert all(f.rule_confidence <= 0.3 for f in old)
 
 
 def test_web_and_database_combination_fact():
@@ -115,6 +117,8 @@ def test_unparseable_version_never_crashes():
 
 
 def test_10k_ports_scales():
-    services = [ServiceFinding(host="10.0.0.1", port=n, protocol="tcp", state="open", service="http") for n in range(1, 10001)]
+    services = [
+        ServiceFinding(host="10.0.0.1", port=n, protocol="tcp", state="open", service="http") for n in range(1, 10001)
+    ]
     facts, _ = rules.evaluate(ScanResult(hosts=[HostResult(address="10.0.0.1", services=services)]), {})
     assert len(facts) >= 10000

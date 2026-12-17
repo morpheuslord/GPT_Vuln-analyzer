@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import re
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from pydantic_ai import Tool as AgentTool
@@ -14,10 +15,11 @@ from gva.core.findings import Claim, VerificationStatus
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.errors import ConfigError
 from gva.intel.lookup import IntelLookup
-from gva.scope import SafetyTier
+from gva.scope import SafetyTier, ScopeRules, Target
 from gva.tools.nmap.matcher import CandidateMatcher, CpeIndex
 from gva.tools.nmap.models import CandidateCVE, NmapInputs, ScanResult
 from gva.tools.nmap.parser import NmapXmlParser
+from gva.tools.nmap.ports import PortPlan
 from gva.tools.nmap.profiles import NmapProfile
 from gva.tools.nmap.rules import ServiceRuleSet
 from gva.tools.nmap.runner import NmapRunner
@@ -25,7 +27,6 @@ from gva.tools.nmap.runner import NmapRunner
 if TYPE_CHECKING:
     from gva.core.run import RunContext
 
-DEFAULT_MAX_HOSTS = 256
 MAX_XML_FILE = 64 * 1024 * 1024
 _SUBJECT = re.compile(r"^(?P<host>.+):(?P<proto>tcp|udp|sctp)/(?P<port>\d+)$")
 
@@ -56,46 +57,73 @@ class NmapTool(Tool[NmapInputs]):
     # ---- collect -----------------------------------------------------------
 
     async def collect(self, inputs: NmapInputs, ctx: RunContext) -> RawObservation:
-        """Check scope and tier, resolve names, then run nmap (or read the recorded XML)."""
+        """Check scope, tier and ports, resolve names, then run nmap (or read the recorded XML).
+
+        Every check happens before nmap starts: the target against the scope, the profile's tier,
+        each port of a ``ports`` override, the profile's own port selection (fitted inside the
+        scope's port rules by ``PortPlan``) and the number of hosts against ``limits.max_hosts``.
+        IPv4 and IPv6 addresses are scanned in separate runs because nmap needs ``-6`` for IPv6.
+        """
         profile = NmapProfile.get(inputs.profile)
         target = ctx.guard.check_target(inputs.target)
         ctx.guard.check_tier(profile.tier)
-        for port in inputs.port_numbers():
-            ctx.guard.check_port(port)
-        targets = await self._scan_targets(target, inputs, ctx)
+        plan = PortPlan(ctx.guard.check_port)
+        targets = await self._scan_targets(target, ctx)
 
         if inputs.xml_file is not None:
-            if inputs.xml_file.stat().st_size > MAX_XML_FILE:
-                raise ConfigError(f"{inputs.xml_file} is larger than {MAX_XML_FILE} bytes")
-            xml = inputs.xml_file.read_text(encoding="utf-8", errors="replace")
+            for port in inputs.port_numbers():  # nothing is sent, but named ports must still be in scope
+                ctx.guard.check_port(port)
+            documents = [self._read_recorded(inputs.xml_file)]
         else:
-            xml = await self.runner.run(inputs, targets, use_sudo=self.runner.needs_sudo(profile))
-        scan = self.parser.parse(xml)  # refuses hostile XML before anything else sees it
+            scan_args = plan.scan_args(profile, inputs.ports)
+            use_sudo = self.runner.needs_sudo(profile)
+            documents = [
+                await self.runner.run(inputs, group, use_sudo=use_sudo, scan_args=scan_args)
+                for group in self._by_family(targets)
+            ]
+        scan = self.parser.parse_many(documents)  # refuses hostile XML before anything else sees it
         return RawObservation(
             tool="nmap",
             subject=inputs.target,
-            data={"xml": xml, "targets": targets, "profile": profile.number},
+            data={"xml": documents, "targets": targets, "profile": profile.number, "notes": plan.notes},
             untrusted_strings=self._untrusted(scan),
             collected_at=datetime.now(UTC),
         )
 
-    async def _scan_targets(self, target: Any, inputs: NmapInputs, ctx: RunContext) -> list[str]:
-        """Addresses to hand to nmap: a host name is resolved (and scope-checked) first, never passed through."""
-        if target.kind == "ip":
-            return [target.value]
+    @staticmethod
+    def _read_recorded(path: Path) -> str:
+        """Read a recorded ``-oX`` file. A missing, unreadable or oversized file is a configuration error."""
+        try:
+            if path.stat().st_size > MAX_XML_FILE:
+                raise ConfigError(f"{path} is larger than {MAX_XML_FILE} bytes")
+            return path.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            raise ConfigError(f"cannot read the recorded nmap XML {path}: {exc.strerror or exc}") from None
+
+    async def _scan_targets(self, target: Target, ctx: RunContext) -> list[str]:
+        """Addresses to hand to nmap. A host name is resolved (and scope-checked) first, never passed through."""
+        limit = ctx.guard.limits.max_hosts
         if target.kind == "cidr":
             hosts = ipaddress.ip_network(target.value, strict=False).num_addresses
-            limit = self._max_hosts(ctx)
             if hosts > limit:
                 raise ConfigError(f"{target.value} has {hosts} addresses, above the scope limit of {limit}")
             return [target.value]
-        return await ctx.resolve(target.host or target.value)
+        host = target.host or target.value
+        literal = ScopeRules.parse_ip(host)
+        if literal is not None:  # an IP, or a URL whose host is an IP literal: nothing to resolve
+            return [str(literal)]
+        addresses = list(dict.fromkeys(await ctx.resolve(host)))
+        if len(addresses) > limit:
+            raise ConfigError(f"{host} resolved to {len(addresses)} addresses, above the scope limit of {limit}")
+        return addresses
 
     @staticmethod
-    def _max_hosts(ctx: RunContext) -> int:
-        scope = getattr(ctx.guard, "scope", None)
-        limits = getattr(scope, "limits", None)
-        return int(getattr(limits, "max_hosts", DEFAULT_MAX_HOSTS))
+    def _by_family(targets: list[str]) -> list[list[str]]:
+        """Split targets into an IPv4 group and an IPv6 group, dropping empty groups."""
+        groups: dict[int, list[str]] = {4: [], 6: []}
+        for item in targets:
+            groups[ipaddress.ip_network(item, strict=False).version].append(item)
+        return [group for group in groups.values() if group]
 
     @staticmethod
     def _untrusted(scan: ScanResult) -> dict[str, str]:
@@ -113,7 +141,8 @@ class NmapTool(Tool[NmapInputs]):
 
     def analyse(self, raw: RawObservation) -> DeterministicReport:
         """Parse, match version candidates, run the rules. Pure."""
-        scan = self.parser.parse(raw.data["xml"])
+        documents = raw.data["xml"]
+        scan = self.parser.parse_many([documents] if isinstance(documents, (str, bytes)) else documents)
         candidates: dict[str, list[CandidateCVE]] = {}
         for host in scan.hosts:
             for svc in host.services:
@@ -122,8 +151,13 @@ class NmapTool(Tool[NmapInputs]):
                     if found:
                         candidates[svc.key] = found
         facts, findings = self.rules.evaluate(scan, candidates)
+        intel = self.intel
+        if intel is not None and intel.snapshot_age_days() is not None:
+            # NSE output is partly written by the scanned service, so a CVE id read from it must be one intel knows.
+            for finding in findings:
+                finding.cves = [cve for cve in finding.cves if intel.has_cve(cve)]
 
-        warnings = list(scan.warnings)
+        warnings = [*raw.data.get("notes", []), *scan.warnings]
         skipped: list[str] = []
         if not any(f.kind == "open_port" for f in facts):
             warnings.append(
@@ -134,7 +168,9 @@ class NmapTool(Tool[NmapInputs]):
             skipped.append("version_to_cve_candidates")
             warnings.append("Version-to-CVE candidates were skipped because no intel index is available.")
         elif self.intel is not None and self.intel.snapshot_age_days() is None:
-            warnings.append("The intel store has no snapshot, so CVE candidates may be missing. Run 'gva intel update'.")
+            warnings.append(
+                "The intel store has no snapshot, so CVE candidates may be missing. Run 'gva intel update'."
+            )
         flags = (scan.args or "").split()
         if "-O" not in flags and "-A" not in flags:
             skipped.append("os_detection")

@@ -25,12 +25,26 @@ Profiles 5-10 need `--allow-intrusive` **and** `allow_intrusive: true` in the sc
 `sudo -n` when GVA is not root (it never prompts); in a container use `--cap-add NET_RAW,NET_ADMIN`. A `--ports`
 value replaces the profile's own port selection.
 
+## Ports and the scope
+
+The scope's port rules apply to every port nmap may probe, not only to `--ports`:
+
+* `--ports`: every listed port must be allowed, or the scan is refused.
+* A profile with its own list (profile 4): ports the scope refuses are dropped, with a warning; if none are left the
+  scan is refused.
+* Top-ports, `-p-` and nmap's default selection: nmap gets `--exclude-ports` for every port the scope refuses.
+
+A CIDR target, or a name that resolves to many addresses, may not hold more than `limits.max_hosts` addresses. IPv4 and
+IPv6 addresses are scanned in separate runs (IPv6 with `-6`), and the results are merged.
+
 ## Safety
 
 * Host names are resolved first and the addresses are scope-checked; nmap only ever receives addresses.
 * nmap is started without a shell, with `--` before the targets, so a target cannot become an option.
 * Banners and NSE output are attacker-controlled. They are length-capped and reach models only through quarantine.
-* `--xml-file` replays a recorded scan without running nmap. Hostile XML (DTDs, entities) is refused.
+* `--xml-file` replays a recorded scan without running nmap. Hostile XML (DTDs, entities) is refused; a repeated host,
+  port or script is folded into its first entry with a warning, and records with impossible addresses, ports or
+  protocols are skipped. A missing or unreadable file is a configuration error.
 
 ## Version to CVE candidates
 

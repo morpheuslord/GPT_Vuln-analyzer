@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import os
 import shutil
+from collections.abc import Sequence
 
-from gva.errors import GVAError, ToolUnavailable
+from gva.errors import ConfigError, GVAError, ToolUnavailable
 from gva.tools.nmap.models import NmapInputs
+from gva.tools.nmap.ports import PortPlan
 from gva.tools.nmap.profiles import NmapProfile
 
 MAX_OUTPUT = 32 * 1024 * 1024
@@ -25,44 +28,69 @@ class NmapRunner:
         geteuid = getattr(os, "geteuid", None)
         return profile.needs_root and not (geteuid is not None and geteuid() == 0)
 
-    def build_args(self, inputs: NmapInputs, targets: list[str], *, use_sudo: bool = False) -> list[str]:
-        """Profile arguments, XML to stdout, then ``--`` and the already-validated targets.
+    @staticmethod
+    def family(targets: Sequence[str]) -> int:
+        """4 or 6: the address family of the targets. nmap scans one family per run, so mixing is refused."""
+        try:
+            families = {ipaddress.ip_network(t, strict=False).version for t in targets}
+        except ValueError as exc:
+            raise GVAError(f"nmap targets must be addresses or networks: {exc}") from None
+        if len(families) != 1:
+            raise GVAError("nmap scans IPv4 and IPv6 targets in separate runs; got both in one")
+        return families.pop()
 
-        A ``ports`` override replaces the profile's own port selection.
+    def build_args(
+        self,
+        inputs: NmapInputs,
+        targets: list[str],
+        *,
+        use_sudo: bool = False,
+        scan_args: Sequence[str] | None = None,
+    ) -> list[str]:
+        """Profile arguments, ``-6`` for IPv6, XML to stdout, then ``--`` and the already-validated targets.
+
+        ``scan_args`` are the profile arguments after ``PortPlan`` fitted them to the scope. Without
+        them the profile is used as is, with a ``ports`` override replacing its own port selection.
         """
-        args = list(NmapProfile.get(inputs.profile).args)
-        if inputs.ports:
-            args = self._without_ports(args)
-            args += ["-p", inputs.ports]
+        if scan_args is None:
+            scan_args = PortPlan(lambda _port: None).scan_args(NmapProfile.get(inputs.profile), inputs.ports)
+        args = list(scan_args)
+        if self.family(targets) == 6:
+            args.append("-6")
         command = [self.binary, *args, "-oX", "-", "--", *targets]
         return ["sudo", "-n", *command] if use_sudo else command
 
-    @staticmethod
-    def _without_ports(args: list[str]) -> list[str]:
-        kept: list[str] = []
-        skip = False
-        for arg in args:
-            if skip:
-                skip = False
-            elif arg in ("-p", "--top-ports"):
-                skip = True
-            elif arg != "-p-":
-                kept.append(arg)
-        return kept
+    async def run(
+        self,
+        inputs: NmapInputs,
+        targets: list[str],
+        *,
+        use_sudo: bool = False,
+        scan_args: Sequence[str] | None = None,
+    ) -> str:
+        """Run the scan and return its XML.
 
-    async def run(self, inputs: NmapInputs, targets: list[str], *, use_sudo: bool = False) -> str:
-        """Run the scan and return its XML. Raises ``ToolUnavailable`` or ``GVAError`` on failure."""
+        Raises ``ToolUnavailable`` when nmap is missing, ``ConfigError`` when a root profile needs
+        sudo and sudo is missing, and ``GVAError`` when the scan fails or times out.
+        """
         if not targets:
             raise GVAError("nmap has no targets to scan")
         if shutil.which(self.binary) is None:
             raise ToolUnavailable("the nmap binary is not installed or not on PATH")
-        command = self.build_args(inputs, targets, use_sudo=use_sudo)
+        command = self.build_args(inputs, targets, use_sudo=use_sudo, scan_args=scan_args)
         try:
             process = await asyncio.create_subprocess_exec(
                 *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
             )
-        except FileNotFoundError as exc:
-            raise ToolUnavailable(f"could not start {command[0]}: {exc}") from exc
+        except FileNotFoundError:
+            if use_sudo:
+                raise ConfigError(
+                    "this nmap profile needs root and sudo is not installed; run GVA as root or give nmap "
+                    "the NET_RAW capability"
+                ) from None
+            raise ToolUnavailable(f"could not start {self.binary}: it is not installed or not on PATH") from None
+        except PermissionError:
+            raise ConfigError(f"{command[0]} is not executable by this user") from None
         try:
             out, err = await asyncio.wait_for(process.communicate(), timeout=inputs.timeout_s)
         except TimeoutError:

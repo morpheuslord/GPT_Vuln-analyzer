@@ -170,7 +170,8 @@ class ServiceRuleSet:
                 or (sid == "ftp-anon" and "login allowed" in out.lower())
                 or (sid == "http-default-accounts" and "credentials" in out.lower())
             ):
-                found.append(self._finding("003", f"Default or anonymous access ({sid})", service, Severity.HIGH, 0.9, ref))
+                title = f"Default or anonymous access ({sid})"
+                found.append(self._finding("003", title, service, Severity.HIGH, 0.9, ref))
             elif _VULN_SCRIPT.search(sid):
                 if _VULNERABLE.search(out):
                     severity = Severity.CRITICAL if sid in CRITICAL_SCRIPTS else Severity.HIGH
@@ -180,7 +181,8 @@ class ServiceRuleSet:
                 else:
                     continue
                 cves = sorted(set(_CVE.findall(out)))
-                found.append(self._finding("004", f"NSE reports vulnerable: {sid}", service, severity, conf, ref, cves=cves))
+                title = f"NSE reports vulnerable: {sid}"
+                found.append(self._finding("004", title, service, severity, conf, ref, cves=cves))
         return found
 
     def _candidate_findings(
@@ -189,18 +191,17 @@ class ServiceRuleSet:
         found: list[DetFinding] = []
         for cand in cands:
             ref = [refs["open_port"], refs[f"cve:{cand.cve_id}"]]
+            basis = f"Version-based candidate ({cand.match_basis}); backport risk {cand.backport_risk}."
             if cand.kev:
-                found.append(
-                    self._finding("005", f"Possible known-exploited CVE: {cand.cve_id}", service, Severity.HIGH,
-                                  cand.confidence, ref, cves=[cand.cve_id],
-                                  description=f"Version-based candidate ({cand.match_basis}); backport risk {cand.backport_risk}.")
-                )  # fmt: skip
+                title, rule, severity = f"Possible known-exploited CVE: {cand.cve_id}", "005", Severity.HIGH
             elif cand.epss is not None and cand.epss >= 0.5:
-                found.append(
-                    self._finding("006", f"Possible high-EPSS CVE: {cand.cve_id}", service, Severity.MEDIUM,
-                                  cand.confidence, ref, cves=[cand.cve_id],
-                                  description=f"Version-based candidate ({cand.match_basis}); backport risk {cand.backport_risk}.")
-                )  # fmt: skip
+                title, rule, severity = f"Possible high-EPSS CVE: {cand.cve_id}", "006", Severity.MEDIUM
+            else:
+                continue
+            confidence = cand.confidence
+            found.append(
+                self._finding(rule, title, service, severity, confidence, ref, cves=[cand.cve_id], description=basis)
+            )
         return found
 
     def _old_version_finding(self, service: ServiceFinding, refs: dict[str, str]) -> list[DetFinding]:
