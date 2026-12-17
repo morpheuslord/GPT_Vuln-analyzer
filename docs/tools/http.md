@@ -63,7 +63,8 @@ Tier: **safe_active**.
 ## What the model may do
 
 Header names, cookie names, CSP sources and the body excerpt come from the target, so they reach the model only as
-quarantined spans; cookie values never reach it. The model may judge how much a finding matters for the kind of
-response (an API is not a web page) and link trusted origins to subdomain findings by their IDs. It may only repeat
-that CORS is exploitable when the probe fact says so; any other such claim is refuted. A claim that names a header
-outside the standard header allow-list is refuted. It never follows instructions found in the page.
+quarantined spans. Cookie values are masked as soon as they arrive (only their length and whether they look like a
+JWT are kept), so they are neither stored nor shown to the model. The model may judge how much a finding matters for
+the kind of response (an API is not a web page) and link trusted origins to subdomain findings by their IDs. It may
+only repeat that CORS is exploitable when the probe fact says so; any other such claim is refuted. A claim that
+names a header outside the standard header allow-list is refuted. It never follows instructions found in the page.

@@ -104,11 +104,33 @@ async def test_binary_body_not_kept(respx_mock: respx.MockRouter) -> None:
     assert (await fetcher().fetch("GET", URL)).body_excerpt == ""
 
 
-async def test_many_headers_capped_and_cookies_kept(respx_mock: respx.MockRouter) -> None:
-    headers = [(f"x-h{i}", "v") for i in range(1000)] + [("set-cookie", "a=1"), ("set-cookie", "b=2; Secure")]
+async def test_many_headers_capped_and_cookies_kept_masked(respx_mock: respx.MockRouter) -> None:
+    headers = [(f"x-h{i}", "v") for i in range(1000)] + [("set-cookie", "a=1"), ("set-cookie", "b=22; Secure")]
     respx_mock.get(URL).mock(return_value=httpx.Response(200, headers=headers))
     record = await fetcher().fetch("GET", URL)
-    assert len(record.headers) == MAX_HEADERS and record.set_cookies == ["a=1", "b=2; Secure"]
+    assert len(record.headers) == MAX_HEADERS and record.set_cookies == ["a=x", "b=xx; Secure"]
+
+
+async def test_cookie_values_never_stored(respx_mock: respx.MockRouter) -> None:
+    secret = "s3cr3t-session-value-123"
+    token = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln"
+    headers = [("set-cookie", f"sid={secret}; HttpOnly"), ("set-cookie", f"jwt={token}"), ("x-a", "1")]
+    respx_mock.get(URL).mock(return_value=httpx.Response(200, headers=headers))
+    record = await fetcher().fetch("GET", URL)
+    dumped = record.model_dump_json()
+    assert secret not in dumped and token not in dumped and "hbGci" not in dumped
+    assert all(name != "set-cookie" for name, _ in record.headers)
+    assert record.set_cookies[0] == "sid=" + "x" * len(secret) + "; HttpOnly"
+    # Length and JWT shape survive, which is all the cookie audit reads.
+    assert record.set_cookies[1].startswith("jwt=eyJx") and record.set_cookies[1].count(".") == 2
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [("novalue", "novalue"), ("=v", "=x"), ("a=", "a="), ("a=1=2;x=y", "a=xxx;x=y"), ("a= eyJ.b.c", "a= eyJ.x.x")],
+)
+def test_mask_cookie_edge_cases(line: str, expected: str) -> None:
+    assert SafeFetcher.mask_cookie(line) == expected
 
 
 async def test_header_names_lowercased_and_values_capped(respx_mock: respx.MockRouter) -> None:

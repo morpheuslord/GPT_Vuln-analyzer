@@ -198,13 +198,31 @@ class SafeFetcher:
             raise FetchError(f"{type(exc).__name__} while fetching {url[:120]}") from exc
 
     @staticmethod
-    def _record(response: httpx.Response, body: bytes, truncated: bool) -> HttpResponseRecord:
-        raw_headers = [(k.lower(), v[:MAX_HEADER_VALUE]) for k, v in response.headers.multi_items()]
+    def mask_cookie(line: str) -> str:
+        """Replace a Set-Cookie value with placeholder characters of the same length.
+
+        The audit only needs the name, the attributes, the value's length and whether it is shaped
+        like a JWT, so the real value (a session the server just handed out) is never kept.
+        """
+        head, sep, attrs = line.partition(";")
+        name, eq, value = head.partition("=")
+        if not eq:
+            return line
+        keep = 3 if value.lstrip().startswith("eyJ") else 0
+        start = len(value) - len(value.lstrip())
+        masked = value[: start + keep] + "".join("." if c == "." else "x" for c in value[start + keep :])
+        return f"{name}={masked}{sep}{attrs}"
+
+    @classmethod
+    def _record(cls, response: httpx.Response, body: bytes, truncated: bool) -> HttpResponseRecord:
+        raw_headers = [
+            (k.lower(), v[:MAX_HEADER_VALUE]) for k, v in response.headers.multi_items() if k.lower() != "set-cookie"
+        ]
         ctype = response.headers.get("content-type", "")
         text = body.decode(response.encoding or "utf-8", "replace") if any(t in ctype.lower() for t in TEXTUAL) else ""
         return HttpResponseRecord(
             url=str(response.url), status=response.status_code, http_version=response.http_version,
             headers=raw_headers[:MAX_HEADERS],
-            set_cookies=[v[:MAX_HEADER_VALUE] for v in response.headers.get_list("set-cookie")][:50],
+            set_cookies=[cls.mask_cookie(v[:MAX_HEADER_VALUE]) for v in response.headers.get_list("set-cookie")][:50],
             body_excerpt=text, body_truncated=truncated, content_type=ctype[:200],
         )  # fmt: skip
