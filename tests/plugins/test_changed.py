@@ -413,7 +413,7 @@ class TestRealMap:
         ("changed", "expected"),
         [
             ("src/gva/intel/dns.py", ["tests/intel"]),
-            ("src/gva/data/ports.json", ["tests/intel"]),
+            ("src/gva/data/ports.json", ["tests/intel", "tests/tools", "tests/ingest"]),
             ("src/gva/store/db.py", ["tests/store"]),
             ("src/gva/report/html.py", ["tests/report"]),
             ("src/gva/interfaces/cli/app.py", ["tests/interfaces"]),
