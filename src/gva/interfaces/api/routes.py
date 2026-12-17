@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING, Annotated
 from fastapi import APIRouter, Depends, Header, Query, Request
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
-from gva import __version__
 from gva.core.evidence import Severity
 from gva.core.findings import Finding, Ledger, ReconciliationState
 from gva.core.results import RunResult
@@ -63,10 +62,12 @@ class ApiRoutes:
         manager: RunManager,
         auth: TokenAuth,
         health: Callable[[bool], HealthStatus],
+        ping_seconds: float = PING_SECONDS,
     ) -> None:
         self.manager = manager
         self.auth = auth
         self._health = health
+        self._ping = ping_seconds
 
     def build(self) -> APIRouter:
         guarded = APIRouter(dependencies=[Depends(self.auth)])
@@ -114,7 +115,7 @@ class ApiRoutes:
         return infos
 
     async def scan(self, body: ScanRequest) -> RunAccepted:
-        return self.manager.start_scan(body)
+        return await self.manager.start_scan(body)
 
     async def workflow(self, body: WorkflowRunRequest) -> RunAccepted:
         return self.manager.start_workflow(body)
@@ -136,7 +137,9 @@ class ApiRoutes:
     ) -> EventSourceResponse:
         record = self.manager.get(run_id)
         after = int(last_event_id) if last_event_id and last_event_id.isdigit() and len(last_event_id) < 12 else 0
-        return EventSourceResponse(self._frames(record.hub, after), ping=PING_SECONDS)
+        return EventSourceResponse(
+            self._frames(record.hub, after), ping=self._ping, ping_message_factory=self._ping_frame
+        )
 
     async def run_findings(self, run_id: str, query: Annotated[FindingsQuery, Depends()]) -> FindingsPage:
         return await self._page(run_id, query)
@@ -144,8 +147,8 @@ class ApiRoutes:
     async def findings(
         self,
         query: Annotated[FindingsQuery, Depends()],
-        name: str | None = None,
-        run_id: str | None = None,
+        name: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+        run_id: Annotated[str | None, Query(max_length=200)] = None,
     ) -> FindingsPage:
         if run_id is None:
             if name is None:
@@ -156,6 +159,11 @@ class ApiRoutes:
         return await self._page(run_id, query)
 
     # ----- helpers -----
+
+    @staticmethod
+    def _ping_frame() -> ServerSentEvent:
+        """The keep-alive comment, ``: ping``, as the contract documents it."""
+        return ServerSentEvent(comment="ping")
 
     @staticmethod
     async def _frames(hub: EventHub, after: int) -> AsyncIterator[ServerSentEvent]:
@@ -171,11 +179,16 @@ class ApiRoutes:
         record = self.manager.find(run_id)
         if record is not None and record.active:
             raise ApiError(409, "run_not_finished", "the run has not finished yet")
-        items = list(record.findings) if record is not None else await asyncio.to_thread(db.load, run_id)
-        if record is None and not items:
-            raise ApiError(404, "not_found", "no such run")
+        if record is not None:
+            name, items = record.name, list(record.findings)
+        else:
+            # Not in this server's memory (older, or from the CLI): serve what the database kept.
+            stored_name = await asyncio.to_thread(db.run_name, run_id)
+            if stored_name is None:
+                raise ApiError(404, "not_found", "no such run")
+            name, items = stored_name, await asyncio.to_thread(db.load, run_id)
         if query.diff is not None:
-            items = await self._diff(run_id, record.name if record else None, items, query.diff)
+            items = await self._diff(run_id, name, items, query.diff)
         items = self._filter(items, query)
         total = len(items)
         window = items[query.offset : query.offset + query.limit]
@@ -193,10 +206,8 @@ class ApiRoutes:
             hypotheses=hypotheses,
         )
 
-    async def _diff(self, run_id: str, name: str | None, items: list[Finding], which: DiffFilter) -> list[Finding]:
+    async def _diff(self, run_id: str, name: str, items: list[Finding], which: DiffFilter) -> list[Finding]:
         """Findings of one run that are new/unchanged, or those of the previous run that are resolved."""
-        if name is None:
-            raise ApiError(404, "not_found", "no such run")
         db = self.manager.db
         previous = await asyncio.to_thread(db.last_run_id, name, run_id)
         now = datetime.now(UTC)

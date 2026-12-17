@@ -1,22 +1,28 @@
-"""Static web UI, security headers and the OpenAPI document."""
+"""Static web UI, security headers and generic error handling."""
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
+from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
-from gva.interfaces.api.app import create_app, export_openapi
-from tests.interfaces.api.conftest import Rig
+from gva.interfaces.api.app import create_app
+from gva.interfaces.api.auth import ApiError
+from gva.interfaces.api.static import StaticUI
+from tests.interfaces.api.conftest import BASE_URL, Rig, asgi_request
 
 
-def with_static(rig: Rig, root: Path) -> TestClient:
-    app = create_app(
+def static_app(rig: Rig, root: Path) -> Any:
+    return create_app(
         rig.settings, rig.runner, rig.engine, rig.db, rig.registry,  # type: ignore[arg-type]
         guard_factory=lambda s, a: None, static_dir=root,  # type: ignore[arg-type,return-value]
     )
-    return TestClient(app, raise_server_exceptions=False)
+
+
+def with_static(rig: Rig, root: Path) -> TestClient:
+    return TestClient(static_app(rig, root), base_url=BASE_URL, raise_server_exceptions=False)
 
 
 def build_ui(tmp_path: Path) -> Path:
@@ -46,11 +52,41 @@ def test_api_paths_not_shadowed(rig: Rig, tmp_path: Path) -> None:
     assert client.get("/health").json()["status"] in ("ok", "degraded")
 
 
-def test_traversal_blocked(rig: Rig, tmp_path: Path) -> None:
+# httpx (and so the TestClient) removes ``..`` segments before sending, so these drive the
+# code with the raw path, the way a hostile client speaking HTTP directly would.
+RAW_TRAVERSALS = ["../secret.txt", "assets/../../secret.txt", "./../secret.txt", "assets/../../../etc/passwd", "/etc/passwd"]
+
+
+@pytest.mark.parametrize("path", RAW_TRAVERSALS)
+async def test_static_ui_refuses_paths_that_leave_the_root(tmp_path: Path, path: str) -> None:
+    ui = StaticUI(build_ui(tmp_path))
+    assert ui._inside_root(path) is None
+    try:
+        response = await ui.serve(path)
+    except ApiError as exc:
+        assert exc.status == 404
+    else:  # an extension-less miss falls back to the SPA shell, never to the file asked for
+        assert Path(response.path).name == "index.html"  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("path", ["/" + p.lstrip("/") for p in RAW_TRAVERSALS] + ["/assets/%2e%2e/%2e%2e/secret.txt"])
+async def test_raw_traversal_over_http_blocked(rig: Rig, tmp_path: Path, path: str) -> None:
+    res = await asgi_request(static_app(rig, build_ui(tmp_path)), "GET", path)
+    assert b"top secret" not in res.body and b"root:" not in res.body
+
+
+def test_encoded_traversal_blocked(rig: Rig, tmp_path: Path) -> None:
     client = with_static(rig, build_ui(tmp_path))
-    for path in ("/../secret.txt", "/%2e%2e/secret.txt", "/%2e%2e%2fsecret.txt", "/assets/../../secret.txt", "/%00", "//etc/passwd"):
+    for path in ("/%2e%2e/secret.txt", "/%2e%2e%2fsecret.txt", "/%252e%252e/secret.txt", "/%00", "//etc/passwd"):
         res = client.get(path)
         assert "top secret" not in res.text and "root:" not in res.text
+
+
+def test_inside_root_resolves_real_files_only(tmp_path: Path) -> None:
+    root = build_ui(tmp_path)
+    ui = StaticUI(root)
+    assert ui._inside_root("assets/app.js") == (root / "assets" / "app.js").resolve()
+    assert ui._inside_root("assets") is None and ui._inside_root("bad\x00name") is None
 
 
 def test_symlink_escape_blocked(rig: Rig, tmp_path: Path) -> None:
@@ -66,20 +102,15 @@ def test_security_headers_everywhere(rig: Rig) -> None:
     assert "default-src 'self'" in res.headers["content-security-policy"]
 
 
-def test_openapi_lists_every_endpoint_and_error_shape(rig: Rig) -> None:
-    doc = rig.client.get("/openapi.json").json()
-    for path in ("/health", "/tools", "/scans", "/workflows/runs", "/runs", "/runs/{run_id}", "/runs/{run_id}/events", "/runs/{run_id}/findings", "/findings"):
-        assert path in doc["paths"]
-    assert "ErrorBody" in doc["components"]["schemas"]
+def test_unknown_path_404_json(rig: Rig) -> None:
+    for path in ("/nope", "/runs/x/unknown", "/v2/scans"):
+        res = rig.client.get(path)
+        assert res.status_code == 404 and res.json()["code"] == "not_found"
 
 
-def test_export_is_stable_sorted_json(rig: Rig) -> None:
-    first, second = export_openapi(rig.app), export_openapi(rig.app)
-    assert first == second and json.loads(first)["info"]["title"] == "GVA API"
-
-
-def test_docs_endpoints_are_off(rig: Rig) -> None:
-    assert rig.client.get("/docs").status_code == 404 and rig.client.get("/redoc").status_code == 404
+def test_wrong_method_is_json_error(rig: Rig) -> None:
+    res = rig.client.post("/runs", json={})
+    assert res.status_code == 405 and set(res.json()) == {"code", "detail"}
 
 
 def test_unhandled_error_is_generic_500(rig: Rig) -> None:

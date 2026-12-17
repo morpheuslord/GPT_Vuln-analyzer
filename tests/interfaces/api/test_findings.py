@@ -115,3 +115,35 @@ def test_stored_run_not_in_memory_is_served_from_db(rig: Rig) -> None:
     rig.db.runs["old-run"] = ("echo", [make_finding("old")])
     rig.db.order.append("old-run")
     assert rig.client.get("/runs/old-run/findings").json()["total"] == 1
+
+
+def test_hypotheses_never_in_findings(rig: Rig) -> None:
+    rid = finished(rig)
+    page = rig.client.get(f"/runs/{rid}/findings?include_hypotheses=true").json()
+    assert "h" not in [f["fingerprint"] for f in page["items"]]
+    assert [h["fingerprint"] for h in page["hypotheses"]] == ["h"]
+
+
+def test_diff_of_unknown_run_404(rig: Rig) -> None:
+    assert rig.client.get("/findings?run_id=r-nope&diff=new").status_code == 404
+    assert rig.client.get("/runs/r-nope/findings?diff=resolved").status_code == 404
+
+
+def test_stored_run_with_no_findings_is_empty_not_missing(rig: Rig) -> None:
+    rig.db.runs["quiet-run"] = ("echo", [])
+    rig.db.order.append("quiet-run")
+    page = rig.client.get("/runs/quiet-run/findings").json()
+    assert page["total"] == 0 and page["items"] == []
+
+
+def test_diff_works_for_runs_only_in_the_database(rig: Rig) -> None:
+    rig.db.runs["old-1"] = ("echo", [make_finding("a"), make_finding("b")])
+    rig.db.runs["old-2"] = ("echo", [make_finding("b"), make_finding("c")])
+    rig.db.order += ["old-1", "old-2"]
+    fp = lambda kind: [f["fingerprint"] for f in rig.client.get(f"/runs/old-2/findings?diff={kind}").json()["items"]]  # noqa: E731
+    assert fp("new") == ["c"] and fp("unchanged") == ["b"] and fp("resolved") == ["a"]
+
+
+def test_hostile_name_query_is_bounded(rig: Rig) -> None:
+    assert rig.client.get("/findings?name=" + "x" * 5000).status_code == 422
+    assert rig.client.get("/findings?name=%27%3B%20DROP%20TABLE%20runs%3B--").status_code == 404

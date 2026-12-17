@@ -6,13 +6,13 @@ import asyncio
 import logging
 import re
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import BaseModel, SecretStr, ValidationError
+from pydantic import BaseModel, ValidationError
 
 from gva.core.findings import Finding, FindingSet, ReconciliationState
 from gva.core.run import EventBus, RunEvent
@@ -29,6 +29,7 @@ from gva.interfaces.api.schemas import (
     WorkflowRunRequest,
 )
 from gva.scope import Scope, ScopeGuard
+from gva.workflow.schema import Workflow
 
 if TYPE_CHECKING:
     from gva.core.results import RunResult
@@ -41,7 +42,9 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f​-‏‪-‮⁦-⁩]")
+# C0/C1 controls (newline and tab are kept), zero-width characters, and bidi embeddings,
+# overrides and isolates, which can make text read differently from what it says.
+CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
 EXIT_USAGE, EXIT_RUNTIME = 2, 3
 
 GuardFactory = Callable[[Scope, bool], ScopeGuard]
@@ -66,6 +69,16 @@ class ErrorMapper:
         return CONTROL_CHARS.sub("", text)[:2000]
 
     @classmethod
+    def validation_detail(cls, errors: Iterable[Mapping[str, Any]], secrets_: tuple[str, ...] = ()) -> str:
+        """Describe validation errors by field path and message only.
+
+        Pydantic's own text repeats the offending input, which may be a secret or something a
+        hostile client wants reflected back, so only ``loc`` and ``msg`` are used.
+        """
+        parts = [f"{'.'.join(str(p) for p in error.get('loc', ()))}: {error.get('msg', 'invalid')}" for error in errors]
+        return cls.clean("; ".join(parts) or "invalid input", secrets_)
+
+    @classmethod
     def classify(cls, exc: BaseException) -> tuple[int, str]:
         for kind, status, code in cls._TABLE:
             if isinstance(exc, kind):
@@ -84,7 +97,7 @@ class RunRecord:
     """Everything the API remembers about one run."""
 
     run_id: str
-    kind: str
+    kind: Literal["tool", "workflow"]
     name: str
     hub: EventHub
     state: RunState = "queued"
@@ -111,7 +124,7 @@ class RunRecord:
     def status(self) -> RunStatus:
         return RunStatus(
             run_id=self.run_id,
-            kind=self.kind,  # type: ignore[arg-type]
+            kind=self.kind,
             name=self.name,
             state=self.state,
             created=self.created,
@@ -174,24 +187,37 @@ class RunManager:
 
     # ----- starting runs -----
 
-    def start_scan(self, request: ScanRequest) -> RunAccepted:
+    async def start_scan(self, request: ScanRequest) -> RunAccepted:
+        """Check the request, then start the tool in the background. Raises before anything runs."""
         if request.tool not in self.registry.names():
             raise ApiError(404, "not_found", "no such tool")
         tool = self.registry.get(request.tool)
         tool.check_available()
-        inputs = dict(request.inputs)
+        model = tool.spec.input_model
+        inputs = self._without_inline_secret(request.inputs)
         if request.target is not None:
-            inputs[self._primary_field(tool.spec.input_model)] = request.target
+            primary = self._primary_field(model)
+            if primary in inputs:
+                raise ApiError(422, "validation_error", f"target and inputs.{primary} both set {primary!r}")
+            inputs[primary] = request.target
+        if request.mfa_token is not None:
+            if "mfa_token" not in model.model_fields:
+                raise ApiError(422, "validation_error", "this tool takes no mfa_token")
+            # Handed over as the SecretStr itself, so the tool's input model keeps it masked.
+            inputs["mfa_token"] = request.mfa_token
+        secrets_ = self._secrets(request)
         try:
-            validated = tool.spec.input_model.model_validate(inputs)
+            validated = model.model_validate(inputs)
         except ValidationError as exc:
-            raise ApiError(422, "validation_error", ErrorMapper.clean(str(exc))) from exc
-        scope = request.scope or Scope.single_target(self._single_target(request.target))
+            raise ApiError(422, "validation_error", ErrorMapper.validation_detail(exc.errors(), secrets_)) from None
+        scope = request.scope if request.scope is not None else Scope.single_target(self._single_target(request.target))
         guard = self._guard_factory(scope, request.allow_intrusive)
         guard.check_tier(tool.spec.tier)
-        findings_input = self._findings_input(request)
-        if self._accepts_mfa(tool.spec.input_model, request.mfa_token):
-            validated = validated.model_copy(update={"mfa_token": self._secret(request.mfa_token)})
+        if request.target is not None:
+            guard.check_target(request.target)
+        if (request.findings is not None or request.findings_run_id is not None) and not tool.spec.consumes_findings:
+            raise ApiError(422, "validation_error", f"tool {request.tool!r} does not take findings")
+        findings_input = await self._findings_input(request)
         record = self._new_record("tool", request.tool)
         coro = self.runner.run_tool(
             request.tool,
@@ -204,18 +230,20 @@ class RunManager:
             events=self._attach(record),
             run_id=record.run_id,
         )
-        return self._launch(record, coro, request)
+        return self._launch(record, coro, secrets_)
 
     def start_workflow(self, request: WorkflowRunRequest) -> RunAccepted:
-        from gva.workflow.schema import Workflow
-
+        """Parse the workflow, then start it in the background. Scope is checked by the engine."""
         if request.workflow is not None:
-            workflow = Workflow.from_yaml(request.workflow)
+            workflow = Workflow.from_yaml(request.workflow, base_dir=self._workflow_root)
         else:
             workflow = Workflow.from_file(self._workflow_file(request.workflow_path or ""))
-        inputs = dict(request.inputs)
+        self._confine(workflow)
+        inputs = self._without_inline_secret(request.inputs)
         if request.mfa_token is not None:
-            inputs["mfa_token"] = self._secret(request.mfa_token)
+            # The engine takes workflow secrets as plain strings under SECRET_INPUTS, hands them
+            # only to tools that declare the field, and redacts them from everything it emits.
+            inputs["mfa_token"] = request.mfa_token.get_secret_value()
         record = self._new_record("workflow", workflow.name)
         coro = self.engine.run(
             workflow,
@@ -225,20 +253,34 @@ class RunManager:
             allow_intrusive=request.allow_intrusive,
             run_id=record.run_id,
         )
-        return self._launch(record, coro, request)
+        return self._launch(record, coro, self._secrets(request))
 
     async def shutdown(self) -> None:
-        """Cancel runs that are still going when the server stops."""
+        """Cancel runs that are still going when the server stops, and end their streams."""
         tasks = [r.task for r in self._records.values() if r.task is not None and not r.task.done()]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        # A task cancelled before its first step never ran its own clean-up.
+        for record in self._records.values():
+            if record.active:
+                self._mark_cancelled(record)
+                record.finished = datetime.now(UTC)
+                self._finish_stream(record)
 
     # ----- internals -----
 
     @staticmethod
-    def _secret(value: SecretStr | None) -> str | None:
-        return value.get_secret_value() if value is not None else None
+    def _secrets(request: RunOptions) -> tuple[str, ...]:
+        """Secret values to scrub from anything this run shows a client."""
+        return (request.mfa_token.get_secret_value(),) if request.mfa_token is not None else ()
+
+    @staticmethod
+    def _without_inline_secret(inputs: dict[str, Any]) -> dict[str, Any]:
+        """A copy of the inputs. ``mfa_token`` must come in the masked top-level field, not here."""
+        if "mfa_token" in inputs:
+            raise ApiError(422, "validation_error", "send mfa_token as the top-level field, not inside inputs")
+        return dict(inputs)
 
     @staticmethod
     def _primary_field(model: type[BaseModel]) -> str:
@@ -249,35 +291,59 @@ class RunManager:
         raise ApiError(422, "validation_error", "this tool has no primary input; use inputs instead of target")
 
     @staticmethod
-    def _accepts_mfa(model: type[BaseModel], token: SecretStr | None) -> bool:
-        return token is not None and "mfa_token" in model.model_fields
-
-    @staticmethod
     def _single_target(target: str | None) -> str:
         if target is None:
             raise ApiError(422, "validation_error", "give a scope, or a target for an implicit one-target scope")
         return target
 
-    def _findings_input(self, request: ScanRequest) -> FindingSet | None:
+    async def _findings_input(self, request: ScanRequest) -> FindingSet | None:
         if request.findings_run_id is None:
             return request.findings
         if not RUN_ID_PATTERN.match(request.findings_run_id):
             raise ApiError(404, "not_found", "no such run")
-        loaded = self.db.load(request.findings_run_id)
-        if not loaded:
-            raise ApiError(404, "not_found", "no recorded findings for that run")
+        if await asyncio.to_thread(self.db.run_name, request.findings_run_id) is None:
+            raise ApiError(404, "not_found", "no recorded run with that id")
+        loaded = await asyncio.to_thread(self.db.load, request.findings_run_id)
         return FindingSet(findings=loaded)
 
     def _workflow_file(self, raw: str) -> Path:
+        """A ``.yml``/``.yaml`` file inside the workflow root, after following symlinks.
+
+        Relative paths are taken from the workflow root. Anything else, including paths the OS
+        refuses (null bytes, names too long), is reported as missing.
+        """
         try:
-            path = Path(raw).resolve()
-        except (OSError, ValueError) as exc:
-            raise ApiError(404, "not_found", "workflow file not found") from exc
-        if not path.is_relative_to(self._workflow_root) or path.suffix not in (".yml", ".yaml") or not path.is_file():
+            path = (self._workflow_root / raw).resolve()
+            usable = path.is_relative_to(self._workflow_root) and path.suffix in (".yml", ".yaml") and path.is_file()
+        except (OSError, ValueError):
+            usable = False
+        if not usable:
             raise ApiError(404, "not_found", "workflow file not found")
         return path
 
-    def _new_record(self, kind: str, name: str) -> RunRecord:
+    def _confine(self, workflow: Workflow) -> None:
+        """Keep every file a workflow names inside the workflow root.
+
+        A workflow sent over the API could otherwise make the server read any file as its scope
+        (and echo parse errors quoting it), or write its findings database and reports anywhere
+        the server may write.
+        """
+        named = {
+            "scope": workflow.scope if isinstance(workflow.scope, Path) else None,
+            "state": workflow.state,
+            "report.out_dir": workflow.report.out_dir,
+        }
+        for label, path in named.items():
+            if path is None:
+                continue
+            try:
+                inside = (self._workflow_root / path).resolve().is_relative_to(self._workflow_root)
+            except (OSError, ValueError):
+                inside = False
+            if not inside:
+                raise ApiError(400, "config_error", f"workflow {label} must stay inside the server's workflow directory")
+
+    def _new_record(self, kind: Literal["tool", "workflow"], name: str) -> RunRecord:
         if sum(1 for r in self._records.values() if r.active) >= self._max_concurrent:
             raise ApiError(429, "too_many_runs", "too many runs in progress; try again later")
         record = RunRecord(
@@ -297,8 +363,7 @@ class RunManager:
         record.hub.attach(bus)
         return bus
 
-    def _launch(self, record: RunRecord, coro: Any, options: RunOptions) -> RunAccepted:
-        secrets_ = (self._secret(options.mfa_token) or "",)
+    def _launch(self, record: RunRecord, coro: Any, secrets_: tuple[str, ...]) -> RunAccepted:
         record.task = asyncio.create_task(self._execute(record, coro, secrets_))
         base = f"/runs/{record.run_id}"
         return RunAccepted(
@@ -318,8 +383,7 @@ class RunManager:
             record.errors = {k: ErrorMapper.clean(v, secrets_) for k, v in result.errors.items()}
             record.state, record.exit_code = "succeeded", 0
         except asyncio.CancelledError:
-            record.state, record.exit_code = "failed", EXIT_RUNTIME
-            record.error = ErrorBody(code="internal_error", detail="run cancelled")
+            self._mark_cancelled(record)
             raise
         except Exception as exc:
             record.state = "failed"
@@ -327,13 +391,29 @@ class RunManager:
             status, _ = ErrorMapper.classify(exc)
             record.exit_code = EXIT_USAGE if status < 500 else EXIT_RUNTIME
             if not isinstance(exc, GVAError):
-                log.exception("run %s crashed", record.run_id)
+                self._log_crash(record.run_id, exc, secrets_)
         finally:
             record.finished = datetime.now(UTC)
             self._finish_stream(record)
 
+    @staticmethod
+    def _mark_cancelled(record: RunRecord) -> None:
+        record.state, record.exit_code = "failed", EXIT_RUNTIME
+        record.error = ErrorBody(code="internal_error", detail="run cancelled")
+
+    @staticmethod
+    def _log_crash(run_id: str, exc: Exception, secrets_: tuple[str, ...]) -> None:
+        """Log an unexpected failure. The traceback repeats the message, so it is left out
+        whenever the run carried a secret that the message might contain."""
+        message = ErrorMapper.clean(str(exc), secrets_)
+        log.error("run %s crashed: %s: %s", run_id, type(exc).__name__, message, exc_info=exc if not secrets_ else None)
+
     def _finish_stream(self, record: RunRecord) -> None:
-        """Make sure every stream ends with a ``run_finished`` event, even after a crash."""
+        """End the stream with the API's own ``run_finished``, now that the state is final.
+
+        The runner's ``run_finished`` was held back by the hub; this one carries the settled
+        exit code and finding counts, and is published even after a crash or a cancel.
+        """
         hub = record.hub
         if hub.closed:
             return

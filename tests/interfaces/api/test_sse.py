@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+from pathlib import Path
 
-from tests.interfaces.api.conftest import TOKEN, Rig
+from tests.interfaces.api.conftest import TOKEN, Rig, asgi_request, settled
+
+SCAN = json.dumps({"tool": "echo", "target": "example.com", "scope": {}}).encode()
 
 
 def frames(text: str) -> list[dict[str, str]]:
@@ -76,3 +80,40 @@ def test_unknown_run_404_json(rig: Rig) -> None:
 def test_events_need_token(rig_factory) -> None:  # type: ignore[no-untyped-def]
     rig = rig_factory(TOKEN)
     assert rig.client.get("/runs/r-x/events").status_code == 401
+
+
+def test_final_run_finished_carries_settled_counts(rig: Rig) -> None:
+    rid = run_to_end(rig)
+    got = frames(rig.client.get(f"/runs/{rid}/events").text)
+    assert [f["event"] for f in got].count("run_finished") == 1
+    assert json.loads(got[-1]["data"])["data"] == {"exit_code": 0, "finding_counts": {"DET_ONLY": 2}}
+
+
+def test_events_with_valid_token_stream(rig_factory) -> None:  # type: ignore[no-untyped-def]
+    rig = rig_factory(TOKEN)
+    rid = rig.client.post("/scans", json={"tool": "echo", "target": "example.com", "scope": {}}, headers=rig.headers).json()["run_id"]
+    rig.finish(rid)
+    assert rig.client.get(f"/runs/{rid}/events", headers=rig.headers).status_code == 200
+
+
+async def test_keepalive_ping_emitted(tmp_path: Path) -> None:
+    rig = Rig(tmp_path, sse_ping_seconds=0.05)
+    rig.runner.gate = asyncio.Event()
+    rid = (await asgi_request(rig.app, "POST", "/scans", body=SCAN)).json()["run_id"]
+    stream = await asgi_request(rig.app, "GET", f"/runs/{rid}/events", watch=lambda got: b": ping" in got)
+    assert b": ping\r\n" in stream.body or b": ping\n" in stream.body
+    rig.runner.gate.set()
+    await settled(rig.manager, rid)
+
+
+async def test_disconnect_leaves_run_and_other_readers_alone(tmp_path: Path) -> None:
+    rig = Rig(tmp_path)
+    rig.runner.gate = asyncio.Event()
+    rid = (await asgi_request(rig.app, "POST", "/scans", body=SCAN)).json()["run_id"]
+    stayer = asyncio.create_task(asgi_request(rig.app, "GET", f"/runs/{rid}/events"))
+    await asgi_request(rig.app, "GET", f"/runs/{rid}/events", watch=lambda got: b"event: run_started" in got)
+    rig.runner.gate.set()
+    body = (await stayer).body
+    assert b"event: run_finished" in body
+    await settled(rig.manager, rid)
+    assert rig.manager.get(rid).state == "succeeded"

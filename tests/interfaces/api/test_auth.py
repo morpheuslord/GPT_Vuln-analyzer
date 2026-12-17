@@ -72,7 +72,7 @@ def test_token_in_query_string_not_accepted(rig_factory) -> None:  # type: ignor
 
 def test_non_ascii_and_huge_headers_do_not_crash(rig_factory) -> None:  # type: ignore[no-untyped-def]
     rig = rig_factory(TOKEN)
-    assert rig.client.get("/tools", headers={"Authorization": "Bearer café".encode()}).status_code == 401
+    assert rig.client.get("/tools", headers={"Authorization": "Bearer caf\u00e9".encode()}).status_code == 401
     assert rig.client.get("/tools", headers={"Authorization": "Bearer " + "a" * 100_000}).status_code == 401
 
 
@@ -103,3 +103,30 @@ def test_openapi_requires_token_and_never_contains_it(rig_factory) -> None:  # t
     rig = rig_factory(TOKEN)
     assert rig.client.get("/openapi.json").status_code == 401
     assert TOKEN not in rig.client.get("/openapi.json", headers=rig.headers).text
+
+
+def test_health_ok_without_auth_on_tokenless_server(rig: Rig) -> None:
+    body = rig.client.get("/health").json()
+    assert body["auth_required"] is False and body["tools"] == {"echo": "ok"}
+    assert body["status"] == "degraded" and any("LLM provider" in p for p in body["problems"])
+
+
+def test_health_survives_a_broken_provider_layer(rig_factory) -> None:  # type: ignore[no-untyped-def]
+    def broken() -> list[str]:
+        raise NotImplementedError("providers not built yet")
+
+    rig = rig_factory(providers_usable=broken)
+    assert rig.client.get("/health").status_code == 200
+
+
+def test_health_ok_when_tools_and_providers_are_fine(rig_factory) -> None:  # type: ignore[no-untyped-def]
+    rig = rig_factory(providers_usable=lambda: ["claude"])
+    body = rig.client.get("/health").json()
+    assert body["status"] == "ok" and body["providers_usable"] == ["claude"] and body["problems"] == []
+
+
+@pytest.mark.parametrize("host", ["[::1]", "::1", "localhost", "127.0.0.2"])
+def test_loopback_bind_host_is_an_accepted_host_header(rig_factory, host: str) -> None:  # type: ignore[no-untyped-def]
+    rig = rig_factory(host=host)
+    header = host if host.startswith("[") or ":" not in host else f"[{host}]"
+    assert rig.client.get("/tools", headers={"host": f"{header}:8000"}).status_code == 200

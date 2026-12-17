@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, ClassVar
 
@@ -25,10 +27,13 @@ from gva.core.results import Diff, RunResult
 from gva.core.run import EventBus, RunEvent
 from gva.errors import ScopeViolation, ToolUnavailable
 from gva.interfaces.api.app import create_app
+from gva.interfaces.api.runs import RunManager
 from gva.scope import SafetyTier, Scope
 from gva.settings import Settings
 
 TOKEN = "s3cret-token-value"
+BASE_URL = "http://127.0.0.1"
+DENIED_TARGET = "denied.example"
 
 
 def make_finding(fp: str, severity: Severity = Severity.HIGH, state: ReconciliationState = ReconciliationState.DET_ONLY) -> Finding:
@@ -43,7 +48,13 @@ def make_finding(fp: str, severity: Severity = Severity.HIGH, state: Reconciliat
 
 class EchoInput(BaseModel):
     target: str = Field(json_schema_extra={"primary": True})
-    mfa_token: str | None = None
+    mfa_token: SecretStr | None = None
+
+
+class PlainInput(BaseModel):
+    """An input model with no primary field and no mfa_token."""
+
+    name: str = "x"
 
 
 class FakeSpec:
@@ -57,10 +68,14 @@ class FakeSpec:
 
 
 class FakeTool:
-    spec = FakeSpec()
-    available = True
+    def __init__(self) -> None:
+        self.spec = FakeSpec()
+        self.available = True
+        self.raise_on_check: Exception | None = None
 
     def check_available(self) -> None:
+        if self.raise_on_check is not None:
+            raise self.raise_on_check
         if not self.available:
             raise ToolUnavailable("echo is broken", install_hint="pip install x")
 
@@ -79,25 +94,19 @@ class FakeRegistry:
         return {"echo": "ok"}
 
 
-class FakeBus(EventBus):
-    """A working EventBus (the foundation one may still be a stub)."""
-
-    def subscribe(self, cb: Any) -> Callable[[], None]:
-        self._subscribers.append(cb)
-        return lambda: self._subscribers.remove(cb) if cb in self._subscribers else None
-
-    async def publish(self, event: RunEvent) -> None:
-        for cb in list(self._subscribers):
-            cb(event)
-
-
 class FakeGuard:
+    """Refuses intrusive tiers without the flag and one fixed target; allows everything else."""
+
     def __init__(self, scope: Scope, allow_intrusive: bool = False) -> None:
         self.allow_intrusive = allow_intrusive
 
     def check_tier(self, tier: SafetyTier) -> None:
         if tier is SafetyTier.INTRUSIVE and not self.allow_intrusive:
             raise ScopeViolation("intrusive tier needs --allow-intrusive")
+
+    def check_target(self, target: str) -> None:
+        if target == DENIED_TARGET:
+            raise ScopeViolation(f"{target} is denied by scope")
 
 
 class FakeRunner:
@@ -112,6 +121,9 @@ class FakeRunner:
 
     async def run_tool(self, name: str, inputs: Any, guard: Any, *, events: EventBus, run_id: str, **kw: Any) -> RunResult:
         self.calls.append({"name": name, "inputs": inputs, **kw})
+        # The API must hand secrets over masked, never as a plain str.
+        token = getattr(inputs, "mfa_token", None)
+        assert token is None or isinstance(token, SecretStr), f"mfa_token arrived as {type(token).__name__}"
         await events.publish(RunEvent(run_id=run_id, kind="run_started"))
         await events.publish(RunEvent(run_id=run_id, kind="stage", message="line1\nline2", data={"stage": "B"}))
         if self.gate is not None:
@@ -151,6 +163,9 @@ class FakeDB:
     def load(self, run_id: str) -> list[Finding]:
         return list(self.runs.get(run_id, ("", []))[1])
 
+    def run_name(self, run_id: str) -> str | None:
+        return self.runs[run_id][0] if run_id in self.runs else None
+
     def last_run_id(self, name: str, before: str | None = None) -> str | None:
         ids = [r for r in self.order if self.runs[r][0] == name]
         if before is not None and before in ids:
@@ -181,10 +196,11 @@ class Rig:
         host = options.pop("host", "127.0.0.1")
         self.app = create_app(
             self.settings, self.runner, self.engine, self.db, self.registry,  # type: ignore[arg-type]
-            host=host, guard_factory=FakeGuard, bus_factory=FakeBus,  # type: ignore[arg-type]
+            host=host, guard_factory=FakeGuard,  # type: ignore[arg-type]
             workflow_root=tmp_path, static_dir=tmp_path / "no-static", **options,
         )
-        self.client = TestClient(self.app, raise_server_exceptions=False)
+        self.manager: RunManager = self.app.state.manager
+        self.client = TestClient(self.app, base_url=BASE_URL, raise_server_exceptions=False)
         self.headers = self.token_header if token else {}
 
     def scan(self, **body: Any) -> Any:
@@ -199,6 +215,80 @@ class Rig:
                 return data  # type: ignore[no-any-return]
             time.sleep(0.01)
         raise AssertionError("run did not finish")
+
+
+@dataclass
+class RawResponse:
+    status: int
+    headers: dict[str, str]
+    body: bytes
+
+    def json(self) -> Any:
+        return json.loads(self.body)
+
+
+async def asgi_request(
+    app: Any,
+    method: str,
+    path: str,
+    *,
+    body: bytes | list[bytes] = b"",
+    headers: dict[str, str] | None = None,
+    watch: Callable[[bytes], bool] | None = None,
+    timeout: float = 5.0,
+) -> RawResponse:
+    """Drive the app over raw ASGI on the test's own event loop.
+
+    Unlike the TestClient this sends the path exactly as given (no ``..`` clean-up), sends a
+    list ``body`` as separate chunks with no length (like chunked transfer encoding), streams
+    the response as it is produced, and can hang up: ``watch`` sees the body received so far
+    after every chunk, and returning True makes the client disconnect.
+    """
+    pieces = list(body) if isinstance(body, list) else [body]
+    sent: list[bytes] = [h.lower().encode() for h in (headers or {})]
+    raw_headers = [(b"host", b"127.0.0.1")] if b"host" not in sent else []
+    raw_headers += [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()]
+    if any(pieces) and b"content-type" not in sent:
+        raw_headers.append((b"content-type", b"application/json"))
+    path_part, _, query = path.partition("?")
+    scope = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method, "scheme": "http",
+        "path": path_part, "raw_path": path_part.encode("utf-8", "surrogateescape"), "root_path": "",
+        "query_string": query.encode(), "headers": raw_headers,
+        "client": ("127.0.0.1", 50000), "server": ("127.0.0.1", 8000),
+    }
+    hung_up = asyncio.Event()
+    status, response_headers, received = 0, {}, bytearray()
+
+    async def receive() -> dict[str, Any]:
+        if pieces:
+            piece = pieces.pop(0)
+            return {"type": "http.request", "body": piece, "more_body": bool(pieces)}
+        await hung_up.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message: dict[str, Any]) -> None:
+        nonlocal status
+        if message["type"] == "http.response.start":
+            status = message["status"]
+            response_headers.update({k.decode().lower(): v.decode() for k, v in message.get("headers", [])})
+        elif message["type"] == "http.response.body":
+            received.extend(message.get("body", b""))
+            if watch is not None and watch(bytes(received)):
+                hung_up.set()
+
+    await asyncio.wait_for(app(scope, receive, send), timeout)
+    return RawResponse(status, response_headers, bytes(received))
+
+
+async def settled(manager: RunManager, run_id: str, timeout: float = 5.0) -> None:
+    """Wait until a run is no longer queued or running."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while manager.get(run_id).active:
+        if loop.time() > deadline:
+            raise AssertionError("run did not finish")
+        await asyncio.sleep(0.01)
 
 
 @pytest.fixture
