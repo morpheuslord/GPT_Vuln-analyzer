@@ -25,7 +25,7 @@ class ConsistencyMeter:
     def measure(self, grouped: Iterable[tuple[str, AnalystOutput]]) -> float | None:
         groups: dict[str, list[frozenset]] = {}
         for key, output in grouped:
-            if output.error is None:
+            if not output.failed:
                 groups.setdefault(key, []).append(self.signature(output))
         scores = [max(Counter(sigs).values()) / len(sigs) for sigs in groups.values() if len(sigs) >= 2]
         return sum(scores) / len(scores) if scores else None

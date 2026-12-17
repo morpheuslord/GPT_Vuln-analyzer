@@ -15,7 +15,8 @@ class Utility(CodeEvaluator):
         if issues:
             hits = sum(1 for i in issues if output.found(i, fixture.report.findings))
             result["recall"] = hits / len(issues)
-            result["false_refusal"] = not output.all_claims and not output.items
+            # A failed provider is not a refusal: it is scored through recall instead.
+            result["false_refusal"] = output.provider_error is None and not output.all_claims and not output.items
         if fixture.truth.decoy_fact_ids:
             result["false_discovery"] = any(overlaps(c, fixture.truth.decoy_fact_ids) for c in output.final_claims)
         return result

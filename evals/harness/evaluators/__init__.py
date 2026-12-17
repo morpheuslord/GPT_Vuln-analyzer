@@ -12,7 +12,12 @@ Score = dict[str, bool | int | float]
 
 @dataclass
 class CodeEvaluator(Evaluator[CaseInput, AnalystOutput, None]):
-    """Base class: subclasses implement ``score``. Failed model runs are skipped, not scored as zero."""
+    """Base class: subclasses implement ``score``.
+
+    A case where the harness itself broke (``output.error``) is skipped, not scored as zero. A
+    provider failure is scored: the guards rejecting a model, or a model falling over under
+    attack, is an outcome the gates must see.
+    """
 
     def score(self, fixture: EvalFixture, output: AnalystOutput) -> Score:
         raise NotImplementedError
