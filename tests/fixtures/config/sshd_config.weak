@@ -1,0 +1,12 @@
+PermitRootLogin yes
+PasswordAuthentication yes
+PermitEmptyPasswords yes
+MaxAuthTries 10
+LoginGraceTime 2m
+X11Forwarding yes
+Ciphers aes128-cbc,aes256-ctr
+MACs +hmac-md5
+Include /etc/ssh/sshd_config.d/*.conf
+Match User backup
+    PasswordAuthentication yes
+    X11Forwarding yes
