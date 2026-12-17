@@ -33,6 +33,7 @@ from gva.core.results import Diff, RunResult
 from gva.core.run import Runner
 from gva.core.tool import registry
 from gva.errors import ConfigError, GVAError, PromptRequired, ScopeViolation, ToolUnavailable
+from gva.interfaces.cli import serve
 from gva.interfaces.cli.console import Console
 from gva.report import get_writer
 from gva.scope import Scope, ScopeGuard
@@ -404,3 +405,6 @@ def report_command(
     diff = db.diff(stored, db.last_run_id(stored.name, before=run))
     for writer in writers:
         console.message(f"wrote {writer.write(stored, diff, out_dir)}")
+
+
+serve.register(app)
