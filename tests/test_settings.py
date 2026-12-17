@@ -28,6 +28,10 @@ def clean_cwd(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
         "GEMINI_MODEL",
         "OLLAMA_MODEL",
         "OLLAMA_BASE_URL",
+        "GEOIP_API_KEY",
+        "IP2LOCATION_API_KEY",
+        "GVA_GEO__GEOIP_API_KEY",
+        "GVA_GEO__IP2LOCATION_API_KEY",
     ):
         monkeypatch.delenv(name, raising=False)
     return work
@@ -289,3 +293,63 @@ class TestLegacyNamesInDotenv:
     def test_garbage_dotenv_does_not_crash(self, clean_cwd: Path) -> None:
         (clean_cwd / ".env").write_text("=====\n\x00\n#only comment\n")
         assert load_settings().batch_hosts == 25
+
+
+class TestGeoKeys:
+    """The geo tool's optional API keys: legacy names, GVA_ names, masking and odd input."""
+
+    def test_unset_keys_are_none(self, clean_cwd: Path) -> None:
+        s = load_settings()
+        assert s.geo.geoip_api_key is None
+        assert s.geo.ip2location_api_key is None
+
+    def test_legacy_names_are_read(self, clean_cwd: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("GEOIP_API_KEY", "geo-one")
+        monkeypatch.setenv("IP2LOCATION_API_KEY", "geo-two")
+        s = load_settings()
+        assert s.geo.geoip_api_key is not None
+        assert s.geo.geoip_api_key.get_secret_value() == "geo-one"
+        assert s.geo.ip2location_api_key is not None
+        assert s.geo.ip2location_api_key.get_secret_value() == "geo-two"
+
+    def test_gva_name_beats_legacy_name(self, clean_cwd: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("GEOIP_API_KEY", "legacy")
+        monkeypatch.setenv("GVA_GEO__GEOIP_API_KEY", "winner")
+        key = load_settings().geo.geoip_api_key
+        assert key is not None and key.get_secret_value() == "winner"
+
+    def test_legacy_name_in_dotenv_is_read(self, clean_cwd: Path) -> None:
+        (clean_cwd / ".env").write_text("IP2LOCATION_API_KEY=from-dotenv\n")
+        key = load_settings().geo.ip2location_api_key
+        assert key is not None and key.get_secret_value() == "from-dotenv"
+
+    def test_keys_are_masked(self, clean_cwd: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("GEOIP_API_KEY", "geo-secret-value")
+        s = load_settings()
+        assert "geo-secret-value" not in repr(s)
+        assert "geo-secret-value" not in s.model_dump_json()
+
+    def test_empty_legacy_value_is_ignored(self, clean_cwd: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("GEOIP_API_KEY", "")
+        assert load_settings().geo.geoip_api_key is None
+
+    def test_hostile_value_is_kept_verbatim_and_masked(self, clean_cwd: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        hostile = "'; DROP TABLE runs; --\u202e" + "A" * 5000
+        monkeypatch.setenv("GEOIP_API_KEY", hostile)
+        key = load_settings().geo.geoip_api_key
+        assert key is not None and key.get_secret_value() == hostile
+        assert "DROP TABLE" not in repr(load_settings())
+
+    def test_toml_geo_table_is_read(self, clean_cwd: Path) -> None:
+        (clean_cwd / "gva.toml").write_text('[settings.geo]\nip2location_api_key = "from-toml"\n')
+        key = load_settings().geo.ip2location_api_key
+        assert key is not None and key.get_secret_value() == "from-toml"
+
+    def test_unknown_geo_key_in_toml_is_ignored(self, clean_cwd: Path) -> None:
+        (clean_cwd / "gva.toml").write_text('[settings.geo]\nnot_a_key = "x"\n')
+        assert load_settings().geo.geoip_api_key is None
+
+    def test_wrong_type_in_toml_is_a_config_error(self, clean_cwd: Path) -> None:
+        (clean_cwd / "gva.toml").write_text("[settings.geo]\ngeoip_api_key = [1, 2]\n")
+        with pytest.raises(ConfigError):
+            load_settings()

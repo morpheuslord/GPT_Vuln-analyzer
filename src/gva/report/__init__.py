@@ -8,6 +8,7 @@ Owned by Foundation Task 11.
 
 from __future__ import annotations
 
+from gva.errors import ConfigError
 from gva.report.base import ReportWriter
 from gva.report.html import HtmlWriter
 from gva.report.json import JsonWriter
@@ -24,7 +25,11 @@ def get_writer(fmt: str) -> ReportWriter:
 
     Unknown formats raise ``ConfigError`` listing the known ones.
     """
-    raise NotImplementedError("Task 11")
+    key = fmt.strip().lower()
+    key = "markdown" if key == "md" else key
+    if key not in writers:
+        raise ConfigError(f"unknown report format {fmt!r}; choose one of: {', '.join(sorted(writers))}")
+    return writers[key]()
 
 
 __all__ = ["HtmlWriter", "JsonWriter", "MarkdownWriter", "ReportWriter", "SarifWriter", "get_writer", "writers"]
