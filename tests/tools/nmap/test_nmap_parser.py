@@ -104,3 +104,36 @@ def test_missing_service_and_unicode_tolerated():
 def test_host_without_address_skipped():
     result = parser.parse('<nmaprun><host><status state="up"/></host></nmaprun>')
     assert result.hosts == [] and result.warnings
+
+
+def test_hostile_duplicates_folded_into_first_entry():
+    result = parser.parse(load("duplicates.xml"))
+    assert [h.address for h in result.hosts] == ["10.0.0.5"]
+    services = result.hosts[0].services
+    assert [(s.protocol, s.port) for s in services] == [("tcp", 80), ("tcp", 22)]
+    http = services[0]
+    assert http.product == "Apache httpd" and [s.output for s in http.scripts] == ["first"]
+    assert http.cpe == ["cpe:/a:apache:http_server:2.4.18"]
+    joined = " | ".join(result.warnings)
+    for expected in ("appeared more than once", "unusable id", "impossible number or protocol", "no valid IP"):
+        assert expected in joined
+
+
+def test_address_is_canonicalised():
+    xml = (
+        '<nmaprun><host><address addr="2001:DB8:0:0::1" addrtype="ipv6"/>'
+        '<ports><port protocol="TCP" portid="22"><state state="open"/></port></ports></host></nmaprun>'
+    )
+    service = parser.parse(xml).hosts[0].services[0]
+    assert service.key == "2001:db8::1:tcp/22"
+
+
+def test_parse_many_merges_runs_and_drops_empty_warning():
+    result = parser.parse_many([load("empty_run.xml"), load("ipv6.xml"), load("quick_open.xml")])
+    assert {h.address for h in result.hosts} == {"2001:db8::1", "10.0.0.5"}
+    assert "nmap reported no hosts" not in result.warnings
+
+
+def test_parse_many_needs_a_document():
+    with pytest.raises(NmapParseError):
+        parser.parse_many([])

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import ipaddress
+import re
+from collections.abc import Iterable
 from xml.etree.ElementTree import Element, ParseError
 
 from defusedxml import DefusedXmlException
@@ -12,6 +15,10 @@ from gva.tools.nmap.models import HostResult, ScanResult, ScriptResult, ServiceF
 
 FIELD_CAP = 2048
 BANNER_CAP = 64 * 1024
+PROTOCOLS = frozenset({"tcp", "udp", "sctp", "ip"})
+NO_HOSTS = "nmap reported no hosts"
+# NSE script ids are short names like smb-vuln-ms17-010; anything else would end up inside fact ids.
+_SCRIPT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
 
 
 class NmapParseError(GVAError):
@@ -19,7 +26,13 @@ class NmapParseError(GVAError):
 
 
 class NmapXmlParser:
-    """Reads nmap XML with defusedxml, so entity bombs and external entities never run."""
+    """Reads nmap XML with defusedxml, so entity bombs and external entities never run.
+
+    The XML may come from a hostile file or a tampered scan, so every record is checked before
+    it becomes a fact: addresses must be IP addresses, ports 0-65535, protocols ones nmap uses,
+    and a repeated host, port or script is folded into the first one with a warning. That keeps
+    fact ids unique whatever the file contains.
+    """
 
     def parse(self, xml: str | bytes) -> ScanResult:
         """Parse a full nmap run. Raises ``NmapParseError`` for anything that is not safe, valid nmap XML."""
@@ -43,10 +56,56 @@ class NmapXmlParser:
         for host_el in root.findall("host"):
             host = self._host(host_el, result.warnings)
             if host is not None:
-                result.hosts.append(host)
+                self._add_host(result, host)
         if not result.hosts:
-            result.warnings.append("nmap reported no hosts")
+            result.warnings.append(NO_HOSTS)
         return result
+
+    def parse_many(self, documents: Iterable[str | bytes]) -> ScanResult:
+        """Parse several runs (for example one IPv4 and one IPv6 run) into one result."""
+        merged: ScanResult | None = None
+        for document in documents:
+            result = self.parse(document)
+            if merged is None:
+                merged = result
+                continue
+            merged.warnings += result.warnings
+            merged.args = " ; ".join(a for a in (merged.args, result.args) if a) or None
+            if result.elapsed is not None:
+                merged.elapsed = (merged.elapsed or 0.0) + result.elapsed
+            for host in result.hosts:
+                self._add_host(merged, host)
+        if merged is None:
+            raise NmapParseError("nmap produced no XML output")
+        if merged.hosts:
+            merged.warnings = [w for w in merged.warnings if w != NO_HOSTS]
+        return merged
+
+    # ---- folding repeated records ----------------------------------------------------------
+
+    def _add_host(self, result: ScanResult, host: HostResult) -> None:
+        """Append a host, or fold it into an earlier host with the same address."""
+        earlier = next((h for h in result.hosts if h.address == host.address), None)
+        if earlier is None:
+            result.hosts.append(host)
+            return
+        result.warnings.append(f"host {host.address} appeared more than once; its records were merged")
+        earlier.hostnames += [n for n in host.hostnames if n not in earlier.hostnames]
+        earlier.os_matches = earlier.os_matches or host.os_matches
+        if earlier.status != "up" and host.status == "up":
+            earlier.status = "up"
+        for service in host.services:
+            self._add_service(earlier, service, result.warnings)
+
+    @staticmethod
+    def _add_service(host: HostResult, service: ServiceFinding, warnings: list[str]) -> None:
+        """Append a port unless the host already has it; the first entry wins."""
+        if any(s.protocol == service.protocol and s.port == service.port for s in host.services):
+            warnings.append(f"port {service.key} appeared more than once; only the first entry was kept")
+            return
+        host.services.append(service)
+
+    # ---- elements --------------------------------------------------------------------------
 
     @staticmethod
     def _number(value: str | None) -> float | None:
@@ -62,33 +121,59 @@ class NmapXmlParser:
             return value[:limit]
         return value
 
+    @staticmethod
+    def _address(el: Element, warnings: list[str]) -> str | None:
+        """The host's IP address in canonical form, or None when it has no valid one."""
+        raw = next((a.get("addr") for a in el.findall("address") if a.get("addrtype") in ("ipv4", "ipv6")), None)
+        try:
+            return str(ipaddress.ip_address((raw or "").strip()))
+        except ValueError:
+            warnings.append("skipped a host with no valid IP address")
+            return None
+
     def _host(self, el: Element, warnings: list[str]) -> HostResult | None:
-        address = next(
-            (a.get("addr") for a in el.findall("address") if a.get("addrtype") in ("ipv4", "ipv6")),
-            None,
-        )
-        if not address:
-            warnings.append("skipped a host with no IP address")
+        address = self._address(el, warnings)
+        if address is None:
             return None
         status = el.find("status")
+        names = (h.get("name", "")[:255] for h in el.findall("hostnames/hostname") if h.get("name"))
         host = HostResult(
             address=address,
             status=(status.get("state") if status is not None else None) or "unknown",
-            hostnames=[h.get("name", "") for h in el.findall("hostnames/hostname") if h.get("name")],
+            hostnames=list(dict.fromkeys(names)),
         )
         matches = sorted(el.findall("os/osmatch"), key=lambda m: -(self._number(m.get("accuracy")) or 0.0))
         host.os_matches = [m.get("name", "") for m in matches if m.get("name")]
         for port_el in el.findall("ports/port"):
             service = self._service(address, port_el, warnings)
             if service is not None:
-                host.services.append(service)
+                self._add_service(host, service, warnings)
         return host
+
+    def _scripts(self, el: Element, label: str, warnings: list[str]) -> list[ScriptResult]:
+        """Script results for one port, one per script id (the first wins)."""
+        scripts: dict[str, ScriptResult] = {}
+        for s in el.findall("script"):
+            sid = s.get("id", "")
+            if not _SCRIPT_ID.match(sid):
+                warnings.append(f"skipped a script with an unusable id on {label}")
+                continue
+            if sid in scripts:
+                warnings.append(f"script {sid} appeared more than once on {label}; only the first was kept")
+                continue
+            output = self._cap(s.get("output", ""), BANNER_CAP, f"script {sid} on {label}", warnings) or ""
+            scripts[sid] = ScriptResult(script_id=sid, output=output)
+        return list(scripts.values())
 
     def _service(self, address: str, el: Element, warnings: list[str]) -> ServiceFinding | None:
         try:
             port = int(el.get("portid", ""))
         except ValueError:
             warnings.append(f"skipped a port with a non-numeric id on {address}")
+            return None
+        protocol = (el.get("protocol") or "tcp").lower()
+        if not 0 <= port <= 65535 or protocol not in PROTOCOLS:
+            warnings.append(f"skipped a port with an impossible number or protocol on {address}")
             return None
         state_el = el.find("state")
         svc = el.find("service")
@@ -98,24 +183,19 @@ class NmapXmlParser:
             name: self._cap(attr(name), FIELD_CAP, f"{name} on {label}", warnings)
             for name in ("name", "product", "version", "extrainfo")
         }
-        scripts = [
-            ScriptResult(
-                script_id=s.get("id", "unknown"),
-                output=self._cap(s.get("output", ""), BANNER_CAP, f"script {s.get('id')} on {label}", warnings) or "",
-            )
-            for s in el.findall("script")
-        ]
+        cpe_elements = svc.findall("cpe") if svc is not None else []
+        cpes = [c.text.strip()[:FIELD_CAP] for c in cpe_elements if c.text and c.text.strip()]
         banner = " ".join(p for p in (attr("product"), attr("version"), attr("extrainfo")) if p)
         return ServiceFinding(
             host=address,
             port=port,
-            protocol=el.get("protocol", "tcp"),
+            protocol=protocol,
             state=(state_el.get("state") if state_el is not None else None) or "unknown",
             service=fields["name"],
             product=fields["product"],
             version=fields["version"],
             extrainfo=fields["extrainfo"],
-            cpe=[c.text.strip() for c in (svc.findall("cpe") if svc is not None else []) if c.text and c.text.strip()],
-            scripts=scripts,
+            cpe=list(dict.fromkeys(cpes)),
+            scripts=self._scripts(el, label, warnings),
             raw_banner=self._cap(banner, BANNER_CAP, f"banner on {label}", warnings) or "",
         )
