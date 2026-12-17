@@ -82,3 +82,12 @@ docker build --build-arg GVA_VERSION=3.0.0.dev0 -t gva .
 
 The build compiles the web UI (when `web/` exists), builds the wheel, and installs it into a slim runtime.
 There is no `.git` folder in the build context, so the package version comes from the `GVA_VERSION` build argument.
+
+testssl.sh is downloaded at a pinned release (`TESTSSL_VERSION`) and checked against a pinned SHA-256
+(`TESTSSL_SHA256`). The build stops if the checksum is empty or does not match. If you override the version,
+pass its checksum too:
+
+```bash
+curl -fsSL https://github.com/testssl/testssl.sh/archive/refs/tags/v3.2.5.tar.gz | sha256sum
+docker build --build-arg TESTSSL_VERSION=3.2.5 --build-arg TESTSSL_SHA256=<that checksum> -t gva .
+```

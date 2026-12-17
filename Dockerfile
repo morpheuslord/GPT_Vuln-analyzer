@@ -39,6 +39,9 @@ RUN uv build --wheel --out-dir /dist
 
 # ---- Stage 3: runtime ----
 FROM python:${PYTHON_VERSION}-slim AS runtime
+# testssl.sh is pinned to a release and its tarball checksum. The build refuses to go on when the
+# checksum is empty or does not match. When you change TESTSSL_VERSION, change TESTSSL_SHA256 with it:
+#   curl -fsSL https://github.com/testssl/testssl.sh/archive/refs/tags/v<version>.tar.gz | sha256sum
 ARG TESTSSL_VERSION=3.2.0
 ARG TESTSSL_SHA256=f3969c152c0fe99a2a90e8c8675ab677d77608ac77c957a95497387c36363c32
 LABEL org.opencontainers.image.title="GVA" \
@@ -53,9 +56,12 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # testssl.sh (GPL-2.0) stays a separate process; GVA only calls it when it is present.
-RUN curl -fsSL -o /tmp/testssl.tgz \
+RUN if [ -z "${TESTSSL_SHA256}" ]; then \
+        echo "TESTSSL_SHA256 is empty: refusing to install an unverified testssl.sh" >&2; exit 1; \
+    fi \
+    && curl -fsSL -o /tmp/testssl.tgz \
         "https://github.com/testssl/testssl.sh/archive/refs/tags/v${TESTSSL_VERSION}.tar.gz" \
-    && if [ -n "${TESTSSL_SHA256}" ]; then echo "${TESTSSL_SHA256}  /tmp/testssl.tgz" | sha256sum -c -; fi \
+    && echo "${TESTSSL_SHA256}  /tmp/testssl.tgz" | sha256sum -c --strict - \
     && mkdir -p /opt/testssl \
     && tar -xzf /tmp/testssl.tgz -C /opt/testssl --strip-components=1 \
     && ln -s /opt/testssl/testssl.sh /usr/local/bin/testssl.sh \

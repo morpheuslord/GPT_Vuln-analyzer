@@ -19,3 +19,4 @@ outputs
 *.md
 !README.md
 !CHANGELOG.md
+.env.*
