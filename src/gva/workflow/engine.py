@@ -30,7 +30,7 @@ from pydantic import SecretStr
 from gva.core.findings import Finding, FindingSet, Ledger
 from gva.core.results import RunResult
 from gva.core.run import EventBus, RunContext, RunEvent
-from gva.core.tool import ToolRegistry
+from gva.core.tool import FileRoot, ToolRegistry
 from gva.core.tool import registry as default_registry
 from gva.errors import ConfigError, PromptRequired, ScopeViolation, ToolUnavailable
 from gva.interfaces.cli.app import ExitCode
@@ -127,10 +127,12 @@ class WorkflowEngine:
         environ: dict[str, str] | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         usable_providers: UsableProviders | None = None,
+        file_root: FileRoot | None = None,
     ) -> None:
         """Keep the runner's tool registry and pipeline; the factories exist so tests can swap collaborators.
 
         The pipeline is taken from ``runner.pipeline`` lazily, on the first step that needs it.
+        A server passes ``file_root`` so steps can only name local files inside it.
         """
         self._settings = settings
         self._runner = runner
@@ -143,6 +145,7 @@ class WorkflowEngine:
         self._environ = environ
         self._sleep = sleep
         self._usable = usable_providers or self._usable_providers
+        self._file_root = file_root
 
     def plan(
         self,
@@ -218,6 +221,7 @@ class WorkflowEngine:
             max_items=prep.max_hosts,
             secrets=prep.secrets,
             sleep=self._sleep,
+            file_root=self._file_root,
         )
         stage = StepLlmStage(self._pipeline, self._settings, wf.llm, usable=self._usable)
         await bus.publish(RunEvent(run_id=run_id, kind="run_started", message=wf.name))
@@ -286,7 +290,7 @@ class WorkflowEngine:
         its inputs now, so a bad input or an out-of-scope target stops the run before any tool
         (of this or any other step) has touched anything.
         """
-        checker = TargetChecker(prep.guard)
+        checker = TargetChecker(prep.guard, file_root=self._file_root)
         context = {"inputs": prep.inputs}
         deps = prep.planner.dependencies()
         for step in prep.workflow.steps:

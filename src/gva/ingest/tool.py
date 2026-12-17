@@ -65,7 +65,7 @@ class IngestInput(BaseModel):
     uri: str = Field(
         min_length=1,
         max_length=4096,
-        json_schema_extra={"primary": True},
+        json_schema_extra={"primary": True, "local_path": True},
         description="A local folder or file, file://, s3://bucket/prefix, gs://bucket/prefix or az://account/container/prefix",
     )
     since: str | None = Field(None, max_length=64, description="Only objects and records after this: 24h, 7d or ISO")

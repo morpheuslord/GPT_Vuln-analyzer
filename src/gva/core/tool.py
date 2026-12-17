@@ -14,7 +14,9 @@ import importlib.metadata
 import importlib.util
 import shutil
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from datetime import datetime
+from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -147,6 +149,71 @@ class Tool(ABC, Generic[InputT]):
         for binary in self.spec.required_binaries:
             if shutil.which(binary) is None:
                 raise ToolUnavailable(f"Tool {self.spec.name!r} needs the program {binary!r} on PATH.")
+
+
+class FileRoot:
+    """The folder that every local file named in a tool's inputs must stay inside.
+
+    The CLI and the TUI trust the person at the keyboard and use no root. A server (the REST
+    API, the web UI and the workflows it runs) uses one, so a remote caller cannot make GVA
+    read, write or run any file the server can reach: a scope, a pcap, a hash file, a
+    testssl.sh path. Every ``Path`` in the inputs, nested models and lists included, must
+    resolve inside the root after symlinks are followed. A ``str`` field marked
+    ``json_schema_extra={"local_path": True}`` counts too when it is a bare path or a
+    ``file://`` URL; other URLs (``s3://`` and so on) are not files on this machine.
+
+    Relative paths are resolved the way a tool opens them, from the process's working folder.
+    """
+
+    MAX_DEPTH = 8
+
+    def __init__(self, root: Path) -> None:
+        self.root = root.resolve()
+
+    def check(self, tool: str, model: BaseModel) -> None:
+        """Raise ``ConfigError`` naming the field (never its value) if any file is outside the root."""
+        for label, path in self._paths(model, "", 0):
+            try:
+                inside = path.resolve().is_relative_to(self.root)
+            except (OSError, ValueError, RuntimeError):  # null bytes, names too long, symlink loops
+                inside = False
+            if not inside:
+                raise ConfigError(f"input {label!r} of tool {tool!r} must name a file inside the server's folder")
+
+    @classmethod
+    def _paths(cls, value: object, label: str, depth: int) -> Iterator[tuple[str, Path]]:
+        if depth > cls.MAX_DEPTH:
+            # Real tool inputs are never this deep; refuse rather than leave part of them unchecked.
+            raise ConfigError(f"input {label!r} is nested too deeply to check its files")
+        if isinstance(value, PurePath):
+            yield label, Path(value)
+        elif isinstance(value, BaseModel):
+            for name, info in type(value).model_fields.items():
+                field = f"{label}.{name}" if label else name
+                item = getattr(value, name)
+                extra = info.json_schema_extra
+                if isinstance(item, str) and isinstance(extra, dict) and extra.get("local_path"):
+                    local = cls._local(item)
+                    if local is not None:
+                        yield field, local
+                else:
+                    yield from cls._paths(item, field, depth + 1)
+        elif isinstance(value, list | tuple | set | frozenset):
+            for item in value:
+                yield from cls._paths(item, label, depth + 1)
+        elif isinstance(value, dict):
+            for item in value.values():
+                yield from cls._paths(item, label, depth + 1)
+
+    @staticmethod
+    def _local(text: str) -> Path | None:
+        """The local file a path-or-URL string names, or None when it names a remote location."""
+        if text.lower().startswith("file://"):
+            return Path(text[len("file://") :])
+        scheme, sep, _ = text.partition("://")
+        if sep and scheme.isascii() and scheme.isalnum():
+            return None
+        return Path(text)
 
 
 class ToolRegistry:

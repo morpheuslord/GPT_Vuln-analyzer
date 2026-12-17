@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from gva.core.evidence import DeterministicReport
     from gva.core.findings import FindingSet
     from gva.core.run import RunContext
-    from gva.core.tool import RawObservation, Tool, ToolRegistry
+    from gva.core.tool import FileRoot, RawObservation, Tool, ToolRegistry
     from gva.scope import ScopeGuard
     from gva.workflow.expressions import ExpressionEvaluator
     from gva.workflow.schema import Step
@@ -95,18 +95,23 @@ class TargetChecker:
     the target: a string (host, IP, CIDR, URL or ``host:port``) or a list of them, each passed
     to ``ScopeGuard.check_target``. A non-passive tool with no primary field cannot be checked,
     so it is refused. Distinct targets are counted across the whole run and refused once
-    ``max_hosts`` is reached.
+    ``max_hosts`` is reached. With a ``file_root`` (a server running the workflow), every local
+    file the inputs name must also sit inside it.
     """
 
-    def __init__(self, guard: ScopeGuard, max_hosts: int | None = None) -> None:
+    def __init__(self, guard: ScopeGuard, max_hosts: int | None = None, file_root: FileRoot | None = None) -> None:
         self._guard = guard
         self._max_hosts = max_hosts
+        self._file_root = file_root
         self._seen: set[str] = set()
         self._used = 0  # addresses counted so far; a CIDR counts as every address in it
 
     def check(self, tool: Tool[Any], model: BaseModel, *, count: bool = True) -> None:
-        """Raise ``ScopeViolation`` unless this invocation is allowed. ``count=False`` only checks."""
+        """Raise ``ScopeViolation`` (or ``ConfigError`` for a file outside the file root) unless
+        this invocation is allowed. ``count=False`` only checks."""
         self._guard.check_tier(tool.spec.tier)
+        if self._file_root is not None:
+            self._file_root.check(tool.spec.name, model)
         if tool.spec.tier is SafetyTier.PASSIVE:
             return
         field = self.primary_field(type(model))
@@ -171,6 +176,7 @@ class StepExecutor:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         backoff: float = 0.5,
         secrets: Mapping[str, SecretStr | str] | None = None,
+        file_root: FileRoot | None = None,
     ) -> None:
         self._registry = registry
         self._ctx = ctx
@@ -181,7 +187,7 @@ class StepExecutor:
         self._sleep = sleep
         self._backoff = backoff
         self._secrets = {name: v if isinstance(v, SecretStr) else SecretStr(v) for name, v in (secrets or {}).items()}
-        self.targets = TargetChecker(ctx.guard, max_items)
+        self.targets = TargetChecker(ctx.guard, max_items, file_root)
 
     async def execute(
         self, step: Step, context: Mapping[str, Any], findings_input: FindingSet | None = None

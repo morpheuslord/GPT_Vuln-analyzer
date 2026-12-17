@@ -52,7 +52,7 @@ def register(app: typer.Typer) -> None:
             from gva.interfaces.api.app import create_app, export_openapi
         except ImportError as exc:
             raise ToolUnavailable("the API server needs the web extra", install_hint=WEB_HINT) from exc
-        from gva.core.tool import registry
+        from gva.core.tool import FileRoot, registry
         from gva.interfaces.cli.app import build_runner
         from gva.settings import load_settings
         from gva.store.findings_db import FindingsDB
@@ -63,7 +63,7 @@ def register(app: typer.Typer) -> None:
         api = create_app(
             settings,
             runner,
-            WorkflowEngine(settings, runner),
+            WorkflowEngine(settings, runner, file_root=FileRoot(Path.cwd())),
             FindingsDB(settings.state_path),
             registry,
             host=host,

@@ -171,7 +171,7 @@ class GuiLauncher:
                 # The extra is installed but this build of GVA has no REST API module.
                 raise ToolUnavailable(f"gva gui needs the REST API server ({missing}), which this build lacks") from exc
             raise ToolUnavailable("gva gui needs the web extra", install_hint=WEB_HINT) from exc
-        from gva.core.tool import registry
+        from gva.core.tool import FileRoot, registry
         from gva.interfaces.cli.app import build_runner
         from gva.store.findings_db import FindingsDB
         from gva.workflow.engine import WorkflowEngine
@@ -182,7 +182,7 @@ class GuiLauncher:
         app = api_app.create_app(
             settings,
             runner,
-            WorkflowEngine(settings, runner),
+            WorkflowEngine(settings, runner, file_root=FileRoot(Path.cwd())),
             FindingsDB(settings.state_path),
             registry,
             host=host,

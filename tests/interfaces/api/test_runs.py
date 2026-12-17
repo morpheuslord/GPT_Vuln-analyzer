@@ -472,3 +472,32 @@ def test_workflow_paths_outside_the_root_refused(rig: Rig, extra: str) -> None:
 def test_workflow_paths_inside_the_root_allowed(rig: Rig) -> None:
     body = WORKFLOW + "state: .gva/state.db\nreport:\n  out_dir: reports\n"
     assert rig.client.post("/workflows/runs", json={"workflow": body}).status_code == 202
+
+
+class _FileInput(PlainInput):
+    """An input model that names a local file, like the pcap, logs and hashes tools."""
+
+    path: Path | None = None
+
+
+def test_scan_input_file_outside_the_server_folder_refused(rig: Rig, tmp_path: Path) -> None:
+    rig.registry.tool.spec.input_model = _FileInput
+    for outside in ("/etc/passwd", "../../etc/shadow", str(tmp_path.parent / "elsewhere.pcap")):
+        res = rig.client.post("/scans", json={"tool": "echo", "scope": {}, "inputs": {"path": outside}})
+        assert res.status_code == 400 and res.json()["code"] == "config_error"
+        assert "path" in res.json()["detail"] and outside not in res.text
+    assert rig.runner.calls == []
+
+
+def test_scan_input_file_through_a_symlink_out_of_the_folder_refused(rig: Rig, tmp_path: Path) -> None:
+    rig.registry.tool.spec.input_model = _FileInput
+    (tmp_path / "link").symlink_to("/etc")
+    res = rig.client.post("/scans", json={"tool": "echo", "scope": {}, "inputs": {"path": str(tmp_path / "link" / "hosts")}})
+    assert res.status_code == 400 and rig.runner.calls == []
+
+
+def test_scan_input_file_inside_the_server_folder_accepted(rig: Rig, tmp_path: Path) -> None:
+    rig.registry.tool.spec.input_model = _FileInput
+    (tmp_path / "capture.pcap").write_bytes(b"")
+    res = rig.client.post("/scans", json={"tool": "echo", "scope": {}, "inputs": {"path": str(tmp_path / "capture.pcap")}})
+    assert res.status_code == 202

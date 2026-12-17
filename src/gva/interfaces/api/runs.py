@@ -16,6 +16,7 @@ from pydantic import BaseModel, ValidationError
 
 from gva.core.findings import Finding, FindingSet, ReconciliationState
 from gva.core.run import EventBus, RunEvent
+from gva.core.tool import FileRoot
 from gva.errors import ConfigError, GVAError, PromptRequired, ScopeViolation, ToolUnavailable
 from gva.interfaces.api.auth import ApiError
 from gva.interfaces.api.events import EventHub
@@ -167,6 +168,9 @@ class RunManager:
         self._max_records = max_records
         self._event_capacity = event_capacity
         self._workflow_root = (workflow_root or Path.cwd()).resolve()
+        # Tool inputs sent over the API may only name files inside the same folder, so a
+        # caller cannot make the server read, write or run any other file it can reach.
+        self._file_root = FileRoot(self._workflow_root)
         self._records: dict[str, RunRecord] = {}
 
     # ----- lookups -----
@@ -210,6 +214,10 @@ class RunManager:
             validated = model.model_validate(inputs)
         except ValidationError as exc:
             raise ApiError(422, "validation_error", ErrorMapper.validation_detail(exc.errors(), secrets_)) from None
+        try:
+            self._file_root.check(request.tool, validated)
+        except ConfigError as exc:
+            raise ApiError(400, "config_error", str(exc)) from None
         scope = request.scope if request.scope is not None else Scope.single_target(self._single_target(request.target))
         guard = self._guard_factory(scope, request.allow_intrusive)
         guard.check_tier(tool.spec.tier)
