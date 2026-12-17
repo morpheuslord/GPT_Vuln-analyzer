@@ -9,7 +9,7 @@ from gva.errors import ConfigError, ScopeViolation, ToolUnavailable
 from gva.workflow.expressions import ExpressionEvaluator
 from gva.workflow.schema import Step
 from gva.workflow.steps import ConcurrencyLimits, StepExecutor
-from tests.workflow.fakes import FakeGuard, FakeRegistry, FlakyTool, ListerTool, ProbeTool, SlowTool
+from tests.workflow.fakes import FakeGuard, FakeRegistry, ListerTool, ProbeTool, SlowTool
 
 CTX = {"inputs": {"domain": "example.com", "on": "false"}, "steps": {"subs": {"output": {"hosts": ["a.example.com", "b.example.com"]}}}}
 
@@ -175,3 +175,103 @@ async def test_cancellation_stops_workers(make_context: Any) -> None:
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+
+
+# --- target checks: lists, host:port, missing primary, per-run host budget -------------------------
+
+
+def real_guard(**limits: Any) -> Any:
+    from gva.scope import Limits, Scope, ScopeGuard, ScopeRules
+
+    scope = Scope(
+        allow=ScopeRules(domains=["example.com", "*.example.com"], cidrs=["192.0.2.0/28"]),
+        limits=Limits(**limits),
+    )
+    return ScopeGuard(scope)
+
+
+def checker_and_tool(name: str, **limits: Any) -> tuple[Any, Any]:
+    from gva.workflow.steps import TargetChecker
+
+    guard = real_guard(**limits)
+    return TargetChecker(guard, guard.limits.max_hosts), FakeRegistry().get(name)
+
+
+def test_list_primary_checks_every_target() -> None:
+    from tests.workflow.fakes import TargetsIn
+
+    checker, tool = checker_and_tool("multi")
+    checker.check(tool, TargetsIn(targets=["a.example.com", "192.0.2.1"]))
+    with pytest.raises(ScopeViolation):
+        checker.check(tool, TargetsIn(targets=["a.example.com", "evil.org"]))
+    with pytest.raises(ScopeViolation, match="no target"):
+        checker.check(tool, TargetsIn(targets=[]))
+
+
+@pytest.mark.parametrize(
+    "target,ok",
+    [
+        ("a.example.com:443", True),
+        ("https://a.example.com/x", True),
+        ("evil.org:443", False),
+        ("a.example.com:99999", False),
+        ("[2001:db8::1]:443", False),
+        ("a.example.com\x00", False),
+        ("", False),
+    ],
+)
+def test_host_port_and_url_targets(target: str, ok: bool) -> None:
+    from tests.workflow.fakes import HostIn
+
+    checker, tool = checker_and_tool("probe")
+    if ok:
+        checker.check(tool, HostIn(host=target))
+    else:
+        with pytest.raises(ScopeViolation):
+            checker.check(tool, HostIn(host=target))
+
+
+def test_active_tool_without_primary_field_is_refused() -> None:
+    from tests.workflow.fakes import NoPrimaryIn
+
+    checker, tool = checker_and_tool("blind")
+    with pytest.raises(ScopeViolation, match="primary"):
+        checker.check(tool, NoPrimaryIn(host="a.example.com"))
+
+
+def test_host_budget_counts_distinct_targets_across_steps() -> None:
+    from tests.workflow.fakes import HostIn, TargetsIn
+
+    checker, probe = checker_and_tool("probe", max_hosts=2)
+    checker.check(probe, HostIn(host="a.example.com"))
+    checker.check(probe, HostIn(host="A.example.com"))  # same host, not counted twice
+    checker.check(probe, HostIn(host="b.example.com"))
+    with pytest.raises(ScopeViolation, match="at most 2"):
+        checker.check(probe, HostIn(host="c.example.com"))
+    checker.check(probe, HostIn(host="c.example.com"), count=False)  # a dry check never spends budget
+    multi = FakeRegistry().get("multi")
+    with pytest.raises(ScopeViolation, match="at most 2"):
+        checker.check(multi, TargetsIn(targets=["192.0.2.0/30"]))  # a CIDR counts every address
+
+
+async def test_run_level_budget_applies_inside_a_fan_out(make_context: Any) -> None:
+    ex = make_executor(make_context, max_items=2, guard=FakeGuard(None))
+    res = await ex.execute(
+        step(for_each=["a.example.com", "b.example.com"], **{"with": {"host": "${{ item }}"}}), CTX
+    )
+    assert res.status == "ok"
+    more = await ex.execute(step(for_each=["c.example.com"], **{"with": {"host": "${{ item }}"}}), CTX)
+    assert more.status == "failed" and isinstance(more.errors[0], ScopeViolation)
+
+
+async def test_secret_goes_in_as_secret_str_only_where_typed_so(make_context: Any) -> None:
+    from pydantic import SecretStr
+
+    from tests.workflow.fakes import IngestTool, LeakyTool
+
+    ex = make_executor(make_context, secrets={"mfa_token": "123456"})
+    await ex.execute(step(tool="ingest", **{"with": {"uri": "s3://b/"}}), CTX)
+    assert isinstance(IngestTool.tracker.calls[0].mfa_token, SecretStr)
+    res = await ex.execute(step(tool="leaky", **{"with": {"uri": "s3://b/"}}), CTX)
+    assert "123456" in str(res.errors[0])  # a plain str field gets the text; the engine redacts it later
+    assert LeakyTool.spec.input_model.model_fields["mfa_token"].annotation is not SecretStr

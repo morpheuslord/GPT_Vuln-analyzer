@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 
 from gva.core.evidence import DeterministicReport, DetFinding, Fact
 from gva.core.findings import (
@@ -78,7 +78,22 @@ class DomainIn(BaseModel):
 class UriIn(BaseModel):
     uri: str = Field(json_schema_extra={"primary": True})
     cursor: str | None = None
+    mfa_token: SecretStr | None = None
+
+
+class PlainUriIn(BaseModel):
+    """Like ``UriIn`` but with the token as plain text, as a careless tool might declare it."""
+
+    uri: str = Field(json_schema_extra={"primary": True})
     mfa_token: str | None = None
+
+
+class TargetsIn(BaseModel):
+    targets: list[str] = Field(json_schema_extra={"primary": True})
+
+
+class NoPrimaryIn(BaseModel):
+    host: str
 
 
 class NothingIn(BaseModel):
@@ -212,7 +227,7 @@ class IntrusiveFake(FakeTool):
 class LeakyTool(FakeTool):
     """Fails with the MFA token in its message, to prove the engine redacts it."""
 
-    spec: ClassVar[ToolSpec] = ToolSpec(name="leaky", summary="x", tier=SafetyTier.PASSIVE, input_model=UriIn)
+    spec: ClassVar[ToolSpec] = ToolSpec(name="leaky", summary="x", tier=SafetyTier.PASSIVE, input_model=PlainUriIn)
     subject_field = "uri"
     tracker: ClassVar[Tracker] = Tracker()
 
@@ -220,7 +235,35 @@ class LeakyTool(FakeTool):
         raise RuntimeError(f"auth failed for token {inputs.mfa_token}")
 
 
-ALL_TOOLS = (LeakyTool, ProbeTool, ListerTool, SlowTool, FlakyTool, IngestTool, ScoreTool, IntrusiveFake)
+class MultiTool(FakeTool):
+    """An active tool whose primary field is a list of targets."""
+
+    spec: ClassVar[ToolSpec] = ToolSpec(name="multi", summary="m", tier=SafetyTier.SAFE_ACTIVE, input_model=TargetsIn)
+    tracker: ClassVar[Tracker] = Tracker()
+
+    def subject_of(self, inputs: BaseModel) -> str:
+        return ",".join(getattr(inputs, "targets", []))
+
+
+class BlindTool(FakeTool):
+    """An active tool that marks no primary field, so the engine cannot check its target."""
+
+    spec: ClassVar[ToolSpec] = ToolSpec(name="blind", summary="b", tier=SafetyTier.SAFE_ACTIVE, input_model=NoPrimaryIn)
+    tracker: ClassVar[Tracker] = Tracker()
+
+
+ALL_TOOLS = (
+    LeakyTool,
+    ProbeTool,
+    ListerTool,
+    SlowTool,
+    FlakyTool,
+    IngestTool,
+    ScoreTool,
+    IntrusiveFake,
+    MultiTool,
+    BlindTool,
+)
 
 
 def reset_fakes() -> None:
@@ -264,6 +307,10 @@ class FakeGuard:
         self.tiers.append(tier)
         if tier is SafetyTier.INTRUSIVE and not self.allow_intrusive:
             raise ScopeViolation("intrusive tier needs --allow-intrusive")
+
+    def check_port(self, port: int) -> None:
+        if port != 443:
+            raise ScopeViolation(f"port {port} is outside the allowed ports")
 
     def check_resolved(self, name: str, ips: Any) -> None:
         return None

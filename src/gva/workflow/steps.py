@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
+import re
+import typing
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, SecretStr, ValidationError
 
 from gva.errors import ConfigError, PromptRequired, ScopeViolation, ToolUnavailable
 from gva.scope import SafetyTier
@@ -18,6 +21,7 @@ if TYPE_CHECKING:
     from gva.core.findings import FindingSet
     from gva.core.run import RunContext
     from gva.core.tool import RawObservation, Tool, ToolRegistry
+    from gva.scope import ScopeGuard
     from gva.workflow.expressions import ExpressionEvaluator
     from gva.workflow.schema import Step
     from gva.workflow.state import StateStore
@@ -27,6 +31,8 @@ NEXT_CURSOR_KIND = "ingest.next_cursor"
 # Errors that retrying cannot fix: the input, the scope or the install is wrong.
 NO_RETRY = (ScopeViolation, ConfigError, ToolUnavailable, PromptRequired)
 _NO_ITEM = object()
+# "host:port" (or "[v6]:port") as some tools take it, for example tls's ``target``.
+_HOST_PORT = re.compile(r"^(?:\[(?P<v6>[0-9A-Fa-f:.]+)\]|(?P<host>[^:/\[\]]+)):(?P<port>\d{1,5})$")
 
 
 @dataclass
@@ -82,6 +88,75 @@ class ConcurrencyLimits:
             yield
 
 
+class TargetChecker:
+    """Checks one tool invocation against the scope before anything is sent.
+
+    The tier is always checked. For a non-passive tool the input field marked ``primary`` is
+    the target: a string (host, IP, CIDR, URL or ``host:port``) or a list of them, each passed
+    to ``ScopeGuard.check_target``. A non-passive tool with no primary field cannot be checked,
+    so it is refused. Distinct targets are counted across the whole run and refused once
+    ``max_hosts`` is reached.
+    """
+
+    def __init__(self, guard: ScopeGuard, max_hosts: int | None = None) -> None:
+        self._guard = guard
+        self._max_hosts = max_hosts
+        self._seen: set[str] = set()
+        self._used = 0  # addresses counted so far; a CIDR counts as every address in it
+
+    def check(self, tool: Tool[Any], model: BaseModel, *, count: bool = True) -> None:
+        """Raise ``ScopeViolation`` unless this invocation is allowed. ``count=False`` only checks."""
+        self._guard.check_tier(tool.spec.tier)
+        if tool.spec.tier is SafetyTier.PASSIVE:
+            return
+        field = self.primary_field(type(model))
+        if field is None:
+            raise ScopeViolation(
+                f"tool {tool.spec.name!r} marks no primary target field, "
+                "so its target cannot be checked against the scope"
+            )
+        value = getattr(model, field)
+        targets = list(value) if isinstance(value, list | tuple | set | frozenset) else [value]
+        if not targets:
+            raise ScopeViolation(f"tool {tool.spec.name!r} was given no target in {field!r}")
+        for target in targets:
+            self._check_one(tool.spec.name, field, target, count)
+
+    @staticmethod
+    def primary_field(model: type[BaseModel]) -> str | None:
+        """The input field marked ``json_schema_extra={"primary": True}``, if any."""
+        for name, info in model.model_fields.items():
+            extra = info.json_schema_extra
+            if isinstance(extra, dict) and extra.get("primary"):
+                return name
+        return None
+
+    def _check_one(self, tool: str, field: str, target: Any, count: bool) -> None:
+        if target is None or isinstance(target, SecretStr):
+            raise ScopeViolation(f"tool {tool!r} needs a target in {field!r} that can be checked against the scope")
+        text = str(target).strip()
+        match = _HOST_PORT.fullmatch(text) if "://" not in text else None
+        weight = 1
+        if match is not None:
+            host = match.group("v6") or match.group("host")
+            self._guard.check_target(host)
+            self._guard.check_port(int(match.group("port")))
+            key = host.lower()
+        else:
+            parsed = self._guard.check_target(text)
+            key = (getattr(parsed, "host", None) or getattr(parsed, "value", None) or text).lower()
+            if getattr(parsed, "kind", None) == "cidr":
+                weight = ipaddress.ip_network(key, strict=False).num_addresses
+        if not count or key in self._seen:
+            return
+        if self._max_hosts is not None and self._used + weight > self._max_hosts:
+            raise ScopeViolation(
+                f"the scope allows at most {self._max_hosts} hosts per run; {text[:80]!r} would pass it"
+            )
+        self._seen.add(key)
+        self._used += weight
+
+
 class StepExecutor:
     """Runs steps for one workflow run. Every invocation passes ``ScopeGuard`` before the tool is touched."""
 
@@ -95,7 +170,7 @@ class StepExecutor:
         max_items: int | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         backoff: float = 0.5,
-        secrets: Mapping[str, str] | None = None,
+        secrets: Mapping[str, SecretStr | str] | None = None,
     ) -> None:
         self._registry = registry
         self._ctx = ctx
@@ -105,7 +180,8 @@ class StepExecutor:
         self._max_items = max_items
         self._sleep = sleep
         self._backoff = backoff
-        self._secrets = dict(secrets or {})
+        self._secrets = {name: v if isinstance(v, SecretStr) else SecretStr(v) for name, v in (secrets or {}).items()}
+        self.targets = TargetChecker(ctx.guard, max_items)
 
     async def execute(
         self, step: Step, context: Mapping[str, Any], findings_input: FindingSet | None = None
@@ -172,45 +248,50 @@ class StepExecutor:
             scoped = dict(context) if item is _NO_ITEM else {**context, "item": item}
             inputs = self._evaluator.evaluate(step.with_, scoped)
             uri = self._attach_cursor(step, inputs)
-            self._attach_secrets(tool, inputs)
-            model = self._validate(tool, inputs)
-            self._check_scope(tool, model)
+            self.attach_secrets(tool, inputs, self._secrets)
+            model = self.validate_inputs(tool, inputs)
+            self.targets.check(tool, model)
             result.raw, result.report = await self._collect_with_retries(step, tool, model, ctx, result)
             self._stage_cursor(step, uri, result.report)
         except Exception as exc:  # a tool may fail in any way; the step decides what that means
             result.error = exc
         return result
 
-    def _attach_secrets(self, tool: Tool[Any], inputs: Any) -> None:
-        """Hand run-level secrets to tools that declare them, unless the step set the field itself."""
+    @classmethod
+    def attach_secrets(cls, tool: Tool[Any], inputs: Any, secrets: Mapping[str, SecretStr]) -> None:
+        """Hand run-level secrets to tools that declare them, unless the step set the field itself.
+
+        The value goes in as ``SecretStr`` when the field is typed that way (the convention), so
+        it never shows in a repr or a log line; a plain ``str`` field gets the bare text.
+        """
         if not isinstance(inputs, dict):
             return
         fields = tool.spec.input_model.model_fields
-        for name, value in self._secrets.items():
+        for name, secret in secrets.items():
             if name in fields and inputs.get(name) is None:
-                inputs[name] = value
+                wants_secret = cls._mentions_secret(fields[name].annotation)
+                inputs[name] = secret if wants_secret else secret.get_secret_value()
 
     @staticmethod
-    def _validate(tool: Tool[Any], inputs: Any) -> BaseModel:
+    def _mentions_secret(annotation: Any) -> bool:
+        if annotation is SecretStr:
+            return True
+        return any(arg is SecretStr for arg in typing.get_args(annotation))
+
+    @staticmethod
+    def validate_inputs(tool: Tool[Any], inputs: Any) -> BaseModel:
+        """Build the tool's input model. Problems name the field, never the value (it may be secret)."""
         if not isinstance(inputs, dict):
-            raise ConfigError("step inputs must be a mapping")
+            raise ConfigError(f"inputs for tool {tool.spec.name!r} must be a mapping")
         try:
             return tool.spec.input_model.model_validate(inputs)
         except ValidationError as exc:
-            problems = "; ".join(f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors())
-            raise ConfigError(f"bad inputs for tool {tool.spec.name!r}: {problems}") from exc
+            problems = "; ".join(
+                f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}"
+                for e in exc.errors(include_input=False, include_url=False)
+            )
+            raise ConfigError(f"bad inputs for tool {tool.spec.name!r}: {problems}") from None
 
-    def _check_scope(self, tool: Tool[Any], model: BaseModel) -> None:
-        """Tier first, then the target. Passive tools read data, so their primary field is not a target."""
-        guard = self._ctx.guard
-        guard.check_tier(tool.spec.tier)
-        if tool.spec.tier is SafetyTier.PASSIVE:
-            return
-        for name, info in type(model).model_fields.items():
-            extra = info.json_schema_extra
-            if isinstance(extra, dict) and extra.get("primary"):
-                guard.check_target(str(getattr(model, name)))
-                return
 
     async def _collect_with_retries(
         self, step: Step, tool: Tool[Any], model: BaseModel, ctx: RunContext, result: ItemResult
