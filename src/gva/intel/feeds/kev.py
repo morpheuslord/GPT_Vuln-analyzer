@@ -9,7 +9,7 @@ from typing import ClassVar
 from gva.errors import IntelUnavailable
 from gva.intel.feeds.base import FeedLoader, FeedSource, Rows
 
-CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,7}$")
+CVE_RE = re.compile(r"^CVE-[0-9]{4}-[0-9]{4,7}\Z")  # \Z, not $, so a trailing newline is refused
 
 
 class KevLoader(FeedLoader):

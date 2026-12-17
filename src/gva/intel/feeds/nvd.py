@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import math
 import os
 import re
 from collections.abc import Awaitable, Callable
@@ -29,7 +30,9 @@ WINDOW_DAYS = 120
 RETRY_WAITS = (10.0, 30.0, 60.0)
 METRIC_ORDER = (("cvssMetricV40", "4.0"), ("cvssMetricV31", "3.1"), ("cvssMetricV30", "3.0"))
 MAX_CPE_ROWS_PER_CVE = 2000
-CWE_RE = re.compile(r"^CWE-\d+$")
+# About 300k CVEs exist; a server that keeps paging far past that is broken or hostile.
+MAX_PAGES = 1000
+CWE_RE = re.compile(r"^CWE-[0-9]{1,6}\Z")
 
 
 class NvdLoader(FeedLoader):
@@ -83,50 +86,66 @@ class NvdLoader(FeedLoader):
         return out
 
     def _parse_cve(self, cve_id: str, cve: dict[str, Any], out: Rows) -> None:
-        vector, version, score, severity = self._best_metric(cve.get("metrics") or {})
-        english = (d for d in cve.get("descriptions") or [] if isinstance(d, dict) and d.get("lang") == "en")
+        metrics = cve.get("metrics")
+        vector, version, score, severity = self._best_metric(metrics if isinstance(metrics, dict) else {})
+        english = (d for d in self._dicts(cve.get("descriptions")) if d.get("lang") == "en")
         description = next(english, {}).get("value", "")
         out["cve"].append((cve_id, self.clip(cve.get("published", "")), vector, self.clip(description)))
         out["cve_meta"].append((cve_id, version, score, severity, self.clip(cve.get("lastModified", ""))))
-        for weakness in cve.get("weaknesses") or []:
-            for desc in weakness.get("description") or []:
+        for weakness in self._dicts(cve.get("weaknesses")):
+            for desc in self._dicts(weakness.get("description")):
                 value = str(desc.get("value", ""))
                 if CWE_RE.match(value):
                     out["cve_cwe"].append((cve_id, value))
         count = 0
-        for node in cve.get("configurations") or []:
-            for sub in node.get("nodes") or []:
-                for match in sub.get("cpeMatch") or []:
+        for node in self._dicts(cve.get("configurations")):
+            for sub in self._dicts(node.get("nodes")):
+                for match in self._dicts(sub.get("cpeMatch")):
                     criteria = str(match.get("criteria", ""))
                     if not criteria.startswith("cpe:2.3:") or count >= MAX_CPE_ROWS_PER_CVE:
                         continue
                     count += 1
+                    bounds = (
+                        match.get("versionStartIncluding"),
+                        match.get("versionStartExcluding"),
+                        match.get("versionEndIncluding"),
+                        match.get("versionEndExcluding"),
+                    )
                     out["cve_cpe"].append(
                         (
                             cve_id,
                             criteria[:300],
-                            1 if match.get("vulnerable") else 0,
-                            match.get("versionStartIncluding"),
-                            match.get("versionStartExcluding"),
-                            match.get("versionEndIncluding"),
-                            match.get("versionEndExcluding"),
+                            1 if match.get("vulnerable") is True else 0,
+                            *(str(b)[:100] if isinstance(b, str | int | float) else None for b in bounds),
                         )
                     )
+
+    @staticmethod
+    def _dicts(value: object) -> list[dict[str, Any]]:
+        """The dict entries of a feed list; anything else in it is ignored."""
+        return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
 
     @staticmethod
     def _best_metric(metrics: dict[str, Any]) -> tuple[str | None, str | None, float | None, str | None]:
         """Pick the newest CVSS version available, preferring NVD's primary entry."""
         for key, version in METRIC_ORDER:
-            entries = [e for e in metrics.get(key) or [] if isinstance(e, dict) and isinstance(e.get("cvssData"), dict)]
+            entries = [e for e in NvdLoader._dicts(metrics.get(key)) if isinstance(e.get("cvssData"), dict)]
             if not entries:
                 continue
             entry = next((e for e in entries if e.get("type") == "Primary"), entries[0])
             data = entry["cvssData"]
             vector = data.get("vectorString")
-            if not isinstance(vector, str):
+            if not isinstance(vector, str) or len(vector) > 600:
                 continue
             score = data.get("baseScore")
-            return vector, version, float(score) if isinstance(score, int | float) else None, data.get("baseSeverity")
+            usable = isinstance(score, int | float) and not isinstance(score, bool) and math.isfinite(score)
+            severity = data.get("baseSeverity")
+            return (
+                vector,
+                version,
+                float(score) if usable else None,
+                str(severity)[:20] if isinstance(severity, str) else None,
+            )
         return None, None, None, None
 
     # ---- download and store -------------------------------------------------------------
@@ -169,12 +188,16 @@ class NvdLoader(FeedLoader):
                     for table in self.columns:
                         store.conn.execute(f"DELETE FROM {table}")  # noqa: S608
                 first = True
+                pages = 0
                 for window in self._windows(since, started):
                     index = 0
                     while True:
                         if not first:
                             await self.sleep(spacing)
                         first = False
+                        pages += 1
+                        if pages > MAX_PAGES:
+                            raise IntelUnavailable("nvd: too many pages; refusing to keep paging")
                         query = {**window, "resultsPerPage": str(PAGE_SIZE), "startIndex": str(index)}
                         payload = await self._page(query)
                         digest.update(payload)

@@ -25,11 +25,13 @@ def build_updater() -> IntelUpdater:
 
 
 def fail(console: Console, exc: GVAError) -> typer.Exit:
-    console.message(f"error: {exc}")
+    """Print the error (even with --quiet) and pick the exit code: 2 for bad input, 3 otherwise."""
+    console.error(f"error: {exc}")
     return typer.Exit(int(ExitCode.USAGE if isinstance(exc, ConfigError) else ExitCode.RUNTIME))
 
 
 def parse_overrides(pairs: list[str] | None) -> dict[str, str]:
+    """``["kev=https://mirror/kev.json"]`` -> ``{"kev": "https://mirror/kev.json"}``. The updater checks https."""
     out: dict[str, str] = {}
     for pair in pairs or []:
         name, sep, url = pair.partition("=")
@@ -55,7 +57,7 @@ def update_command(
         if result.ok and result.snapshot:
             console.message(f"{name}: ok, {result.snapshot.records} records")
         else:
-            console.message(f"{name}: FAILED, {result.error}")
+            console.error(f"{name}: FAILED, {result.error}")
     if not report.all_ok:
         raise typer.Exit(int(ExitCode.RUNTIME))
 

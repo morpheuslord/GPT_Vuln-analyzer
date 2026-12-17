@@ -8,14 +8,16 @@ guesses: an id the snapshots do not know comes back as unknown, with a warning.
 
 from __future__ import annotations
 
-import json
 import re
+import sqlite3
 from datetime import datetime
+from pathlib import Path
 from typing import Generic, TypeVar
 
 from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel
 
+from gva.errors import IntelUnavailable
 from gva.intel.cvss import CvssResult, CvssScorer
 from gva.intel.feeds import FEED_CLASSES
 from gva.intel.feeds.kev import CVE_RE
@@ -76,6 +78,14 @@ class EnrichmentService:
         self.store = store
         self.max_age_days = max_age_days
         self.scorer = CvssScorer()
+        self._attack_ids: set[str] | None = None
+
+    @property
+    def attack_ids(self) -> set[str]:
+        """Every ATT&CK technique in the snapshot, read once per service."""
+        if self._attack_ids is None:
+            self._attack_ids = {r[0] for r in self._rows("SELECT id FROM attack")}
+        return self._attack_ids
 
     def _rows(self, sql: str, *args: object) -> list[tuple]:  # type: ignore[type-arg]
         return list(self.store.conn.execute(sql, args))
@@ -130,9 +140,8 @@ class EnrichmentService:
         when = self._when("nvd")
         cwe_rows = self._rows("SELECT DISTINCT cwe_id FROM cve_cwe WHERE cve_id=? ORDER BY cwe_id", cid)
         record.cwes = [Sourced(value=r[0], source="nvd", snapshot_date=when) for r in cwe_rows]
-        known_attack = {r[0] for r in self._rows("SELECT id FROM attack")}
         record.attack = [
-            AttackMapping(technique_id=t, mapping_type=m or "", verified=t in known_attack)
+            AttackMapping(technique_id=t, mapping_type=m or "", verified=t in self.attack_ids)
             for t, m in self._rows("SELECT technique_id, mapping_type FROM attack_cve WHERE cve_id=? ORDER BY 1", cid)
         ]
         edb = self._when("exploitdb")
@@ -169,10 +178,22 @@ class EnrichmentService:
 
 
 class CpeMatcher:
-    """Version to CVE candidates. Confidence reflects how sure the match is, never certainty."""
+    """Version to CVE candidates. Confidence reflects how sure the match is, never certainty.
+
+    ``match`` returns objects with ``cve_id`` and ``confidence``, which is the ``CpeIndex``
+    protocol the nmap tool accepts.
+    """
 
     def __init__(self, store: IntelStore) -> None:
         self.store = store
+
+    @classmethod
+    def from_path(cls, path: Path) -> CpeMatcher | None:
+        """A matcher over an existing intel database opened read-only, or None when there is none usable."""
+        try:
+            return cls(IntelStore.open_readonly(path))
+        except IntelUnavailable:
+            return None
 
     # ---- version handling ------------------------------------------------------------
 
@@ -237,11 +258,15 @@ class CpeMatcher:
             if wanted_clean is None:
                 return []
         pattern = f"cpe:2.3:_:{self._escape_like(vendor)}:{self._escape_like(product)}:%"
-        rows = self.store.conn.execute(
-            "SELECT cve_id, criteria, start_incl, start_excl, end_incl, end_excl FROM cve_cpe "
-            "WHERE vulnerable=1 AND criteria LIKE ? ESCAPE '\\'",
-            (pattern,),
-        )
+        try:
+            rows = self.store.conn.execute(
+                "SELECT cve_id, criteria, start_incl, start_excl, end_incl, end_excl FROM cve_cpe "
+                "WHERE vulnerable=1 AND criteria LIKE ? ESCAPE '\\'",
+                (pattern,),
+            ).fetchall()
+        except sqlite3.Error:
+            # Candidates are hints; a damaged or locked snapshot means "none found", never a crashed scan.
+            return []
         best: dict[str, CveCandidate] = {}
         for cve_id, criteria, *bounds in rows:
             stored = CPE_SPLIT.split(criteria)

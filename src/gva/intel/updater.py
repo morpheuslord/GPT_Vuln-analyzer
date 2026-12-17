@@ -99,7 +99,7 @@ class IntelUpdater:
         """One row per known source. Reads the database only if it exists, so status never creates files."""
         snaps: dict[str, Snapshot] = {}
         if self.db_path.exists():
-            store = IntelStore.open(self.db_path)
+            store = IntelStore.open_readonly(self.db_path)
             try:
                 snaps = store.snapshots()
             finally:

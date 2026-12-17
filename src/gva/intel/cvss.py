@@ -347,7 +347,8 @@ class Cvss4Calculator:
             normalised.append(delta * fraction)
         mean = sum(normalised) / len(normalised) if normalised else 0.0
         final = min(max(value - mean, 0.0), 10.0)
-        return math.floor(final * 10 + 0.5 + 1e-9) / 10
+        # Round half up after a tiny nudge, exactly like FIRST's roundToDecimalPlaces (epsilon 1e-6).
+        return math.floor((final + 1e-6) * 10 + 0.5) / 10
 
     def _delta(self, value: float, lower: tuple[int, ...]) -> float | None:
         score = self._lookup(lower)

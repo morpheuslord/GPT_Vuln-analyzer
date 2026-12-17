@@ -1,5 +1,7 @@
 """CpeMatcher: candidates with confidence, never certainty."""
 
+from pathlib import Path
+
 import pytest
 
 from gva.intel.enrichment import CpeMatcher
@@ -100,3 +102,18 @@ def test_unparsed_bound_gives_low_confidence(loaded_store: IntelStore) -> None:
     )
     found = CpeMatcher(loaded_store).match(cpe("1.0", "odd", "thing"))
     assert [c.confidence for c in found] == [0.3]
+
+
+def test_from_path_opens_read_only_or_gives_none(loaded_store: IntelStore, tmp_path: Path) -> None:
+    loaded_store.close()
+    matcher = CpeMatcher.from_path(loaded_store.path)
+    assert matcher is not None and matcher.store.readonly
+    assert ids(matcher.match(cpe("2.14.1"))) == ["CVE-2021-44228"]
+    assert CpeMatcher.from_path(tmp_path / "nothing-here.db") is None
+    assert not (tmp_path / "nothing-here.db").exists()
+
+
+def test_match_on_a_broken_connection_returns_empty(loaded_store: IntelStore) -> None:
+    matcher = CpeMatcher(loaded_store)
+    loaded_store.close()
+    assert matcher.match(cpe("2.14.1")) == []

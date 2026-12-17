@@ -10,6 +10,7 @@ import pytest
 import respx
 
 from gva.errors import IntelUnavailable
+from gva.intel.feeds import nvd as nvd_module
 from gva.intel.feeds import osv as osv_module
 from gva.intel.feeds.nvd import NvdLoader
 from gva.intel.feeds.osv import OsvLoader
@@ -154,6 +155,49 @@ async def test_nvd_empty_first_load_is_an_error(client, store) -> None:  # type:
     respx.get(NVD_URL).respond(200, json={"totalResults": 0, "vulnerabilities": []})
     with pytest.raises(IntelUnavailable, match="no usable"):
         await NvdLoader(client, api_key="", sleep=Sleeper()).update(store)
+
+
+
+@respx.mock
+async def test_nvd_page_cap_stops_endless_paging(client, store, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setattr(nvd_module, "MAX_PAGES", 1)
+    respx.get(NVD_URL).mock(side_effect=[page("nvd_page1.json"), page("nvd_page2.json")])
+    with pytest.raises(IntelUnavailable, match="too many pages"):
+        await NvdLoader(client, api_key="", sleep=Sleeper()).update(store)
+    assert store.snapshot("nvd") is None
+
+
+def test_nvd_hostile_shapes_are_skipped_not_crashing() -> None:
+    good_vector = "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+    v30 = {"cvssData": {"vectorString": good_vector, "baseScore": float("nan"), "baseSeverity": ["HIGH"]}}
+    cpe_match = {
+        "criteria": "cpe:2.3:a:x:y:*:*:*:*:*:*:*:*",
+        "vulnerable": "yes",
+        "versionStartIncluding": {"$gt": ""},
+        "versionEndExcluding": 2,
+    }
+    cve = {
+        "id": "CVE-2024-0001",
+        "published": {"nested": True},
+        "descriptions": "not a list",
+        "metrics": {
+            "cvssMetricV40": 5,
+            "cvssMetricV31": [{"cvssData": {"vectorString": "CVSS:3.1/" + "A" * 700}}],
+            "cvssMetricV30": [v30],
+        },
+        "weaknesses": [{"description": [{"value": "CWE-79\n"}, {"value": "CWE-89"}, "junk"]}, 7],
+        "configurations": [{"nodes": [{"cpeMatch": [cpe_match]}]}, "junk"],
+    }
+    hostile = {"vulnerabilities": [{"cve": cve}, "junk", {"cve": {"id": "CVE-2024-0002\n"}}]}
+    loader = NvdLoader(None, api_key="", sleep=Sleeper())  # type: ignore[arg-type]
+    rows = loader.parse(json.dumps(hostile).encode())
+    [(cve_id, _published, vector, description)] = rows["cve"]
+    assert cve_id == "CVE-2024-0001" and description == ""
+    assert vector == "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+    assert rows["cve_meta"][0][1:4] == ("3.0", None, None)
+    assert rows["cve_cwe"] == [("CVE-2024-0001", "CWE-89")]
+    assert rows["cve_cpe"] == [("CVE-2024-0001", "cpe:2.3:a:x:y:*:*:*:*:*:*:*:*", 0, None, None, None, "2")]
+    assert loader.skipped == 2
 
 
 def osv_zip(files: dict[str, object]) -> bytes:

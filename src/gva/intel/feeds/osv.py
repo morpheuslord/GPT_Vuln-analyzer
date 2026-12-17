@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import zipfile
+import zlib
 from typing import Any, ClassVar
 
 import httpx
@@ -43,7 +44,7 @@ class OsvLoader(FeedLoader):
         lines: list[bytes] = []
         budget = self.source.max_expanded_bytes
         for ecosystem in self.ecosystems:
-            data = await self.get(self.url.format(ecosystem=ecosystem))
+            data = await self.get(self.url.replace("{ecosystem}", ecosystem))
             try:
                 with zipfile.ZipFile(io.BytesIO(data)) as zf:
                     members = [m for m in zf.infolist() if m.filename.endswith(".json")]
@@ -63,14 +64,15 @@ class OsvLoader(FeedLoader):
                         if budget < 0:
                             raise IntelUnavailable("osv: data expands beyond the allowed size")
                         lines.append(line)
-            except (zipfile.BadZipFile, OSError) as exc:
+            # RuntimeError: encrypted member; NotImplementedError: unsupported compression.
+            except (zipfile.BadZipFile, OSError, EOFError, zlib.error, RuntimeError, NotImplementedError) as exc:
                 raise IntelUnavailable(f"osv: could not read {ecosystem} archive ({type(exc).__name__})") from exc
         return b"\n".join(lines)
 
     def _compact(self, raw: bytes) -> dict[str, Any] | None:
         try:
             rec = json.loads(raw)
-        except ValueError:
+        except (ValueError, RecursionError):  # garbage or absurdly nested JSON: skip this record only
             return None
         if not isinstance(rec, dict) or not isinstance(rec.get("id"), str) or rec.get("withdrawn"):
             return None

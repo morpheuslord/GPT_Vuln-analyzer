@@ -45,7 +45,28 @@ CREATE INDEX IF NOT EXISTS idx_exploitdb_cve ON exploitdb(cve_id);
 CREATE INDEX IF NOT EXISTS idx_attack_cve ON attack_cve(cve_id);
 """
 
+# Tables every reader relies on; a file without them is not a GVA intel database.
+REQUIRED_TABLES = frozenset(
+    {
+        "cve",
+        "kev",
+        "epss",
+        "cwe",
+        "attack",
+        "meta",
+        "cve_cwe",
+        "cve_cpe",
+        "cve_meta",
+        "osv",
+        "osv_affected",
+        "attack_cve",
+        "exploitdb",
+    }
+)
+
 SNAPSHOT_PREFIX = "snapshot."
+# ``LocalIntel.snapshot_age_days`` reads ``<source>_fetched`` rows holding a Unix time.
+FETCHED_SUFFIX = "_fetched"
 
 
 class Snapshot(BaseModel):
@@ -61,11 +82,16 @@ class Snapshot(BaseModel):
 
 
 class IntelStore:
-    """SQLite intel database with transactional per-source writes."""
+    """SQLite intel database with transactional per-source writes.
 
-    def __init__(self, conn: sqlite3.Connection, path: Path) -> None:
+    ``open`` is for the updater (the only writer). Analysis code uses ``open_readonly``, which
+    never creates, migrates or changes the file.
+    """
+
+    def __init__(self, conn: sqlite3.Connection, path: Path, readonly: bool = False) -> None:
         self.conn = conn
         self.path = path
+        self.readonly = readonly
 
     @classmethod
     def open(cls, path: Path) -> IntelStore:
@@ -80,6 +106,28 @@ class IntelStore:
         except (sqlite3.DatabaseError, OSError) as exc:
             raise IntelUnavailable(f"Intel database {path} is unusable: {exc}") from exc
         return cls(conn, path)
+
+    @classmethod
+    def open_readonly(cls, path: Path) -> IntelStore:
+        """Open an existing database for reading only.
+
+        A missing, corrupt or foreign file raises ``IntelUnavailable``; nothing is ever created.
+        The connection may be used from another thread (one at a time), because tools are
+        sometimes driven from a worker thread.
+        """
+        if not path.is_file():
+            raise IntelUnavailable(f"No intel database at {path}; run 'gva intel update'.")
+        try:
+            conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False)
+            conn.execute("PRAGMA query_only=ON")
+            tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        except sqlite3.DatabaseError as exc:
+            raise IntelUnavailable(f"Intel database {path} is unusable: {exc}") from exc
+        missing = sorted(REQUIRED_TABLES - tables)
+        if missing:
+            conn.close()
+            raise IntelUnavailable(f"Intel database {path} is incomplete (missing {', '.join(missing)}).")
+        return cls(conn, path, readonly=True)
 
     def close(self) -> None:
         self.conn.close()
@@ -108,8 +156,13 @@ class IntelStore:
         return max(cur.rowcount, 0)
 
     def record_snapshot(self, source: str, snap: Snapshot) -> None:
+        """Store the snapshot record, plus the ``<source>_fetched`` stamp ``LocalIntel`` reads for its age."""
         self.conn.execute(
             "INSERT OR REPLACE INTO meta(key, value) VALUES(?, ?)", (SNAPSHOT_PREFIX + source, snap.model_dump_json())
+        )
+        self.conn.execute(
+            "INSERT OR REPLACE INTO meta(key, value) VALUES(?, ?)",
+            (source + FETCHED_SUFFIX, repr(snap.fetched_at.timestamp())),
         )
 
     def snapshot(self, source: str) -> Snapshot | None:
