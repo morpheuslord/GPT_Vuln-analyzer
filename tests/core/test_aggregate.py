@@ -499,6 +499,13 @@ def test_identifiers_extracted_from_claim_text() -> None:
 def test_identifiers_drop_trailing_punctuation_and_stay_within_one_string() -> None:
     texts = ["Upgrade to cpe:2.3:a:f5:nginx:1.25.0:*:*:*:*:*:*:*.", "See CVE-2024-1234,", "CVE-", ""]
     found = Aggregator.identifiers_in(texts)
-    assert found == {("cpe", "cpe:2.3:a:f5:nginx:1.25.0:*:*:*:*:*:*:*"), ("cve", "CVE-2024-1234")}
+    assert found == {("cpe", "CPE:2.3:A:F5:NGINX:1.25.0:*:*:*:*:*:*:*"), ("cve", "CVE-2024-1234")}
     # Two strings are never read as one, so no identifier is stitched together across them.
     assert Aggregator.identifiers_in(["CVE-2024", "-1234"]) == frozenset()
+
+
+def test_identifiers_read_loose_spellings_the_way_the_validator_does() -> None:
+    found = Aggregator.identifiers_in(["see CVE 2021 41773 and cwe-079", "ＣＶＥ-2024-1234"])
+    assert ("cve", "CVE-2021-41773") in found
+    assert ("cwe", "CWE-79") in found
+    assert ("cve", "CVE-2024-1234") in found

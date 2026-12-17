@@ -75,8 +75,6 @@ class Aggregator:
     # Two titles name the same issue when this share of their words overlaps.
     SIMILARITY = 0.6
     _WORD = re.compile(r"[a-z0-9]+")
-    # Punctuation that ends a sentence, never an identifier.
-    _TRAILING = ".,;)]}'\""
     # When one provider says several things about a finding, its strongest stance is shown.
     _STANCE_RANK: ClassVar[dict[Stance, int]] = {Stance.DISPUTE: 0, Stance.REFINE: 1, Stance.AGREE: 2, Stance.ADD: 3}
 
@@ -97,17 +95,14 @@ class Aggregator:
     def identifiers_in(cls, texts: Iterable[str]) -> frozenset[tuple[str, str]]:
         """Every (kind, identifier) in ``texts``, matched within one string at a time.
 
-        Trailing punctuation is dropped (a CPE at the end of a sentence keeps no full stop),
-        the same way the claim validator reads identifiers. CVE and CWE IDs are upper-cased so
-        the same ID written two ways counts once.
+        Each string is read exactly the way the claim validator reads it, so one ID written
+        two ways ("CVE 2021 41773", "cwe-079") counts once, in its canonical upper-case form,
+        and the pipeline's check against the evidence and intel sees the same spelling.
         """
         found: set[tuple[str, str]] = set()
         for text in texts:
-            for kind, pattern in ClaimValidator.IDENTIFIER_PATTERNS.items():
-                for match in pattern.finditer(text):
-                    value = match.group(0).rstrip(cls._TRAILING)
-                    if value:
-                        found.add((kind, value.upper() if kind in ("cve", "cwe") else value))
+            if text:
+                found |= ClaimValidator.identifiers_in(text)
         return frozenset(found)
 
     def labels(self, providers: Iterable[str]) -> dict[str, str]:
