@@ -261,7 +261,8 @@ class GvaTuiApp(App[None]):
             self.notify(message, severity="warning", markup=False)
         self.ledger.load(result)
         self.query_one(DiffView).load(result.name, self.diff)
-        self.progress.finish(result)
+        show, samples = self.backend.coverage_display()
+        self.progress.finish(result, coverage=show, samples=samples)
 
     def _can_retry_with_mfa(self, request: LaunchRequest) -> bool:
         """A run that stopped for a prompt is worth asking again only if the code can reach it."""
