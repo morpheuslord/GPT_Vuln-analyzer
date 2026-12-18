@@ -18,25 +18,25 @@ import logging
 import sys
 from datetime import UTC, datetime
 from importlib.metadata import entry_points
-from pathlib import Path
-from typing import Annotated, Any
+from pathlib import Path, PurePath
+from typing import Annotated, Any, get_args
 
 import typer
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, SecretStr, ValidationError
 from typer.core import TyperGroup
 
 from gva import __version__
 from gva.core.findings import FindingSet, Ledger, ReconciliationState, Severity
 from gva.core.results import Diff, RunResult
 from gva.core.run import EventBus, Runner
-from gva.core.tool import registry
+from gva.core.tool import ToolSpec, registry
 from gva.errors import ConfigError, ExitCode, GVAError, PromptRequired, ScopeViolation, ToolUnavailable
 from gva.interfaces.cli import serve
 from gva.interfaces.cli.console import Console
 from gva.interfaces.cli.coverage import CoverageOption, CoveragePrinter
 from gva.interfaces.cli.progress import ProgressOption, ProgressPrinter, VerboseOption
 from gva.report import get_writer
-from gva.scope import Scope, ScopeGuard
+from gva.scope import SafetyTier, Scope, ScopeGuard
 from gva.settings import LLMMode, ProgressMode, Settings, load_settings
 from gva.store.findings_db import FindingsDB
 
@@ -196,14 +196,17 @@ class ScanRun:
             get_writer(fmt)
         if fail_on is not None:
             self.threshold = _parse_severity(fail_on)
+        # A passive tool whose primary input is a local file or a secret (a capture, a log folder, a token)
+        # takes --target as that input, not as a network target: it needs no scope and must not be echoed.
+        local = target is not None and self._local_primary(spec)
         if scope is not None:
             chosen = Scope.from_file(scope)
-        elif target is not None:
+        elif target is not None and not local:
             chosen = Scope.single_target(target)
         else:
             chosen = Scope.passive_only()
         self.guard = ScopeGuard(chosen, allow_intrusive_flag=allow_intrusive)
-        if target is not None:
+        if target is not None and not local:
             self.guard.check_target(target)
 
     @staticmethod
@@ -218,6 +221,17 @@ class ScanRun:
                 raise ConfigError(f"--input {key!r} given more than once")
             parsed[key] = value
         return parsed
+
+    def _local_primary(self, spec: ToolSpec) -> bool:
+        """True for a passive tool whose primary input is a path or a secret rather than a network target."""
+        if spec.tier != SafetyTier.PASSIVE:
+            return False
+        for field in spec.input_model.model_fields.values():
+            extra = field.json_schema_extra
+            if isinstance(extra, dict) and extra.get("primary"):
+                kinds = {field.annotation, *get_args(field.annotation)}
+                return any(isinstance(k, type) and issubclass(k, (PurePath, SecretStr)) for k in kinds)
+        return False
 
     def _primary_field(self, model: type[BaseModel]) -> str:
         """The input field marked ``primary``; ``--target`` fills it."""
@@ -382,7 +396,8 @@ def scan_command(
     """Run one tool and report its findings.
 
     ``--target`` fills the input field marked ``primary`` and, without ``--scope``, builds
-    ``Scope.single_target``. The run is recorded in the findings database; the exit code is
+    ``Scope.single_target``; for a passive tool whose primary input is a file or a token it is
+    only that input, never a scope. The run is recorded in the findings database; the exit code is
     ``FINDINGS`` when new findings (diffed against the last run of this tool) pass the gate.
     Prompts happen only when stdin is a TTY.
     """

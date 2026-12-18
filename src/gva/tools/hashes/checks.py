@@ -6,8 +6,9 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
-from gva.core.evidence import DeterministicReport, DetFinding, Fact, Severity
+from gva.core.evidence import Coverage, DeterministicReport, DetFinding, Fact, Severity
 from gva.core.tool import RawObservation
+from gva.tools import coverage_words as words
 from gva.tools.hashes.observe import HashesObservation
 from gva.tools.hashes.profiles import SchemeCatalog, WeakAssessment
 
@@ -72,7 +73,76 @@ class HashReportBuilder:
             findings=findings,
             warnings=warnings,
             checks_skipped=skipped,
+            coverage=self.coverage(obs),
         )
+
+    @staticmethod
+    def coverage(obs: HashesObservation) -> Coverage:
+        """What was read: files, line counts, schemes recognised, lines skipped, lookups and matches.
+
+        Never a hash, salt, password or username: the sample lines name a line number and a scheme only.
+        """
+        items = []
+        schemes = Counter(h.candidate.scheme for h in obs.hashes)
+        parts: list[str] = []
+        if obs.file is not None:
+            items.append(words.item("hash file", f"{words.safe_label(obs.file)} ({words.size(obs.bytes_read)}, "
+                                                 f"{words.plural(obs.lines_read, 'line')})"))  # fmt: skip
+            items.append(words.item("hash entries read", words.count(obs.entries)))
+            items.append(words.item("hashes by type", words.mix(schemes)))
+            skipped = obs.unrecognised_count + obs.oversized + obs.over_limit
+            why = [f"{words.count(n)} {what}" for n, what in (
+                (obs.unrecognised_count, "unrecognised"), (obs.oversized, "over 4096 characters"),
+                (obs.over_limit, "over the entry limit"),
+            ) if n]  # fmt: skip
+            items.append(
+                words.item("lines skipped", f"{words.count(skipped)}" + (f" ({', '.join(why)})" if why else ""))
+            )
+            if obs.locked:
+                items.append(words.item("locked or disabled accounts", words.count(obs.locked)))
+            parts.append(
+                f"Read {words.plural(obs.entries, 'hash entry', 'hash entries')} from {words.safe_label(obs.file)}: "
+                f"{words.count(len(obs.hashes))} recognised ({words.mix(schemes, 4)}), "
+                f"{words.count(obs.unrecognised_count)} not recognised"
+            )
+        lookups = "no online lookups (hashes never leave this machine)"
+        if obs.audit_requested:
+            outcomes = [h.audit for h in obs.hashes if h.audit is not None]
+            audited = sum(1 for o in outcomes if not o.skipped_reason)
+            cracked = sum(1 for o in outcomes if o.cracked)
+            wordlist = words.safe_label(obs.audit_wordlist or "wordlist")
+            lookups = (
+                f"local wordlist audit with {wordlist}: {words.plural(obs.audit_tried, 'word')} tried "
+                f"against {words.plural(audited, 'hash', 'hashes')}"
+                + (f" ({words.count(len(outcomes) - audited)} could not be audited)" if len(outcomes) > audited else "")
+                + "; "
+                + lookups
+            )
+            items.append(words.item("lookups", lookups))
+            items.append(words.item("matches", f"{words.count(cracked)} found in the wordlist"))
+            parts.append(f"wordlist audit matched {words.count(cracked)}")
+        else:
+            items.append(words.item("lookups", "none: no wordlist audit requested; " + lookups))
+        if obs.passwords_file is not None:
+            items.append(words.item("password file", f"{words.safe_label(obs.passwords_file)} "
+                                                     f"({words.size(obs.password_bytes)}, "
+                                                     f"{words.plural(obs.password_lines, 'line')})"))  # fmt: skip
+            items.append(words.item("passwords rated", f"{words.count(len(obs.passwords))}"
+                                    + (f" ({words.count(obs.passwords_skipped)} over the limit)"
+                                       if obs.passwords_skipped else "")))  # fmt: skip
+            parts.append(f"rated {words.plural(len(obs.passwords), 'password')} "
+                         f"from {words.safe_label(obs.passwords_file)}")  # fmt: skip
+        sample = [
+            f"line {h.line_no}: {h.candidate.scheme}"
+            + "".join(f" {k}={v}" for k, v in sorted(h.candidate.params.items())[:3])
+            + (" (salted)" if h.candidate.salted else "")
+            for h in obs.hashes[:5]
+        ]
+        empty = None
+        if not obs.entries and not obs.passwords:
+            empty = "the input held no hash entries or passwords to check"
+        summary = "; ".join(parts) + "." if parts else ""
+        return Coverage(summary=summary[:600], items=items, sample=sample, empty_reason=empty)
 
     @staticmethod
     def _add(facts: list[Fact], findings: list[DetFinding], fact: Fact, finding: DetFinding) -> None:

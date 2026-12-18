@@ -22,12 +22,13 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from gva.core.evidence import DeterministicReport, DetFinding, Fact, Severity
+from gva.core.evidence import Coverage, DeterministicReport, DetFinding, Fact, Severity
 from gva.core.findings import Claim, Finding, FindingSet, ReconciliationState, VerificationStatus
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.errors import ConfigError
 from gva.intel.feeds.kev import CVE_RE
 from gva.scope import SafetyTier
+from gva.tools import coverage_words as words
 
 if TYPE_CHECKING:
     from gva.core.run import RunContext
@@ -281,7 +282,41 @@ class CorrelateTool(Tool[CorrelateInput]):
                 matched = [m for m in index[(kind, key)] if rule.relevant(m.rule_id)]
                 if matched and rule.satisfied(matched):
                     self._link(rule, key, matched, report)
+        report.coverage = self.coverage(data, index, report)
         return report
+
+    @staticmethod
+    def coverage(
+        data: CorrelationData, index: dict[tuple[str, str], list[Member]], report: DeterministicReport
+    ) -> Coverage:
+        """Findings received, the tools they came from, join keys found, rules evaluated and links made."""
+        members = CorrelateTool._unique(data.members)
+        received = len(data.members) + data.skipped + data.truncated
+        sources: dict[str, int] = {}
+        for member in members:
+            sources[member.tool] = sources.get(member.tool, 0) + 1
+        keys: dict[str, int] = {}
+        for kind, _ in index:
+            keys[kind] = keys.get(kind, 0) + 1
+        linked = {ref.rsplit(":", 1)[-1] for f in report.findings for ref in f.fact_refs}
+        left_out = f"{words.count(data.skipped)} without a rule id or unverified"
+        left_out += f", {words.count(data.truncated)} over the limit"
+        links = f"{words.count(len(report.findings))} linking {words.plural(len(linked), 'finding')}"
+        items = [
+            words.item("findings received", words.count(received)),
+            words.item("sources", words.mix(sources) if sources else "none"),
+            words.item("findings correlated", f"{words.count(len(members))} ({left_out})"),
+            words.item("join keys found", words.mix(keys) if keys else "none"),
+            words.item("correlation rules evaluated", words.count(len(data.rules))),
+            words.item("links made", links),
+        ]
+        summary = (
+            f"Received {words.plural(received, 'finding')} from {words.plural(len(sources), 'tool')}; correlated "
+            f"{words.count(len(members))} with {words.plural(len(data.rules), 'rule')} and made "
+            f"{words.plural(len(report.findings), 'link')}."
+        )
+        empty = None if received else "no findings were given to correlate"
+        return Coverage(summary=summary, items=items, empty_reason=empty)
 
     @staticmethod
     def _unique(members: list[Member]) -> list[Member]:

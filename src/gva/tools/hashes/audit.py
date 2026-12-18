@@ -24,6 +24,7 @@ from pydantic import BaseModel
 from gva.core.progress_thread import ThreadProgress
 from gva.errors import ConfigError
 from gva.tools.hashes.identify import HashCandidate, HashEntry
+from gva.tools.hashes.md4 import ntlm_hex
 from gva.tools.hashes.strength import Blocklist, NistPolicy, StrengthEstimator, StrengthFeatures, WordFile
 
 DIGESTS = frozenset({"md5", "sha1", "sha224", "sha256", "sha384", "sha512"})
@@ -65,8 +66,7 @@ class _DigestSet(_Matcher):
 
     def hits(self, word: bytes) -> list[int]:
         if self.algo == "ntlm":
-            utf16 = word.decode("utf-8", "replace").encode("utf-16le")
-            data = hashlib.new("md4", utf16, usedforsecurity=False).hexdigest()
+            data = ntlm_hex(word)
         else:
             data = getattr(hashlib, self.algo)(word, usedforsecurity=False).hexdigest()
         return self.table.get(data, [])
@@ -317,11 +317,6 @@ class WordlistAuditor:
     def _digest(
         index: int, entry: HashEntry, cand: HashCandidate, sets: dict[str, dict[str, list[int]]], out: list[_Matcher]
     ) -> str | None:
-        if cand.scheme == "ntlm":
-            try:
-                hashlib.new("md4", b"", usedforsecurity=False)
-            except ValueError:
-                return "this Python's OpenSSL has no MD4, which NTLM needs"
         digest = entry.raw.lower()
         if entry.salt is not None and cand.scheme != "ntlm":
             out.append(_Salted(index, cand.scheme, digest, entry.salt.encode()))

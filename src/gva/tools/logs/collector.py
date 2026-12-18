@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from gva.core.progress_thread import ThreadProgress, ThreadTask
 from gva.errors import GVAError
+from gva.tools.coverage_words import sample_line
 from gva.tools.logs.grouping import ActionGrouper
 from gva.tools.logs.inputs import LogsInput
 from gva.tools.logs.parsers import ParserSelector
@@ -52,6 +53,12 @@ class LogScan(BaseModel):
     groups: list[dict[str, object]] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     complete: bool = True
+    # For the report's coverage: how much was read, over what time, and a few redacted example lines.
+    chars_read: int = 0
+    unrecognised: int = 0  # lines no parser understood (kept as raw syslog-like text)
+    first_ts: float | None = None
+    last_ts: float | None = None
+    samples: list[str] = Field(default_factory=list)
 
 
 class LogRedactor:
@@ -94,6 +101,7 @@ class LogCollector:
 
     MAX_DIRS = 10_000
     GZIP_MAGIC = b"\x1f\x8b"
+    MAX_SAMPLES = 5
 
     def __init__(self, inputs: LogsInput, now: datetime, *, progress: ThreadProgress | None = None) -> None:
         self.inputs = inputs
@@ -111,6 +119,7 @@ class LogCollector:
         self._bytes = 0
         self._stopped = False
         self._memo: dict[str, tuple[str | None, str | None]] = {}
+        self._sample_kinds: set[tuple[str, str | None]] = set()
 
     def run(self) -> LogScan:
         """Read every file under the caps and fold every line in."""
@@ -262,6 +271,10 @@ class LogCollector:
         self.scan.format_mix[record.kind] = self.scan.format_mix.get(record.kind, 0) + 1
         self.scan.malformed += record.malformed
         self.scan.truncated_lines += record.truncated
+        self.scan.unrecognised += record.malformed and not record.truncated and record.program is None
+        if record.ts is not None and record.ts > 0:
+            self.scan.first_ts = record.ts if self.scan.first_ts is None else min(self.scan.first_ts, record.ts)
+            self.scan.last_ts = record.ts if self.scan.last_ts is None else max(self.scan.last_ts, record.ts)
         category: str | None = None
         known = True
         sample: str | None = None
@@ -272,7 +285,25 @@ class LogCollector:
             sample = record.message
         elif record.signature:
             sample = self.redactor.redact(record.signature)
+        self._keep_sample(record)
         self.grouper.add(record, category, known, sample)
+
+    def _keep_sample(self, record: LogRecord) -> None:
+        """Keep one short, redacted example per kind of record (format and program), up to ``MAX_SAMPLES``.
+
+        Built from parsed fields after redaction; the samples are shown to people and never sent to a model.
+        """
+        key = (record.kind, record.program)
+        if len(self.scan.samples) >= self.MAX_SAMPLES or key in self._sample_kinds:
+            return
+        self._sample_kinds.add(key)
+        if record.kind == "syslog":
+            head = " ".join(p for p in (record.host, f"{record.program}:" if record.program else None) if p)
+            text = f"{head} {record.message}" if head else record.message
+        else:
+            ends = f"{record.src_ip or '?'}:{record.src_port or '-'} -> {record.dst_ip or '?'}:{record.dst_port or '-'}"
+            text = f"{record.kind} {record.proto or ''} {ends} {record.signature or record.program or ''}"
+        self.scan.samples.append(sample_line(f"{record.source_file}:{record.line_no} {self.redactor.redact(text)}"))
 
     def _label(self, pattern: str) -> tuple[str | None, bool]:
         """Rule category for a pattern (or None) and whether the template is known at all."""
@@ -284,6 +315,7 @@ class LogCollector:
         return rule, label is not None
 
     def _finish(self) -> None:
+        self.scan.chars_read = self._bytes
         templates = self.miner.templates()
         self.progress.stage(f"logs: evaluating rules on {len(templates)} templates", templates=len(templates))
         labelled = 0

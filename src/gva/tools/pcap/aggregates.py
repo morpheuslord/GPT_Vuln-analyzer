@@ -57,6 +57,8 @@ class CaptureAggregates(BaseModel):
 
     packets: int = 0
     bytes: int = 0
+    file_name: str = ""
+    file_bytes: int = 0
     first_ts: float = 0.0
     last_ts: float = 0.0
     duration: float = 0.0

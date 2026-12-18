@@ -151,6 +151,8 @@ class CaptureReader:
 
         self._reset()
         path = self._check_path(self.inputs.path)
+        self.agg.file_name = self.inputs.path.name
+        self.agg.file_bytes = path.stat().st_size
         self.progress.stage(f"pcap: reading {path.name}", file=path.name)
         try:
             stream = CaptureStream(path, self.inputs.max_bytes)
