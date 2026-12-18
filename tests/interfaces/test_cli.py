@@ -4,6 +4,7 @@ the CLI is tested through ``build_runner`` and the small local fakes below."""
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -606,3 +607,126 @@ def test_report_bad_format_and_unknown_run(env: SimpleNamespace) -> None:
     _two_runs(env)
     assert invoke("report", "--run", "run-1", "-o", "pdf").exit_code == 2
     assert invoke("report", "--run", "missing").exit_code == 2
+
+
+class ProgressRunner(FakeRunner):
+    """A runner that reports progress on the run's bus, the way the real Runner and tools do."""
+
+    async def run_tool(self, name: str, inputs: Any, guard: Any, **kwargs: Any) -> RunResult:
+        from gva.core.progress import ProgressReporter
+        from gva.core.run import RunEvent
+
+        bus = kwargs["events"]
+        await bus.publish(RunEvent(run_id="run-1", kind="run_started", message=name))
+        reporter = ProgressReporter(bus, "run-1", min_interval=0.0)
+        await reporter.stage(f"{name}: collecting", stage="D")
+        async with reporter.task("hosts", 2, "hosts") as task:
+            await task.advance(item=f"{ESC}[31mevil.a.test")
+            await task.advance(item="[bold]b.test")
+        await reporter.warning("c.test timed out")
+        await bus.publish(RunEvent(run_id="run-1", kind="run_finished", message=name))
+        return await super().run_tool(name, inputs, guard, **kwargs)
+
+
+def _progress_scan(env: SimpleNamespace, *flags: str) -> Any:
+    FakeDB.stores = {}  # every run starts from the same history, so stdout is comparable
+    env.runner = ProgressRunner(lambda call: make_result([make_finding()]))
+    return invoke("scan", "echo", "--target", "a.test", *flags)
+
+
+def test_scan_progress_goes_to_stderr_and_stdout_is_unchanged(env: SimpleNamespace) -> None:
+    quiet_progress = _progress_scan(env, "--progress", "off")
+    shown = _progress_scan(env, "--progress", "plain")
+    assert shown.exit_code == 0, shown.output
+    assert shown.stdout == quiet_progress.stdout
+    assert "Open thing" in shown.stdout
+    err = shown.stderr
+    assert "echo: collecting" in err
+    assert "hosts: 0 hosts of 2 hosts (0%)" in err
+    assert "hosts: done, 2 hosts" in err
+    assert "warning: c.test timed out" in err
+    assert "finished echo in" in err
+    assert ESC not in err
+    assert "collecting" not in shown.stdout
+
+
+def test_scan_progress_auto_is_plain_when_not_a_terminal(env: SimpleNamespace) -> None:
+    result = _progress_scan(env)
+    assert result.exit_code == 0, result.output
+    assert "hosts: done, 2 hosts" in result.stderr
+    assert ESC not in result.stderr
+
+
+@pytest.mark.parametrize("flags", [("--progress", "off"), ("--quiet",), ("--quiet", "--progress", "plain", "-v")])
+def test_scan_progress_off_or_quiet_prints_none(env: SimpleNamespace, flags: tuple[str, ...]) -> None:
+    result = _progress_scan(env, *flags)
+    assert result.exit_code == 0, result.output
+    assert "collecting" not in result.output
+    assert "hosts" not in result.output
+
+
+def test_scan_progress_mode_from_env(env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GVA_PROGRESS__MODE", "off")
+    assert "collecting" not in _progress_scan(env).stderr
+    assert "collecting" in _progress_scan(env, "--progress", "plain").stderr  # the flag beats settings
+
+
+def test_scan_verbose_shows_findings_and_logs_then_cleans_up(env: SimpleNamespace) -> None:
+    class FindingRunner(ProgressRunner):
+        async def run_tool(self, name: str, inputs: Any, guard: Any, **kwargs: Any) -> RunResult:
+            from gva.core.run import RunEvent
+
+            logging.getLogger("gva.tools.echo").info("looked up %s", "a.test")
+            await kwargs["events"].publish(
+                RunEvent(
+                    run_id="run-1",
+                    kind="finding",
+                    message="Open thing",
+                    data={"finding": {"severity": "high", "subject": "a.test"}},
+                )
+            )
+            return await super().run_tool(name, inputs, guard, **kwargs)
+
+    gva_log = logging.getLogger("gva")
+    handlers, level = list(gva_log.handlers), gva_log.level
+    FakeDB.stores = {}
+    env.runner = FindingRunner(lambda call: make_result([make_finding()]))
+    plain = invoke("scan", "echo", "--target", "a.test", "--progress", "plain")
+    assert "finding HIGH" not in plain.stderr
+    assert "looked up" not in plain.stderr
+    verbose = invoke("scan", "echo", "--target", "a.test", "--progress", "plain", "-v")
+    assert verbose.exit_code == 0, verbose.output
+    assert "finding HIGH a.test: Open thing" in verbose.stderr
+    assert verbose.stderr.count("info gva.tools.echo: looked up a.test") == 1
+    assert "looked up" not in verbose.stdout
+    assert gva_log.handlers == handlers
+    assert gva_log.level == level
+
+
+def test_progress_options_on_every_long_command_without_short_option_clashes() -> None:
+    import typer
+
+    from gva.interfaces.cli import ingest, intel
+    from gva.interfaces.cli import run as run_cli
+
+    root = typer.Typer(rich_markup_mode=None)
+    root.command("scan")(cli.scan_command)
+    root.add_typer(ingest.app, name="ingest")
+    root.add_typer(intel.app, name="intel")
+    run_cli.register(root)
+    group: Any = typer.main.get_command(root)
+    ctx = group.context_class(group)
+
+    def command(*path: str) -> Any:
+        found = group
+        for name in path:
+            found = found.get_command(ctx, name)
+            assert found is not None, path
+        return found
+
+    for path in (("scan",), ("ingest",), ("run",), ("intel", "update")):
+        opts = [opt for param in command(*path).params for opt in param.opts + param.secondary_opts]
+        assert "--progress" in opts, path
+        assert "--verbose" in opts, path
+        assert opts.count("-v") == 1, path
+        assert len(opts) == len(set(opts)), (path, sorted(o for o in opts if opts.count(o) > 1))

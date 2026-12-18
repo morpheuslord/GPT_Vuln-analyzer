@@ -125,7 +125,11 @@ class ProgressPrinter:
         self._run_task: TaskID | None = None
         self._tasks: dict[str, TaskID] = {}
         self._last_line: dict[str, float] = {}
+        # Tasks whose final line was printed, with the counts it showed, so a repeated "done"
+        # event for the same count (reached its total, then closed) prints nothing new.
+        self._finished: dict[str, tuple[int, int | None]] = {}
         self._log_handler: logging.Handler | None = None
+        self._log_level: int | None = None
 
     # -- construction ---------------------------------------------------------------------
 
@@ -142,7 +146,10 @@ class ProgressPrinter:
     ) -> ProgressPrinter:
         """Flags beat settings: ``--quiet`` means off, ``--progress`` picks the mode, ``-v`` adds detail."""
         conf = getattr(settings, "progress", None)
-        chosen = ProgressMode(mode) if mode is not None else getattr(conf, "mode", ProgressMode.AUTO)
+        if mode is not None:
+            chosen = ProgressMode(mode.lower()) if isinstance(mode, str) else mode
+        else:
+            chosen = ProgressMode(getattr(conf, "mode", ProgressMode.AUTO))
         if quiet:
             chosen = ProgressMode.OFF
         return cls(
@@ -166,11 +173,15 @@ class ProgressPrinter:
         if not self.enabled:
             return
         self._started = self._clock()
-        if self.verbose and self._log_handler is None:
+        gva_log = logging.getLogger("gva")
+        # One console handler at a time: a second printer (a nested run) must not print every
+        # log line twice.
+        already = any(isinstance(h, _ConsoleLogHandler) for h in gva_log.handlers)
+        if self.verbose and self._log_handler is None and not already:
             self._log_handler = _ConsoleLogHandler(self)
-            gva_log = logging.getLogger("gva")
             gva_log.addHandler(self._log_handler)
             if gva_log.level == logging.NOTSET or gva_log.level > logging.INFO:
+                self._log_level = gva_log.level
                 gva_log.setLevel(logging.INFO)
         if self.mode is ProgressMode.BAR and self._bars is None:
             self._bars = Progress(
@@ -194,8 +205,13 @@ class ProgressPrinter:
             self._run_task = None
             self._tasks.clear()
         if self._log_handler is not None:
-            logging.getLogger("gva").removeHandler(self._log_handler)
+            gva_log = logging.getLogger("gva")
+            gva_log.removeHandler(self._log_handler)
             self._log_handler = None
+            # Put the level back, so one verbose command does not leave INFO logging switched on.
+            if self._log_level is not None:
+                gva_log.setLevel(self._log_level)
+                self._log_level = None
 
     def __enter__(self) -> ProgressPrinter:
         self.start()
@@ -290,14 +306,22 @@ class ProgressPrinter:
         key = f"{event.step_id or ''}/{event.provider or ''}/{task}"
         current = int(data.get("current") or 0)
         total = data.get("total")
-        unit = str(data.get("unit") or "")
+        # The unit is drawn by the count column, outside line(), so it is cleaned here.
+        unit = self._clean(data.get("unit") or "")[:24]
         item = data.get("item")
         done = bool(data.get("done"))
         label = f"{self._who(event)}{task}"
+        size = int(total) if isinstance(total, int | float) and not isinstance(total, bool) else None
+        if done:
+            if self._finished.get(key) == (current, size) and not event.message:
+                return
+            self._finished[key] = (current, size)
+        else:
+            self._finished.pop(key, None)
         if self._bars is not None:
-            self._draw_bar(key, label, current, total, unit, item, done, event.message)
+            self._draw_bar(key, label, current, size, unit, item, done, event.message)
             return
-        self._plain_progress(key, label, current, total, unit, item, done, event.message)
+        self._plain_progress(key, label, current, size, unit, item, done, event.message)
 
     def _describe_run(self, text: str) -> None:
         if self._bars is not None and self._run_task is not None:
@@ -308,7 +332,7 @@ class ProgressPrinter:
         key: str,
         label: str,
         current: int,
-        total: object,
+        size: int | None,
         unit: str,
         item: object,
         done: bool,
@@ -316,14 +340,13 @@ class ProgressPrinter:
     ) -> None:
         if self._bars is None:
             return
-        size = int(total) if isinstance(total, int | float) else None
         description = self._clean(label + (f" {item}" if item else ""))[:80]
         task_id = self._tasks.get(key)
         if task_id is None:
             task_id = self._bars.add_task(description, total=size, completed=current, unit=unit)
             self._tasks[key] = task_id
         else:
-            self._bars.update(task_id, description=description, total=size, completed=current)
+            self._bars.update(task_id, description=description, total=size, completed=current, unit=unit)
         if self.verbose and item and not done:
             self.line(f"{label}: {item}", "dim")
         if done:
@@ -336,13 +359,12 @@ class ProgressPrinter:
         key: str,
         label: str,
         current: int,
-        total: object,
+        size: int | None,
         unit: str,
         item: object,
         done: bool,
         message: str,
     ) -> None:
-        size = int(total) if isinstance(total, int | float) else None
         now = self._clock()
         last = self._last_line.get(key)
         due = last is None or self.verbose or now - last >= self.plain_interval
