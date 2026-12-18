@@ -19,6 +19,7 @@ from gva.tools.logs.records import LogRecord
 from gva.tools.logs.suppression import FalsePositiveList
 from gva.tools.logs.tool import LogsTool
 from tests.tools.logs.conftest import FakeQuarantine
+from tests.tools.progress_recorder import null_ctx
 
 
 def scan(path: Path, **kw: object) -> LogScan:
@@ -172,7 +173,7 @@ def test_suppression_cannot_hide_a_high_failed_login_burst() -> None:
 
 async def test_lookups_refuse_before_the_pack_is_built(fx: Path) -> None:
     tool = LogsTool()
-    raw = await tool.collect(LogsInput(path=fx / "syslog3164.log"), None)  # type: ignore[arg-type]
+    raw = await tool.collect(LogsInput(path=fx / "syslog3164.log"), null_ctx())  # type: ignore[arg-type]
     report = tool.analyse(raw)
     get_group, get_examples, _ = (t.function for t in tool.llm_tools(report, raw))
     assert get_group("g1").startswith("error")
@@ -181,7 +182,7 @@ async def test_lookups_refuse_before_the_pack_is_built(fx: Path) -> None:
 
 async def test_pack_subjects_carry_no_raw_keys(fx: Path) -> None:
     tool = LogsTool()
-    raw = await tool.collect(LogsInput(path=fx / "eve.json"), None)  # type: ignore[arg-type]
+    raw = await tool.collect(LogsInput(path=fx / "eve.json"), null_ctx())  # type: ignore[arg-type]
     report = tool.analyse(raw)
     pack, _ = tool.evidence_pack(report, raw, FakeQuarantine())  # type: ignore[arg-type]
     assert {f.subject for f in pack.facts} == {"input"}
@@ -189,4 +190,4 @@ async def test_pack_subjects_carry_no_raw_keys(fx: Path) -> None:
 
 async def test_unreadable_suppression_file_is_config_error(tmp_path: Path, fx: Path) -> None:
     with pytest.raises(ConfigError):
-        await LogsTool().collect(LogsInput(path=fx / "eve.json", suppression_file=tmp_path), None)  # type: ignore[arg-type]
+        await LogsTool().collect(LogsInput(path=fx / "eve.json", suppression_file=tmp_path), null_ctx())  # type: ignore[arg-type]

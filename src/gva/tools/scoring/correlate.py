@@ -215,25 +215,43 @@ class CorrelateTool(Tool[CorrelateInput]):
         findings = inputs.findings if inputs.findings is not None else ctx.findings_input
         if findings is None:
             raise ConfigError("correlate needs findings: use --findings FILE or --run ID.")
+        progress = ctx.progress
+        source = inputs.rules_file.name if inputs.rules_file is not None else "the shipped rules"
+        await progress.stage(f"correlate: loading correlation rules from {source}")
         rules = RuleBook.load(inputs.rules_file)
+        await progress.stage(
+            f"correlate: reading {len(findings.findings)} findings for {len(rules)} rules",
+            findings=len(findings.findings),
+            rules=len(rules),
+        )
         members: list[Member] = []
         skipped = 0
-        for finding in findings.findings:
-            if not finding.rule_id or finding.state in self.IGNORED_STATES:
-                skipped += 1
-                continue
-            members.append(
-                Member(
-                    fingerprint=finding.fingerprint[:64],
-                    tool=finding.tool[:64],
-                    subject=finding.subject[:2048],
-                    rule_id=finding.rule_id[:120],
-                    severity=finding.severity,
-                    cves=[c for c in finding.cves[:50] if CVE_RE.match(c)],
+        async with progress.task("findings", len(findings.findings), "findings") as task:
+            for finding in findings.findings:
+                # Tool and rule only: a subject can be a full URL, so it is never shown.
+                label = f"{finding.tool[:64]}:{(finding.rule_id or 'no rule')[:120]}"
+                if not finding.rule_id or finding.state in self.IGNORED_STATES:
+                    skipped += 1
+                    await task.advance(item=label)
+                    continue
+                members.append(
+                    Member(
+                        fingerprint=finding.fingerprint[:64],
+                        tool=finding.tool[:64],
+                        subject=finding.subject[:2048],
+                        rule_id=finding.rule_id[:120],
+                        severity=finding.severity,
+                        cves=[c for c in finding.cves[:50] if CVE_RE.match(c)],
+                    )
                 )
-            )
+                await task.advance(item=label)
+            await task.done(f"{len(members)} kept, {skipped} without a rule id or unverified")
         members = self._unique(members)  # sorted and deduplicated, so a cut never depends on input order
         truncated = max(len(members) - MAX_FINDINGS, 0)
+        if truncated:
+            await progress.warning(
+                f"correlate: only the first {MAX_FINDINGS} findings are correlated; {truncated} left out"
+            )
         data = CorrelationData(members=members[:MAX_FINDINGS], rules=rules, skipped=skipped, truncated=truncated)
         return RawObservation(
             tool=self.spec.name,

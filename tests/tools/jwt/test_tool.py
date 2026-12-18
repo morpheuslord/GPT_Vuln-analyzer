@@ -13,8 +13,9 @@ from gva.core.tool import RawObservation
 from gva.scope import SafetyTier
 from gva.tools.jwt.models import JwtInput
 from gva.tools.jwt.tool import JwtTool
-from tests.tools.fakes import FakeContext, FakeQuarantine
+from tests.tools.fakes import FakeQuarantine
 from tests.tools.jwt.tokens import b64, make_jwe, make_token
+from tests.tools.progress_recorder import null_ctx
 
 FUTURE = 4_102_444_800
 GOOD = {"iss": "i", "aud": "a", "sub": "s", "exp": FUTURE}
@@ -22,7 +23,7 @@ GOOD = {"iss": "i", "aud": "a", "sub": "s", "exp": FUTURE}
 
 async def observe(token: str, **kw: Any) -> tuple[JwtTool, RawObservation]:
     tool = JwtTool()
-    return tool, await tool.collect(JwtInput(token=token, **kw), FakeContext())  # type: ignore[arg-type]
+    return tool, await tool.collect(JwtInput(token=token, **kw), null_ctx())  # type: ignore[arg-type]
 
 
 def claim(title: str = "t", refs: list[str] | None = None, reasoning: str = "") -> Claim:

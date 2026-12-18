@@ -19,6 +19,7 @@ from typing import IO
 
 from pydantic import BaseModel, Field
 
+from gva.core.progress_thread import ThreadProgress, ThreadTask
 from gva.errors import GVAError
 from gva.tools.logs.grouping import ActionGrouper
 from gva.tools.logs.inputs import LogsInput
@@ -94,8 +95,12 @@ class LogCollector:
     MAX_DIRS = 10_000
     GZIP_MAGIC = b"\x1f\x8b"
 
-    def __init__(self, inputs: LogsInput, now: datetime) -> None:
+    def __init__(self, inputs: LogsInput, now: datetime, *, progress: ThreadProgress | None = None) -> None:
         self.inputs = inputs
+        # Progress shows file names and counts; line text never leaves the collector this way.
+        self.progress = progress or ThreadProgress()
+        self._line_task: ThreadTask | None = None
+        self._record_task: ThreadTask | None = None
         self.now = now
         self.redactor = LogRedactor()
         self.classifier = TemplateClassifier()
@@ -109,11 +114,28 @@ class LogCollector:
 
     def run(self) -> LogScan:
         """Read every file under the caps and fold every line in."""
+        progress = self.progress
         self.cache.load()
-        for path in self._discover():
-            self._read_file(path)
-            if self._stopped:
-                break
+        root = self.inputs.path
+        progress.stage(f"logs: finding files in {root.name or root}", path=root.name or str(root))
+        paths = self._discover()
+        progress.stage(f"logs: reading {len(paths)} files", files=len(paths))
+        with (
+            progress.task("files", len(paths), "files") as files,
+            progress.task("lines", None, "lines") as lines,
+            progress.task("records", None, "records") as records,
+        ):
+            self._line_task, self._record_task = lines, records
+            try:
+                for path in paths:
+                    self._read_file(path)
+                    files.advance(item=path.name)
+                    if self._stopped:
+                        break
+            finally:
+                self._line_task = self._record_task = None
+            lines.done(f"{self.scan.truncated_lines} cut short" if self.scan.truncated_lines else "")
+            records.done(f"{self.scan.malformed} malformed" if self.scan.malformed else "")
         self._finish()
         return self.scan
 
@@ -158,6 +180,7 @@ class LogCollector:
     def _warn(self, text: str) -> None:
         if len(self.scan.warnings) < 50:
             self.scan.warnings.append(text)
+            self.progress.warning(f"logs: {text}")
 
     def _cap(self, text: str) -> None:
         self.scan.complete = False
@@ -198,6 +221,8 @@ class LogCollector:
                 self.scan.lines -= 1
                 self._stop(f"max_lines ({self.inputs.max_lines}) reached; later lines were not read")
                 return
+            if self._line_task is not None:
+                self._line_task.set(self.scan.lines)
             yield chunk
 
     def _count_bytes(self, n: int) -> bool:
@@ -232,6 +257,8 @@ class LogCollector:
 
     def _fold(self, record: LogRecord) -> None:
         self.scan.records += 1
+        if self._record_task is not None:
+            self._record_task.set(self.scan.records)
         self.scan.format_mix[record.kind] = self.scan.format_mix.get(record.kind, 0) + 1
         self.scan.malformed += record.malformed
         self.scan.truncated_lines += record.truncated
@@ -257,17 +284,27 @@ class LogCollector:
         return rule, label is not None
 
     def _finish(self) -> None:
-        for t in self.miner.templates():
-            rule = self.classifier.classify(t.pattern)
-            cached = self.cache.known(t.template_id)
-            t = t.model_copy(update={"examples": [self.redactor.redact(e) for e in t.examples]})
-            if rule:
-                self.scan.templates.append(LabelledTemplate(template=t, category=rule, label_source="rule"))
-            elif cached:
-                self.scan.templates.append(
-                    LabelledTemplate(template=t, category=cached.category, label_source=cached.source)
-                )
-            else:
-                self.scan.templates.append(LabelledTemplate(template=t))
+        templates = self.miner.templates()
+        self.progress.stage(f"logs: evaluating rules on {len(templates)} templates", templates=len(templates))
+        labelled = 0
+        with self.progress.task("templates", len(templates), "templates") as task:
+            for t in templates:
+                rule = self.classifier.classify(t.pattern)
+                cached = self.cache.known(t.template_id)
+                t = t.model_copy(update={"examples": [self.redactor.redact(e) for e in t.examples]})
+                if rule:
+                    self.scan.templates.append(LabelledTemplate(template=t, category=rule, label_source="rule"))
+                elif cached:
+                    self.scan.templates.append(
+                        LabelledTemplate(template=t, category=cached.category, label_source=cached.source)
+                    )
+                else:
+                    self.scan.templates.append(LabelledTemplate(template=t))
+                labelled += bool(rule or cached)
+                task.advance()
+            task.done(f"{labelled} labelled")
+        self.progress.stage("logs: grouping actions")
         self.scan.groups = [g.model_dump(mode="json") for g in self.grouper.groups()]
         self.scan.warnings.extend(self.cache.warnings)
+        for text in self.cache.warnings:
+            self.progress.warning(f"logs: {text}")

@@ -6,6 +6,7 @@ from gva.core.evidence import DeterministicReport, Fact, Severity
 from gva.errors import ConfigError
 from gva.tools.hashes.evidence import HashEvidenceBuilder
 from gva.tools.hashes.tool import HashesInput, HashesTool
+from tests.tools.progress_recorder import null_ctx
 
 BCRYPT_LOW = "$2b$08$" + "a" * 53
 
@@ -16,7 +17,7 @@ def md5(text: str) -> str:
 
 async def run(**kwargs):
     tool = HashesTool()
-    raw = await tool.collect(HashesInput(**kwargs), None)
+    raw = await tool.collect(HashesInput(**kwargs), null_ctx())
     return tool, raw, tool.analyse(raw)
 
 

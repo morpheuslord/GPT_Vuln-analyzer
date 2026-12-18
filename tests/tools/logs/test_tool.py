@@ -13,8 +13,9 @@ from gva.tools.logs.collector import LogsError
 from gva.tools.logs.inputs import LogsInput
 from gva.tools.logs.tool import LogsTool
 from tests.tools.logs.conftest import FakeQuarantine
+from tests.tools.progress_recorder import null_ctx
 
-CTX: RunContext = None  # type: ignore[assignment]  # collect never touches the context
+CTX: RunContext = null_ctx()  # type: ignore[assignment]  # collect only reports progress through it
 
 
 async def run(path: Path, **kw: object):

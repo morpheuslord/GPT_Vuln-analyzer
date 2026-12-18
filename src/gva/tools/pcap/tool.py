@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack, Fact
+from gva.core.progress_thread import ThreadProgress
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.scope import SafetyTier
 from gva.tools.pcap.aggregates import CaptureAggregates, PayloadSample
@@ -57,8 +57,16 @@ class PcapTool(Tool[PcapInput]):
 
     async def collect(self, inputs: PcapInput, ctx: RunContext) -> RawObservation:
         # Loading Scapy and reading the file both block, so neither runs on the event loop.
-        agg, samples = await asyncio.to_thread(lambda: CaptureReader(inputs).read())
+        progress = ThreadProgress(ctx.progress)
+        agg, samples = await progress.run(lambda: CaptureReader(inputs, progress=progress).read())
         services = {c.conv_id: c.service for c in agg.conversations}
+        await ctx.progress.stage(
+            f"pcap: read {agg.packets} packets in {len(agg.conversations)} flows; "
+            f"checking {len(samples)} payload samples for cleartext credentials",
+            packets=agg.packets,
+            flows=len(agg.conversations),
+            samples=len(samples),
+        )
         hits = self.detector.scan(samples, services)
         masked = self.detector.mask_samples(samples, hits)  # the unmasked bytes go no further than this line
         by_conv: dict[str, list[PayloadSample]] = {}

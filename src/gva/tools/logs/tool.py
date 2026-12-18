@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack, Fact
+from gva.core.progress_thread import ThreadProgress
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.scope import SafetyTier
 from gva.tools.logs.checks import LogChecks
@@ -58,9 +58,15 @@ class LogsTool(Tool[LogsInput]):
         suppression_file = inputs.suppression_file
         suppression_text = FalsePositiveList.read_user_file(suppression_file) if suppression_file else None
         fps = FalsePositiveList(user_text=suppression_text)  # a bad rule file fails here, before any reading
-        collector = LogCollector(inputs, datetime.now(UTC))
-        scan = await asyncio.to_thread(collector.run)
+        progress = ThreadProgress(ctx.progress)
+        collector = LogCollector(inputs, datetime.now(UTC), progress=progress)
+        scan = await progress.run(collector.run)
         self._cache = collector.cache
+        await ctx.progress.stage(
+            f"logs: scoring {len(scan.groups)} action groups from {scan.records} records",
+            groups=len(scan.groups),
+            records=scan.records,
+        )
         checks = LogChecks(scan, fps)
         untrusted: dict[str, str] = {}
         for group, _ in checks.ranked_groups()[: LogChecks.MAX_GROUP_FACTS]:

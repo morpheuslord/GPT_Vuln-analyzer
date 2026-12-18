@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self
@@ -11,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack
 from gva.core.findings import Claim, VerificationStatus
+from gva.core.progress_thread import ThreadProgress
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.scope import SafetyTier
 from gva.tools.hashes.checks import HashReportBuilder
@@ -61,7 +61,9 @@ class HashesTool(Tool[HashesInput]):
         self._evidence = HashEvidenceBuilder()
 
     async def collect(self, inputs: HashesInput, ctx: RunContext) -> RawObservation:
-        observation = await asyncio.to_thread(HashCollector().run, inputs)
+        # Reading and rating run in a worker thread; progress carries counts and file names only.
+        progress = ThreadProgress(ctx.progress)
+        observation = await progress.run(lambda: HashCollector().run(inputs, progress=progress))
         source = observation.file or observation.passwords_file or "input"
         return RawObservation(
             tool="hashes",
