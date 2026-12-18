@@ -24,6 +24,10 @@ from pydantic import BaseModel, Field
 
 WILDCARD = "<*>"
 OVERFLOW_PATTERN = "<overflow>"
+# Tokens that are plainly values: numbers, IPs, ports, times and the like (digits with punctuation, no letters).
+NUMERIC_TOKEN = re.compile(r"^[^A-Za-z]*\d[^A-Za-z]*$")
+# Hex runs with a digit in them: hashes, UUIDs, MACs, IPv6 addresses.
+HEX_TOKEN = re.compile(r"^(?=.*\d)[0-9A-Fa-f:.-]{6,}$")
 
 
 class Template(BaseModel):
@@ -56,7 +60,8 @@ class TemplateMiner:
     def __init__(
         self, depth: int = 4, sim_threshold: float = 0.5, max_children: int = 100, max_templates: int = 5_000
     ) -> None:
-        self.prefix_len = max(1, depth - 2)
+        # As in Drain, the root, the length layer and the leaf take three levels of the depth.
+        self.prefix_len = max(1, depth - 3)
         self.sim_threshold = sim_threshold
         self.max_children = max_children
         self.max_templates = max_templates
@@ -67,7 +72,9 @@ class TemplateMiner:
 
     @staticmethod
     def _mask(token: str) -> str:
-        return WILDCARD if any(ch.isdigit() for ch in token) or token.startswith(("0x", "/")) else token
+        """Values become wildcards up front; words that merely hold a digit (``ssh2``, ``http2``) stay."""
+        is_value = NUMERIC_TOKEN.match(token) or HEX_TOKEN.match(token) or token.startswith(("0x", "/"))
+        return WILDCARD if is_value else token
 
     def add(self, message: str, line_no: int = 0) -> int:
         """Place one message in a template and return the template's cluster index."""

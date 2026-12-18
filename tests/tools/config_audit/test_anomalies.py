@@ -138,7 +138,9 @@ def test_anomalies_found_before_the_budget_ran_out_are_kept():
 
 
 def test_piece_budget_is_reported_not_raised():
-    holes = "\n".join(f"-A INPUT -p tcp --dport {n * 2} -j DROP" for n in range(60))
+    # Holes in one dimension merge into a single multi-range box, so each hole pairs a source with a port
+    # to make the later ACCEPT rule break into many fragments.
+    holes = "\n".join(f"-A INPUT -p tcp -s 10.0.{n}.0/24 --dport {n * 2} -j DROP" for n in range(60))
     result = analyse(holes + "\n-A INPUT -p tcp -j ACCEPT", max_pieces=5)
     assert any("too many fragments" in s for s in result.skipped)
 

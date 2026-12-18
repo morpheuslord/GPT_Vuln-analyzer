@@ -11,6 +11,8 @@ from gva.scope import ScopeRules
 from gva.tools.geo.models import AsnInfo
 
 CGNAT = ipaddress.ip_network("100.64.0.0/10")
+# "This network" (RFC 1122). Python 3.13 lists it as private, but it is never a real host.
+THIS_NETWORK = ipaddress.ip_network("0.0.0.0/8")
 DEFAULT_RANGES = Path(__file__).with_name("ranges.toml")
 _LABEL_SPLIT = re.compile(r"[.\-_]+")
 
@@ -39,10 +41,17 @@ class RangeClassifier:
         for address in dict.fromkeys((inner, ip)):
             if address.is_loopback:
                 return ["loopback"]
-            if (address.is_private and not address.is_link_local) or address in CGNAT:
-                return ["private"]
-            if address.is_link_local or address.is_multicast or address.is_unspecified or address.is_reserved:
+            # Reserved goes first: since Python 3.13 is_private also covers 0.0.0.0/8 and 240.0.0.0/4.
+            if (
+                address.is_link_local
+                or address.is_multicast
+                or address.is_unspecified
+                or address.is_reserved
+                or address in THIS_NETWORK
+            ):
                 return ["reserved"]
+            if address.is_private or address in CGNAT:
+                return ["private"]
         if not (inner.is_global and ip.is_global):
             return ["reserved"]
         return []
