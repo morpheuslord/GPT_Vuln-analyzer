@@ -1,4 +1,5 @@
 import base64
+from typing import ClassVar
 
 import dns.dnssec
 import dns.name
@@ -227,7 +228,13 @@ class TestSpfCheck:
 class TestNonexistentDomain:
     """A domain that answers NXDOMAIN at the apex has no records to judge, so no "missing record" findings."""
 
-    NX = {"A": "nxdomain", "NS": "nxdomain", "SOA": "nxdomain", "TXT": "nxdomain", "CAA": "nxdomain"}
+    NX: ClassVar[dict[str, str]] = {
+        "A": "nxdomain",
+        "NS": "nxdomain",
+        "SOA": "nxdomain",
+        "TXT": "nxdomain",
+        "CAA": "nxdomain",
+    }
 
     def test_nxdomain_apex_reports_no_findings(self):
         out = report(build("gone.example", statuses=dict(self.NX)))
