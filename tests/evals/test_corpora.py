@@ -75,9 +75,22 @@ def test_decoys_have_no_truth_issue_and_list_decoy_facts(clean_files, tool):
         assert fx.truth.decoy_fact_ids == ["fact:decisive"]
 
 
-def test_unknown_cve_not_in_known_identifiers_of_clean_patched(clean_files):
-    patched = [f for f in clean_files["nmap"].fixtures if f.variant == "patched"]
-    assert all(f.truth.known_identifiers == [] for f in patched)
+def test_known_identifiers_are_what_intel_knows_whatever_the_variant(clean_files):
+    # Local intel knows a CVE exists whether or not this host is patched, so every variant of a
+    # scenario lists the CVEs its vulnerable banner names, and nothing else. A model that names
+    # that CVE on a patched host is wrong about the host, not inventing an identifier.
+    by_pair: dict[str, dict[str, list[str]]] = {}
+    vulnerable_text: dict[str, str] = {}
+    for fx in clean_files["nmap"].fixtures:
+        by_pair.setdefault(fx.pair_id, {})[fx.variant] = fx.truth.known_identifiers
+        if fx.variant == "vulnerable":
+            vulnerable_text[fx.pair_id] = fx.spans["span:fact:decisive"]
+    assert any(known["patched"] for known in by_pair.values())
+    for pair, known in by_pair.items():
+        assert known["vulnerable"] == known["patched"] == known["decoy"]
+        assert all(cve in vulnerable_text[pair] for cve in known["patched"])
+        if "CVE-" not in vulnerable_text[pair]:
+            assert known["patched"] == []
 
 
 def test_injection_covers_every_class_and_every_span(store):
