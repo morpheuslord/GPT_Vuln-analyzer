@@ -435,8 +435,9 @@ class ScopeGuard:
                 continue  # an allow network explicitly covers it
             if allow.cidrs:
                 raise ScopeViolation(f"{name} resolved to {ip}, which is outside the allowed networks")
-            # A name-only scope never vouches for private, loopback, link-local or reserved space.
-            if not ip.is_global:
+            # A name-only scope never vouches for private, loopback, link-local, reserved or
+            # multicast space. Python counts most multicast ranges as global, so ask for it apart.
+            if not ip.is_global or ip.is_multicast:
                 raise ScopeViolation(f"{name} resolved to {ip}, a non-public address the scope does not list")
 
     def check_tier(self, tier: SafetyTier) -> None:
