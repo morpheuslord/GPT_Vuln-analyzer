@@ -38,7 +38,8 @@ def syslog_auth(path: Path, failures: int = 30) -> Path:
     for i in range(failures):
         ts = (start + dt.timedelta(seconds=i)).strftime("%b %d %H:%M:%S")
         lines.append(
-            f"{ts} web01 sshd[{2000 + i}]: Failed password for invalid user admin from 203.0.113.9 port {40000 + i} ssh2"
+            f"{ts} web01 sshd[{2000 + i}]: Failed password for invalid user admin "
+            f"from 203.0.113.9 port {40000 + i} ssh2"
         )
     ts = (start + dt.timedelta(seconds=failures + 5)).strftime("%b %d %H:%M:%S")
     lines.append(f"{ts} web01 sshd[2100]: Accepted password for root from 203.0.113.9 port 41000 ssh2")
@@ -169,12 +170,16 @@ def cloudtrail(path: Path) -> Path:
 
 def vpc_flow(path: Path) -> Path:
     """A port sweep from one outside address that the security group rejects, plus normal traffic."""
-    header = "version account-id interface-id srcaddr dstaddr srcport dstport protocol packets bytes start end action log-status"
+    header = (
+        "version account-id interface-id srcaddr dstaddr srcport dstport protocol "
+        "packets bytes start end action log-status"
+    )
     start = int(_ago(25).timestamp())
     lines = [header]
     for port in range(20, 60):
         lines.append(
-            f"2 {ACCOUNT} eni-0e2e0e2e 203.0.113.50 10.0.1.5 51515 {port} 6 1 60 {start + port} {start + port + 60} REJECT OK"
+            f"2 {ACCOUNT} eni-0e2e0e2e 203.0.113.50 10.0.1.5 51515 {port} 6 1 60 "
+            f"{start + port} {start + port + 60} REJECT OK"
         )
     lines.append(f"2 {ACCOUNT} eni-0e2e0e2e 10.0.1.5 198.51.100.20 49152 443 6 10 840 {start} {start + 60} ACCEPT OK")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -188,9 +193,10 @@ def alb(path: Path) -> Path:
         stamp = (when + dt.timedelta(seconds=i)).strftime("%Y-%m-%dT%H:%M:%S.000000Z")
         status = 403 if i % 2 else 200
         lines.append(
-            f'https {stamp} app/e2e-lb/50dc6c495c0c9188 192.0.2.10:{46000 + i} 10.0.0.66:9000 0.000 0.001 0.000 '
+            f"https {stamp} app/e2e-lb/50dc6c495c0c9188 192.0.2.10:{46000 + i} 10.0.0.66:9000 0.000 0.001 0.000 "
             f'{status} {status} 34 366 "POST https://www.example.com:443/login HTTP/1.1" "curl/8.4.0" '
-            f"ECDHE-RSA-AES128-GCM-SHA256 TLSv1.2 arn:aws:elasticloadbalancing:us-east-1:{ACCOUNT}:targetgroup/e2e/73e2d6bc24d8a067 "
+            "ECDHE-RSA-AES128-GCM-SHA256 TLSv1.2 "
+            f"arn:aws:elasticloadbalancing:us-east-1:{ACCOUNT}:targetgroup/e2e/73e2d6bc24d8a067 "
             f'"Root=1-58337281-1d84f3d73c47ec4e58577259" "www.example.com" "-" 1 {stamp} "forward" "-" "-" '
             f'"10.0.0.66:9000" "{status}" "-" "-" TID_e2e'
         )
@@ -251,7 +257,8 @@ def azure_nsg_flow(path: Path) -> Path:
         "systemId": "sys-e2e",
         "macAddress": "000D3AF87856",
         "category": "NetworkSecurityGroupFlowEvent",
-        "resourceId": "/SUBSCRIPTIONS/0000/RESOURCEGROUPS/RG-E2E/PROVIDERS/MICROSOFT.NETWORK/NETWORKSECURITYGROUPS/NSG1",
+        "resourceId": "/SUBSCRIPTIONS/0000/RESOURCEGROUPS/RG-E2E/PROVIDERS/MICROSOFT.NETWORK/"
+        "NETWORKSECURITYGROUPS/NSG1",
         "operationName": "NetworkSecurityGroupFlowEvents",
         "properties": {
             "Version": 2,
@@ -317,7 +324,10 @@ def gcp_vpc_flow(path: Path) -> Path:
                     "reporter": "DEST",
                 },
                 "logName": "projects/e2e-project/logs/compute.googleapis.com%2Fvpc_flows",
-                "resource": {"type": "gce_subnetwork", "labels": {"project_id": "e2e-project", "location": "us-central1-a"}},
+                "resource": {
+                    "type": "gce_subnetwork",
+                    "labels": {"project_id": "e2e-project", "location": "us-central1-a"},
+                },
                 "timestamp": stamp,
             }
         )

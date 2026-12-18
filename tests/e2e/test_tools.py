@@ -57,7 +57,8 @@ def test_http_finds_reflected_cors_and_missing_headers(gva: Gva, web: WebTarget)
 
 
 def test_tls_builtin_engine_against_self_signed(gva: Gva, tls: TlsTarget) -> None:
-    report, _ = scan(gva, "tls", "--target", LOOPBACK, "-i", f"port={tls.port}", "-i", "engine=builtin", "-i", "timeout=10")
+    args = ("-i", f"port={tls.port}", "-i", "engine=builtin", "-i", "timeout=10")
+    report, _ = scan(gva, "tls", "--target", LOOPBACK, *args)
     found = " | ".join(titles(report))
     assert "not trusted" in found
     assert "expires within" in found
@@ -133,7 +134,8 @@ def test_pcap_captured_live_on_loopback(gva: Gva, web: WebTarget, tmp_path: Path
     import os
     import subprocess
     import time
-    import urllib.request
+
+    import httpx
 
     require_module("scapy")
     tcpdump = require_binary("tcpdump")
@@ -149,9 +151,8 @@ def test_pcap_captured_live_on_loopback(gva: Gva, web: WebTarget, tmp_path: Path
         time.sleep(1.0)
         if proc.poll() is not None:
             pytest.skip("tcpdump cannot capture here (no capture rights)")
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        request = urllib.request.Request(web.url, headers={"Authorization": "Basic YWRtaW46ZTJlLW5vdC1yZWFs"})
-        opener.open(request, timeout=5).read()
+        with httpx.Client(trust_env=False, timeout=5) as client:
+            client.get(web.url, headers={"Authorization": "Basic YWRtaW46ZTJlLW5vdC1yZWFs"})
         time.sleep(0.5)
     finally:
         proc.terminate()
