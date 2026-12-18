@@ -79,6 +79,10 @@ describe("RunView", () => {
     expect(screen.getByText("The run is still going. Findings appear here as the server reports them.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("cell-claude-R")).toHaveTextContent("running"));
     expect(screen.getByText("No findings yet.")).toBeInTheDocument();
+    // The model's batches count up live under the matrix, with the tool's own steps logged.
+    const live = screen.getByRole("region", { name: "Live progress" });
+    expect(within(live).getByRole("progressbar", { name: "batches" })).toHaveAttribute("aria-valuenow", "50");
+    expect(within(live).getByRole("log", { name: "Activity" })).toHaveTextContent("resolving example.com");
   });
 
   it("says when model analysis was off", async () => {

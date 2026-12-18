@@ -87,8 +87,44 @@ function ServerSection() {
   );
 }
 
+function PreferenceSwitch({
+  id,
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  hint: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <div className="flex items-start gap-2">
+      <input
+        id={id}
+        type="checkbox"
+        className="mt-1 size-4 accent-[var(--pencil)]"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        aria-describedby={`${id}-hint`}
+      />
+      <div>
+        <label htmlFor={id} className="font-medium">
+          {label}
+        </label>
+        <p id={`${id}-hint`} className="text-sm text-graphite">
+          {hint}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function PreferencesSection() {
-  const { theme, setTheme, singleKeys, setSingleKeys } = usePreferences();
+  const { theme, setTheme, singleKeys, setSingleKeys, progressActivity, setProgressActivity, progressVerbose, setProgressVerbose } =
+    usePreferences();
   return (
     <section aria-labelledby="prefs-heading" className="grid max-w-xl gap-4">
       <h2 id="prefs-heading" className="text-lg font-semibold">
@@ -124,6 +160,23 @@ function PreferencesSection() {
           </p>
         </div>
       </div>
+      <fieldset className="grid gap-3">
+        <legend className="mb-1 font-medium">Live progress on a run</legend>
+        <PreferenceSwitch
+          id="settings-progress-activity"
+          label="Show the activity log"
+          hint="A timed log of what the run is doing: each tool step, provider results, warnings and errors."
+          checked={progressActivity}
+          onChange={setProgressActivity}
+        />
+        <PreferenceSwitch
+          id="settings-progress-verbose"
+          label="Show every detail"
+          hint="Adds routine lines to the log (each pipeline stage, each finished task) and the details each event carries."
+          checked={progressVerbose}
+          onChange={setProgressVerbose}
+        />
+      </fieldset>
     </section>
   );
 }

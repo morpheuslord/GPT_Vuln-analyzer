@@ -31,6 +31,7 @@ export type EventKind =
   | "run_started"
   | "step_started"
   | "stage"
+  | "progress"
   | "provider_done"
   | "finding"
   | "warning"
