@@ -24,6 +24,11 @@ if (typeof HTMLDialogElement !== "undefined" && !HTMLDialogElement.prototype.sho
 if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => undefined;
 // jsdom has no scrolling; the virtual list only needs the call to exist.
 if (!Element.prototype.scrollTo) Element.prototype.scrollTo = function scrollTo() {} as typeof Element.prototype.scrollTo;
+// jsdom lays nothing out, so every element measures 0x0 and the virtual findings list would
+// render no rows at all. The virtualizer reads the scroller's client size, so give elements the
+// size of a real scroller; tests that need other sizes can still override these.
+Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => 640 });
+Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 960 });
 if (typeof globalThis.ResizeObserver === "undefined") {
   globalThis.ResizeObserver = class {
     observe() {}

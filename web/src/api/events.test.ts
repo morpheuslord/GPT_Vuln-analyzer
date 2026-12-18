@@ -187,20 +187,21 @@ describe("RunEventStream", () => {
 
   it("stops reading when unsubscribed", async () => {
     let cancelled = false;
-    server.use(
-      http.get("*/runs/:runId/events", () => {
-        const stream = new ReadableStream<Uint8Array>({
-          start(controller) {
-            controller.enqueue(new TextEncoder().encode(frames(WORKFLOW_EVENTS.slice(0, 1))));
-          },
-          cancel() {
-            cancelled = true;
-          },
-        });
-        return new HttpResponse(stream, { headers: { "Content-Type": "text/event-stream" } });
-      }),
-    );
-    const client = new GvaClient({ baseUrl: TEST_ORIGIN, tokens: new TokenStore(null) });
+    // MSW's fetch interceptor does not pass a reader's cancel back to the mocked body, so this
+    // test answers with a plain Response instead. That fetch also ignores the abort signal, which
+    // checks that the stream stops reading on its own rather than relying on fetch to do it.
+    const fetchStream: typeof fetch = async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(frames(WORKFLOW_EVENTS.slice(0, 1))));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      return new Response(stream, { headers: { "Content-Type": "text/event-stream" } });
+    };
+    const client = new GvaClient({ baseUrl: TEST_ORIGIN, tokens: new TokenStore(null), fetch: fetchStream });
     const stream = new RunEventStream(client, RUN_WORKFLOW);
     const statuses: StreamStatus[] = [];
     let stop = () => {};

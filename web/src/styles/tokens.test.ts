@@ -1,9 +1,12 @@
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync(fileURLToPath(new URL("./tokens.css", import.meta.url)), "utf8");
+// Build the path from this file's own location. `new URL("./tokens.css", import.meta.url)` would
+// use jsdom's URL class in this environment, which node:url refuses to turn into a path.
+const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "tokens.css"), "utf8");
 
 /** Pull `--name: #hex;` pairs out of the block that starts with the given selector. */
 function themeTokens(selector: string): Record<string, string> {

@@ -31,7 +31,9 @@ describe("ProgressMatrix", () => {
     const table = screen.getByRole("table", { name: "Progress by stage and provider" });
     const headers = within(table).getAllByRole("rowheader").map((cell) => cell.textContent);
     expect(headers).toEqual(["Pipeline", "Claude", "OpenAI"]);
-    expect(within(table).getByRole("columnheader", { name: /B, Blind analysis/ })).toBeInTheDocument();
+    // Browsers read this header as "B, Blind analysis"; jsdom's name computation puts a space
+    // between the <abbr> and the hidden text, so allow either spacing before the comma.
+    expect(within(table).getByRole("columnheader", { name: /^B\s*, Blind analysis$/ })).toBeInTheDocument();
     expect(cellText("pipeline", "D")).toBe("done");
     expect(cellText("claude", "R")).toBe("running");
     expect(cellText("claude", "V")).toBe("not started");

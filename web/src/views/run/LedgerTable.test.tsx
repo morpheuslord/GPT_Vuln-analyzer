@@ -72,7 +72,9 @@ describe("LedgerTable", () => {
     expect(rows().length).toBeLessThan(80);
   });
 
-  it("moves focus with j and k and keeps the focused row rendered", () => {
+  // Five hundred re-renders of a 10,000-row list take a few seconds in jsdom, more on a busy
+  // CI runner, so this one test gets more than the default five seconds.
+  it("moves focus with j and k and keeps the focused row rendered", { timeout: 20_000 }, () => {
     render(<LedgerTable findings={many(10_000)} selected={null} onSelect={() => undefined} label="Findings" />);
     rows()[0]!.focus();
     press("j", 500);

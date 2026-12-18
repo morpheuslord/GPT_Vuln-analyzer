@@ -131,7 +131,8 @@ describe("LaunchView", () => {
   it("starts a workflow from pasted YAML", async () => {
     const { user, router } = await ready();
     await user.click(screen.getByRole("radio", { name: "A workflow" }));
-    await user.type(screen.getByRole("textbox", { name: "Workflow YAML" }), "name: eas{Enter}steps: []");
+    // user-event reads "[" as the start of a key name, so a literal bracket is typed as "[[".
+    await user.type(screen.getByRole("textbox", { name: "Workflow YAML" }), "name: eas{Enter}steps: [[]");
     await user.click(screen.getByRole("button", { name: "Start run" }));
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/runs\/r-mock\d{4}$/));
     expect(api.received[0]).toMatchObject({ workflow: "name: eas\nsteps: []", inputs: {} });
