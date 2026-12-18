@@ -32,7 +32,9 @@ def test_ingest_dry_run_reads_everything_and_stores_nothing(gva: Gva, cloud: Pat
     assert f"{files} of {files} listed objects read" in result.stderr
     assert "dry run: nothing stored" in result.stderr
     report = check_json_report(result.report(out, ".json"), "ingest")
-    assert report["findings"] == []
+    # A dry run parses and runs the detectors, but keeps nothing.
+    assert report["findings"]
+    assert [entry["stored"] for entry in report["coverage"]] == [False]
 
 
 def test_ingest_parses_every_cloud_format_and_detects(gva: Gva, cloud: Path) -> None:

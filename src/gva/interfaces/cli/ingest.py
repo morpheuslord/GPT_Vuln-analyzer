@@ -153,7 +153,11 @@ def ingest_command(
         bool, typer.Option("--no-automap", help="Never ask an LLM to map an unknown format.")
     ] = False,
     dry_run: Annotated[
-        bool, typer.Option("--dry-run", help="List objects and detect formats only; store nothing.")
+        bool,
+        typer.Option(
+            "--dry-run",
+            help="Read, parse and run detections as usual, but store nothing and leave the cursor where it is.",
+        ),
     ] = False,
     print_policy: Annotated[
         str | None, typer.Option("--print-policy", help="Print the read-only policy for aws, gcp or azure and exit.")
