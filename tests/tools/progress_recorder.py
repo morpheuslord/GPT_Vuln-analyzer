@@ -39,6 +39,10 @@ class ProgressRecorder:
         assert last["done"], f"{task!r} never finished: {last}"
         return last
 
+    def events_message(self, task: str) -> str:
+        """The message on the last progress event of ``task`` (its summary when it finished)."""
+        return [e for e in self.events if e.kind == "progress" and e.data["task"] == task][-1].message
+
     def tasks(self) -> set[str]:
         return {e.data["task"] for e in self.events if e.kind == "progress"}
 

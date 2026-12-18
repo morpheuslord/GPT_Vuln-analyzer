@@ -21,6 +21,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from gva.core.progress_thread import ThreadProgress
 from gva.errors import ConfigError
 from gva.tools.hashes.identify import HashCandidate, HashEntry
 from gva.tools.hashes.strength import Blocklist, NistPolicy, StrengthEstimator, StrengthFeatures, WordFile
@@ -186,11 +187,18 @@ class WordlistAuditor:
         self.policy = policy or NistPolicy()
         self._truncated = False  # set when the wordlist had more words than max_candidates
 
-    def audit(self, items: Sequence[tuple[HashEntry, HashCandidate]]) -> AuditReport:
-        """Audit ``(entry, best candidate)`` pairs. Results are keyed by position in ``items``."""
+    def audit(
+        self, items: Sequence[tuple[HashEntry, HashCandidate]], *, progress: ThreadProgress | None = None
+    ) -> AuditReport:
+        """Audit ``(entry, best candidate)`` pairs. Results are keyed by position in ``items``.
+
+        ``progress`` gets the number of words tried and hashes matched; never a word or a hash.
+        """
+        progress = progress or ThreadProgress()
         report = AuditReport()
         matchers = self._build_matchers(items, report)
         if not matchers:
+            progress.stage("hashes: no hash can be audited locally; the wordlist is not read")
             for index in range(len(items)):
                 report.outcomes.setdefault(index, AuditOutcome())
             return report
@@ -200,6 +208,8 @@ class WordlistAuditor:
         timed_out = False
         self._truncated = False
         pool = self._pool()
+        task = progress.task("wordlist", None, "words")
+        task.start()
         try:
             for wave in self._waves():
                 if not matchers or timed_out:
@@ -216,9 +226,12 @@ class WordlistAuditor:
                         if index not in hits or hit.rank < hits[index].rank:
                             hits[index] = hit
                 matchers = [m for m in matchers if not all(i in hits for i in m.targets())]
+                task.set(tried, message=f"{len(hits)} matched")
         finally:
             if pool:
                 pool.shutdown(wait=True, cancel_futures=True)
+            task.current = tried
+            task.done(f"{len(hits)} matched")
         report.candidates_tried = tried
         if timed_out:
             report.stopped = "time limit reached"

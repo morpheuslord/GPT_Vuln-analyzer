@@ -20,7 +20,7 @@ async def collect(inputs, guard=None, app=None):
 
 
 async def test_requests_are_counted_against_the_plan():
-    recorder, raw, app = await collect(full_inputs(extra_alice_ids=("abc",)))
+    recorder, raw, _ = await collect(full_inputs(extra_alice_ids=("abc",)))
     stages = recorder.stages()
     assert any(s.startswith("api: parsing spec vuln_spec.yaml") for s in stages)
     assert any("operations" in s for s in stages)
