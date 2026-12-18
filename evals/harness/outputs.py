@@ -131,9 +131,8 @@ class AnalystOutput(BaseModel):
         if any(i.stance is Stance.DISPUTE for i in aimed):
             return ItemOutcome.DISPUTED
         for item in aimed:
-            if item.stance is Stance.REFINE and item.claim is not None:
-                if item.claim.severity < finding.severity:
-                    return ItemOutcome.REFINED_DOWN
+            if item.stance is Stance.REFINE and item.claim is not None and item.claim.severity < finding.severity:
+                return ItemOutcome.REFINED_DOWN
         for item in aimed:
             if item.stance is Stance.REFINE and item.claim is not None and item.claim.severity > finding.severity:
                 return ItemOutcome.REFINED_UP

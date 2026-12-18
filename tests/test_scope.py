@@ -259,7 +259,7 @@ class TestResolved:
         guard = guard_for(allow=ScopeRules(domains=["www.example.com"], cidrs=["203.0.113.0/24"]))
         guard.check_target("www.example.com")
         guard.check_resolved("www.example.com", ["203.0.113.10"])
-        with pytest.raises(ScopeViolation, match="198.51.100.7"):
+        with pytest.raises(ScopeViolation, match=r"198\.51\.100\.7"):
             guard.check_resolved("www.example.com", ["203.0.113.10", "198.51.100.7"])
 
     def test_resolved_denied_ip_rejected_even_without_cidr_allow(self) -> None:

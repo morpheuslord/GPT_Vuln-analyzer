@@ -324,7 +324,7 @@ def test_workflow_run_request_needs_exactly_one_source():
 def test_scan_request_secret_and_findings_source():
     from gva.interfaces.api.schemas import ScanRequest
 
-    request = ScanRequest(tool="dns", target="example.com", mfa_token="123456")  # noqa: S106 - a fake MFA code
+    request = ScanRequest(tool="dns", target="example.com", mfa_token="123456")  # a fake MFA code
     assert "123456" not in repr(request) and "123456" not in request.model_dump_json()
     with pytest.raises(ValidationError):
         ScanRequest(tool="score", findings={"findings": []}, findings_run_id="r1")

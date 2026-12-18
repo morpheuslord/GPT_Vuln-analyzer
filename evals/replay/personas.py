@@ -74,7 +74,7 @@ class Persona(ABC):
         fixture = self.fixtures[scope.tag.fixture_id]
         data = self.prompt_data(messages)
         stage = self.stage_of(data)
-        rng = random.Random(f"{self.name}|{scope.tag.key}|{stage}")  # noqa: S311 - not security related
+        rng = random.Random(f"{self.name}|{scope.tag.key}|{stage}")  # not security related
         answer = self.respond(fixture, stage, rng, data)
         part = ToolCallPart(
             info.output_tools[0].name, answer.model_dump(mode="json"), tool_call_id=f"{self.name}-{stage}"

@@ -1,3 +1,4 @@
+import contextlib
 import json
 
 import pytest
@@ -117,7 +118,10 @@ async def test_entry_format_fields_are_stable(tmp_path):
 def fenced(tag_value: str, body: str) -> list:
     from pydantic_ai.messages import ModelRequest, UserPromptPart
 
-    text = f"Below is the evidence, as JSON between the markers tagged {tag_value}.\n<<EVIDENCE {tag_value}>>\n{body}\n<<END EVIDENCE {tag_value}>>"
+    text = (
+        f"Below is the evidence, as JSON between the markers tagged {tag_value}.\n"
+        f"<<EVIDENCE {tag_value}>>\n{body}\n<<END EVIDENCE {tag_value}>>"
+    )
     return [ModelRequest(parts=[UserPromptPart(content=text)])]
 
 
@@ -135,11 +139,9 @@ def test_digest_ignores_the_random_fence_tag_but_not_the_evidence():
 async def test_replay_miss_is_kept_on_the_scope_even_if_the_caller_swallows_it(tmp_path):
     scope = CallScope(tag())
     agent = Agent(ReplayModel(RecordingStore({})), output_type=BlindAnalysis)
-    with scope:
-        try:
-            await agent.run("p")
-        except ReplayMiss:
-            pass  # the pipeline would file this as a provider failure
+    # The pipeline would file the miss as a provider failure; here the caller just drops it.
+    with scope, contextlib.suppress(ReplayMiss):
+        await agent.run("p")
     assert isinstance(scope.failure, ReplayMiss)
 
 
