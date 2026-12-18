@@ -1,5 +1,6 @@
 """``gva tui`` registration and its guard rails."""
 
+import re
 import subprocess
 import sys
 
@@ -25,7 +26,9 @@ def make_cli():
 def test_command_is_registered():
     result = CliRunner().invoke(make_cli(), ["tui", "--help"])
     assert result.exit_code == 0
-    assert "--theme" in result.output and "--state" in result.output and "--no-color" in result.output
+    # On CI, rich forces colour and styles each option name in pieces, so read the help as plain text.
+    text = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    assert "--theme" in text and "--state" in text and "--no-color" in text
 
 
 def test_bad_theme_is_a_usage_error():

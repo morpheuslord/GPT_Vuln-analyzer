@@ -6,6 +6,7 @@ sockets on 127.0.0.1 only.
 
 from __future__ import annotations
 
+import re
 import socket
 import sys
 import threading
@@ -281,8 +282,10 @@ def cli() -> typer.Typer:
 def test_command_is_registered_with_its_options(cli: typer.Typer) -> None:
     result = CliRunner().invoke(cli, ["gui", "--help"])
     assert result.exit_code == 0
-    assert "--port" in result.output
-    assert "--no-browser" in result.output
+    # On CI, rich forces colour and styles each option name in pieces, so read the help as plain text.
+    text = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    assert "--port" in text
+    assert "--no-browser" in text
 
 
 def test_command_runs_the_launcher(cli: typer.Typer, monkeypatch: pytest.MonkeyPatch) -> None:
