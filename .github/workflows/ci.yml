@@ -37,3 +37,40 @@ jobs:
       - name: Tests on push (full suite)
         if: github.event_name != 'pull_request'
         run: uv run pytest --cov=gva
+
+  # The web UI and the n8n node are separate npm packages with their own lockfiles.
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # @testing-library/jest-dom 6.10 needs Node 22.
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      # Type-checks the app, its tests and the configs, then bundles into src/gva/interfaces/web/static.
+      - run: npm run build
+      - run: npm test
+
+  n8n-node:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: integrations/n8n
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: integrations/n8n/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npm run lint:workflows
