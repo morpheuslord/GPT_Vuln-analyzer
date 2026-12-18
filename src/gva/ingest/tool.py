@@ -32,7 +32,7 @@ from gva.ingest.parsers import ParsedRecord
 from gva.ingest.planner import KeyPlanner
 from gva.ingest.reader import ByteBudget, DecodedObject, ObjectReader, ReadLimits
 from gva.ingest.redact import SecretMasker
-from gva.ingest.sources import LogSource, ObjectRef, source_for
+from gva.ingest.sources import SKIP_KEY_DATE, SKIP_OWN_DATA, LogSource, ObjectRef, source_for
 from gva.scope import SafetyTier
 from gva.settings import LLMMode
 
@@ -56,7 +56,6 @@ MAX_AUTOMAP_NOTES = 50
 SPAN_CHARS = 8 * 1024
 TOOL_RESULT_BYTES = 16 * 1024
 # Reasons an object was passed over or only partly used, as the coverage section words them.
-SKIP_KEY_DATE = "date in the object key outside the time window"
 PROBLEM_BUDGET_CUT = "only partly read (the run's byte budget ran out)"
 PROGRESS_EVERY = 100
 MAX_SAMPLES = 5
@@ -351,6 +350,8 @@ class IngestTool(Tool[IngestInput]):
             run.obs.warnings[:0] = [w[:400] for w in source.warnings[:50]]
             run.obs.warnings.extend(w[:400] for w in run.cache.warnings[:20])
             run.skipped.update(source.skipped)
+            # Objects the listing itself passed over were listed too (a folder of GVA's own is not one).
+            run.obs.objects_listed += sum(n for reason, n in source.skipped.items() if reason != SKIP_OWN_DATA)
             run.obs.folders_pruned = source.folders_pruned
             run.obs.objects_skipped = dict(run.skipped)
             run.obs.object_problems = dict(run.problems)

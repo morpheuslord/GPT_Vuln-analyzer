@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from gva.core.evidence import Coverage, CoverageItem
+from gva.ingest.sources import SKIP_KEY_DATE, SKIP_OLDER
 
 if TYPE_CHECKING:
     from gva.ingest.tool import IngestObservation
@@ -20,6 +21,8 @@ if TYPE_CHECKING:
 __all__ = ["human_bytes", "ingest_coverage"]
 
 _ITEM_CHARS = 300
+# Reasons that mean "older than the window" rather than "could not be read".
+_AGE_REASONS = frozenset({SKIP_OLDER, SKIP_KEY_DATE})
 _KINDS = {"s3": ("S3 object", "S3 objects"), "gs": ("GCS object", "GCS objects"), "az": ("blob", "blobs")}
 
 
@@ -174,12 +177,17 @@ def _automap(obs: IngestObservation) -> str:
 
 
 def _empty_reason(obs: IngestObservation, one: str, many: str, where: str) -> str | None:
-    window = " newer than the time window" if obs.window_since else ""
-    skipped = sum(obs.objects_skipped.values())
-    if obs.objects_listed == 0:
-        if skipped or obs.folders_pruned:
-            return f"no {many}{window} under {where} ({_reasons(obs.objects_skipped) or 'older date folders skipped'})"
-        return f"no {many} under {where}"
+    if obs.objects_read == 0 and not obs.objects_unread:
+        if obs.objects_listed == 0 and not obs.folders_pruned:
+            return f"no {many} under {where}"
+        too_old = sum(number for reason, number in obs.objects_skipped.items() if reason in _AGE_REASONS)
+        if too_old == obs.objects_listed:
+            if obs.window_since is not None and obs.window_until is None:
+                window = f"newer than {_long(obs.window_since)} UTC"
+            else:
+                window = "in the time window"
+            detail = f"{_count(too_old, one, many)} listed, all outside it" if too_old else "older date folders"
+            return f"no {many} {window} under {where} ({detail})"
     if obs.objects_read == 0:
         reasons = dict(obs.objects_skipped)
         if obs.objects_unread:
