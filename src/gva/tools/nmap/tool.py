@@ -19,6 +19,7 @@ from gva.errors import ConfigError
 from gva.intel.enrichment import CpeMatcher
 from gva.intel.lookup import IntelLookup, LocalIntel
 from gva.scope import SafetyTier, ScopeRules, Target
+from gva.tools.nmap.coverage import NmapCoverage
 from gva.tools.nmap.matcher import CandidateMatcher, CpeIndex
 from gva.tools.nmap.models import CandidateCVE, NmapInputs, ScanResult
 from gva.tools.nmap.parser import NmapXmlParser
@@ -244,8 +245,16 @@ class NmapTool(Tool[NmapInputs]):
         flags = (scan.args or "").split()
         if "-O" not in flags and "-A" not in flags:
             skipped.append("os_detection")
+        targets = raw.data.get("targets") or [raw.subject]
+        coverage = NmapCoverage().build(scan, [str(t) for t in targets], raw.data.get("profile"))
         return DeterministicReport(
-            tool="nmap", subject=raw.subject, facts=facts, findings=findings, warnings=warnings, checks_skipped=skipped
+            tool="nmap",
+            subject=raw.subject,
+            facts=facts,
+            findings=findings,
+            warnings=warnings,
+            checks_skipped=skipped,
+            coverage=coverage,
         )
 
     # ---- LLM side ----------------------------------------------------------
