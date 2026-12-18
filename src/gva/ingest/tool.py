@@ -350,8 +350,6 @@ class IngestTool(Tool[IngestInput]):
             run.obs.warnings[:0] = [w[:400] for w in source.warnings[:50]]
             run.obs.warnings.extend(w[:400] for w in run.cache.warnings[:20])
             run.skipped.update(source.skipped)
-            # Objects the listing itself passed over were listed too (a folder of GVA's own is not one).
-            run.obs.objects_listed += sum(n for reason, n in source.skipped.items() if reason != SKIP_OWN_DATA)
             run.obs.folders_pruned = source.folders_pruned
             run.obs.objects_skipped = dict(run.skipped)
             run.obs.object_problems = dict(run.problems)
@@ -457,6 +455,11 @@ class IngestTool(Tool[IngestInput]):
                 complete = await self._read_objects(run, source, listing, reader, store, tasks)
                 if not complete and run.inputs.count_unread:
                     complete = await self._count_unread(run, listing, listed)
+                # Objects the listing itself passed over were listed too (a folder of GVA's own is not one).
+                passed = sum(n for reason, n in source.skipped.items() if reason != SKIP_OWN_DATA)
+                if passed:
+                    run.obs.objects_listed += passed
+                    await listed.set(run.obs.objects_listed)
                 if complete:
                     listed.total = listed.current  # the listing ran to its end, so this is every object
                 else:
