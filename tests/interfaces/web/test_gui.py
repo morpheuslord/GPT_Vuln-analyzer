@@ -169,6 +169,16 @@ def test_run_opens_the_browser_once_after_the_server_started(built: WebAssets, f
     assert server.ran
     assert opener.urls == [f"http://127.0.0.1:{free_port}/"]
     assert any(f"http://127.0.0.1:{free_port}/" in line for line in lines)
+    assert any(f"http://127.0.0.1:{free_port}/runs/{{id}}/events" in line for line in lines)
+
+
+def test_default_echo_writes_to_stderr(built: WebAssets, free_port: int, capsys: pytest.CaptureFixture[str]) -> None:
+    gui = GuiLauncher(Settings(), port=free_port, assets=built, server_factory=lambda s, h, p: FakeServer())
+    gui.run(browser=False)
+    captured = capsys.readouterr()
+    assert f"http://127.0.0.1:{free_port}/" in captured.err
+    assert "Live progress" in captured.err
+    assert captured.out == ""
 
 
 def test_run_passes_loopback_host_and_picked_port_to_the_factory(built: WebAssets, free_port: int) -> None:

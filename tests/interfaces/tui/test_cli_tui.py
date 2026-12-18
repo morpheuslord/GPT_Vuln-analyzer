@@ -65,3 +65,19 @@ def test_module_imports_without_textual():
     code = "import sys; sys.modules['textual'] = None; import gva.interfaces.cli.tui"
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)  # noqa: S603
     assert done.returncode == 0, done.stderr
+
+
+def test_run_prints_a_startup_line_on_stderr(monkeypatch, capsys):
+    import gva.interfaces.cli.app as cli_app
+    import gva.interfaces.tui.app as tui_app
+
+    ran: list[bool] = []
+    monkeypatch.setattr(TuiLauncher, "require_textual", staticmethod(lambda: None))
+    monkeypatch.setattr(TuiLauncher, "require_terminal", staticmethod(lambda: None))
+    monkeypatch.setattr(cli_app, "build_runner", lambda settings: object())
+    monkeypatch.setattr(tui_app.GvaTuiApp, "run", lambda self: ran.append(True))
+    TuiLauncher().run("dark", None, False)
+    captured = capsys.readouterr()
+    assert ran == [True]
+    assert TuiLauncher.STARTUP_LINE in captured.err
+    assert captured.out == ""

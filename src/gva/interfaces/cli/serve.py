@@ -14,6 +14,30 @@ if TYPE_CHECKING:
 
 WEB_HINT = "pip install 'gpt-vuln-analyzer[web]'"
 COMMAND = "serve"
+EVENTS_ROUTE = "/runs/{id}/events"
+
+
+def base_url(host: str, port: int) -> str:
+    """``http://127.0.0.1:8000/``, with an IPv6 address in brackets."""
+    bare = host.strip().strip("[]")
+    shown = f"[{bare}]" if ":" in bare else bare
+    return f"http://{shown}:{port}/"
+
+
+def startup_lines(host: str, port: int, *, web_ui: bool) -> list[str]:
+    """What ``gva serve`` prints on stderr before it starts listening.
+
+    Never holds the API token: a client is told where to send it, not what it is.
+    """
+    url = base_url(host, port)
+    lines = [f"GVA API listening on {url}  (Ctrl-C to stop)"]
+    if web_ui:
+        lines.append(f"Web UI: {url}  (each run's page shows its progress live)")
+    lines.append(
+        f"Live progress: GET {EVENTS_ROUTE} streams a run's stage, progress, warning and finding "
+        "events as server-sent events"
+    )
+    return lines
 
 
 def _usable_providers(settings: Settings) -> list[str]:
@@ -74,4 +98,8 @@ def register(app: typer.Typer) -> None:
         if print_openapi is not None:
             print_openapi.write_text(export_openapi(api), encoding="utf-8")
             return
+        from gva.interfaces.api.static import StaticUI
+
+        for line in startup_lines(host, port, web_ui=StaticUI().available):
+            typer.echo(line, err=True)
         uvicorn.run(api, host=host.strip("[]"), port=port)

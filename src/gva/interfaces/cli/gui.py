@@ -28,6 +28,11 @@ if TYPE_CHECKING:
 WEB_HINT = "pip install 'gpt-vuln-analyzer[web]'"
 
 
+def _echo_err(line: str) -> None:
+    """Startup lines go to stderr, like all progress output, so stdout stays free."""
+    typer.echo(line, err=True)
+
+
 class ServerLike(Protocol):
     """What ``GuiLauncher`` needs from a server; ``uvicorn.Server`` fits."""
 
@@ -56,7 +61,7 @@ class GuiLauncher:
         open_browser: Callable[[str], bool] = webbrowser.open,
         server_factory: ServerFactory | None = None,
         assets: WebAssets | None = None,
-        echo: Callable[[str], None] = typer.echo,
+        echo: Callable[[str], None] = _echo_err,
         start_timeout: float = START_TIMEOUT,
     ) -> None:
         if not self.is_loopback(host):
@@ -114,6 +119,10 @@ class GuiLauncher:
         server = self.server_factory(self.settings, self.host, port)
         url = self.url(port)
         self.echo(f"GVA web UI: {url}  (Ctrl-C to stop)")
+        self.echo(
+            "Live progress: each run's page updates as it runs; the API streams the same events "
+            f"at {url}runs/{{id}}/events"
+        )
         stop = threading.Event()
         watcher = None
         if browser:

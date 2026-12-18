@@ -95,3 +95,27 @@ def test_print_openapi_writes_json_and_does_not_serve(seen: dict[str, Any], tmp_
     out = tmp_path / "openapi.json"
     assert invoke("serve", "--print-openapi", str(out)).exit_code == 0
     assert '"/scans"' in out.read_text(encoding="utf-8") and not seen
+
+
+def test_startup_lines_go_to_stderr_and_name_the_event_stream(
+    seen: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GVA_API_TOKEN", "tok-123456")
+    res = invoke("serve", "--host", "::", "--port", "9001")
+    assert res.exit_code == 0
+    assert "GVA API listening on http://[::]:9001/" in res.stderr
+    assert "GET /runs/{id}/events" in res.stderr
+    assert res.stdout == ""
+    assert "tok-123456" not in res.stderr
+
+
+def test_startup_lines_mention_the_web_ui_only_when_built() -> None:
+    with_ui = serve_module.startup_lines("127.0.0.1", 8000, web_ui=True)
+    without = serve_module.startup_lines("127.0.0.1", 8000, web_ui=False)
+    assert any(line.startswith("Web UI: http://127.0.0.1:8000/") for line in with_ui)
+    assert not any(line.startswith("Web UI") for line in without)
+
+
+def test_print_openapi_prints_no_startup_lines(seen: dict[str, Any], tmp_path: Path) -> None:
+    res = invoke("serve", "--print-openapi", str(tmp_path / "o.json"))
+    assert res.exit_code == 0 and "listening" not in res.output
