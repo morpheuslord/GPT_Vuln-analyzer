@@ -38,6 +38,7 @@ if TYPE_CHECKING:
 
     from gva.core.evidence import EvidencePack
     from gva.core.findings import Claim
+    from gva.core.progress import ProgressTask
     from gva.core.run import RunContext
     from gva.ingest.detectors import DetectorHit
     from gva.ingest.store import EventStore, PrincipalRollup
@@ -198,6 +199,8 @@ class _Run:
         self.failed_structures: set[str] = set()
         self.sigma: Any = None
         self.spans: dict[str, str] = {}
+        # Objects of an unknown format handed to the automapper; created on the first one.
+        self.automap_task: ProgressTask | None = None
 
     def warn(self, message: str) -> None:
         if len(self.obs.warnings) < MAX_WARNINGS:
@@ -267,7 +270,7 @@ class IngestTool(Tool[IngestInput]):
         run.obs.warnings[:0] = [w[:400] for w in source.warnings[:50]]
         run.obs.warnings.extend(w[:400] for w in run.cache.warnings[:20])
         if store is not None and run.obs.store_path:
-            self._detect(run, Path(run.obs.store_path))
+            await self._detect(run, Path(run.obs.store_path))
             from gva.ingest.store import StoreRetention
 
             StoreRetention().prune(run.ingest_dir / "runs", keep=inputs.store_retention)
@@ -342,8 +345,41 @@ class IngestTool(Tool[IngestInput]):
                 }
             )
         reader = ObjectReader(ByteBudget(limits))
+        # Listing and reading are interleaved, so no total is known up front. Items are object
+        # keys only; nothing read from an object, and no credential, ever goes into progress.
+        progress = run.ctx.progress
+        listed = progress.task("objects listed", None, "objects")
+        read = progress.task("objects read", None, "objects")
+        volume = progress.task("bytes read", None, "bytes")
+        parsed = progress.task("records parsed", None, "records")
+        stored = progress.task("records stored", None, "records")
+        async with listed, read, volume, parsed, stored:
+            complete = await self._read_objects(run, source, reader, store, listed, read, volume, parsed, stored)
+            if complete:
+                listed.total = listed.current  # the listing ran to its end, so this is every object
+            await read.done(f"{run.obs.objects_read} of {run.obs.objects_listed} listed objects read")
+            await volume.done(f"{run.obs.bytes_read} bytes read")
+            await parsed.done(f"{run.obs.records} records parsed, {run.obs.parse_errors} parse errors")
+            await stored.done("dry run: nothing stored" if run.inputs.dry_run else "")
+        if run.automap_task is not None:
+            await run.automap_task.done()
+
+    async def _read_objects(
+        self,
+        run: _Run,
+        source: LogSource,
+        reader: ObjectReader,
+        store: EventStore | None,
+        listed: ProgressTask,
+        read: ProgressTask,
+        volume: ProgressTask,
+        parsed: ProgressTask,
+        stored: ProgressTask,
+    ) -> bool:
+        """Read every listed object in the window. False when reading stopped before the listing ended."""
         async for ref in source.list(run.since, run.inputs.cursor):
             run.obs.objects_listed += 1
+            await listed.set(run.obs.objects_listed, item=ref.key)
             if not KeyPlanner.key_in_window(ref.key, run.since, run.until):
                 # Older than the window: never needed, so the cursor may pass it. Newer than
                 # ``until``: a later run will want it, so the cursor stops here.
@@ -357,16 +393,20 @@ class IngestTool(Tool[IngestInput]):
             if decoded.skipped:
                 run.frozen = True
                 run.warn(f"stopped reading: {decoded.error}; the cursor stays before {ref.key!r}")
-                break
+                return False
             run.obs.objects_read += 1
             run.obs.bytes_read += decoded.bytes_read
+            await read.set(run.obs.objects_read, item=ref.key)
+            await volume.set(run.obs.bytes_read, item=ref.key)
             cut_by_budget = bool(decoded.truncated and reader.budget.exhausted_reason)
             if cut_by_budget:
                 run.frozen = True  # only part of this object fit in the run's budget: read it again next time
             await self._one_object(run, decoded, store)
+            await parsed.set(run.obs.records, item=ref.key)
+            await stored.set(sum(stats.records for stats in run.obs.formats.values()), item=ref.key)
             if cut_by_budget:
                 run.warn(f"stopped reading: {reader.budget.exhausted_reason}; the cursor stays before {ref.key!r}")
-                break
+                return False
             if run.obs.objects_read % PROGRESS_EVERY == 0:
                 await self._event(
                     run.ctx,
@@ -376,7 +416,8 @@ class IngestTool(Tool[IngestInput]):
             if run.obs.records >= MAX_RECORDS:
                 run.frozen = True
                 run.warn(f"stopped after {MAX_RECORDS} records; the next run continues from the cursor")
-                break
+                return False
+        return True
 
     async def _one_object(self, run: _Run, decoded: DecodedObject, store: EventStore | None) -> None:
         ref = decoded.ref
@@ -400,7 +441,11 @@ class IngestTool(Tool[IngestInput]):
             and decoded.text
             and detection.structural_key not in run.failed_structures
         ):
+            if run.automap_task is None:
+                # No separate start: the first call's own update goes out with its outcome.
+                run.automap_task = run.ctx.progress.task("automap", None, "objects")
             result = await run.automapper.map_unknown(sample, decoded.text)
+            await run.automap_task.advance(item=ref.key, message=self._automap_outcome(result))
             if len(run.obs.automap) < MAX_AUTOMAP_NOTES:
                 run.obs.automap.append(self._automap_summary(ref.key, result))
             if result.spec is not None:
@@ -438,6 +483,15 @@ class IngestTool(Tool[IngestInput]):
                 return best
             return Detection(run.registry.spec(run.forced[0]), 0.0, ["format forced"], best.structural_key)
         return run.registry.detect(sample)
+
+    @staticmethod
+    def _automap_outcome(result: AutomapResult) -> str:
+        """One automap call for a progress line: never the error text, which can quote a provider."""
+        calls = f"{result.attempts} model call{'' if result.attempts == 1 else 's'}"
+        if result.spec is not None:
+            how = "from the spec cache" if result.from_cache else calls
+            return f"mapped as {result.spec.name[:80]} ({how})"
+        return f"not mapped ({calls}); stored raw"
 
     @staticmethod
     def _automap_summary(key: str, result: AutomapResult) -> AutomapSummary:
@@ -532,7 +586,14 @@ class IngestTool(Tool[IngestInput]):
             store.add(rows)
         return added
 
-    def _detect(self, run: _Run, path: Path) -> None:
+    # What each detector is called in a progress line.
+    DETECTOR_NAMES: ClassVar[dict[str, str]] = {
+        "SigmaDetector": "sigma rules",
+        "ErrorBurstDetector": "error bursts",
+        "LoggingGapDetector": "logging gaps",
+    }
+
+    async def _detect(self, run: _Run, path: Path) -> None:
         """Run every detector on a read-only connection and collect hits, rollups and cited records."""
         import duckdb
 
@@ -542,16 +603,21 @@ class IngestTool(Tool[IngestInput]):
         hits: list[DetectorHit] = []
         with EventStore(path, read_only=True) as store:
             detectors: list[Any] = [run.sigma, ErrorBurstDetector(), LoggingGapDetector()]
-            for detector in detectors:
-                hits.extend(detector.run(store))
-                run.obs.warnings.extend(w[:400] for w in detector.warnings[:20])
-            try:
-                with BaselineStore(run.ingest_dir / "baseline.duckdb") as baseline:
-                    first_seen = FirstSeenDetector(baseline, self.source_key(run.inputs.uri))
-                    hits.extend(first_seen.run(store))
-                    run.obs.skipped_checks.extend(first_seen.warnings[:5])
-            except duckdb.Error as exc:
-                run.obs.skipped_checks.append(f"first_seen: baseline unavailable ({type(exc).__name__})")
+            # The stateful first-seen check runs last, against the baseline.
+            async with run.ctx.progress.task("detections", len(detectors) + 1, "detectors") as counter:
+                for detector in detectors:
+                    hits.extend(detector.run(store))
+                    run.obs.warnings.extend(w[:400] for w in detector.warnings[:20])
+                    name = self.DETECTOR_NAMES.get(type(detector).__name__, type(detector).__name__)
+                    await counter.advance(item=name, message=f"{len(hits)} hits so far")
+                try:
+                    with BaselineStore(run.ingest_dir / "baseline.duckdb") as baseline:
+                        first_seen = FirstSeenDetector(baseline, self.source_key(run.inputs.uri))
+                        hits.extend(first_seen.run(store))
+                        run.obs.skipped_checks.extend(first_seen.warnings[:5])
+                except duckdb.Error as exc:
+                    run.obs.skipped_checks.append(f"first_seen: baseline unavailable ({type(exc).__name__})")
+                await counter.advance(item="first seen", message=f"{len(hits)} hits")
             run.obs.rules_loaded = run.sigma.rules_loaded
             run.obs.skipped_checks.extend(
                 f"sigma {rule}: {reason}"[:300] for rule, reason in list(run.sigma.skipped.items())[:100]

@@ -143,3 +143,14 @@ def test_rows_are_capped_and_the_rest_share_one_row():
     assert len(state.rows) == RunState.MAX_ROWS
     assert state.rows[-1] == RunState.OVERFLOW_ROW
     assert state.status(RunState.OVERFLOW_ROW, "B").value == "running"
+
+
+def test_step_tagged_run_finished_does_not_end_the_run():
+    state = RunState()
+    state.apply(ev("run_started"))
+    state.apply(ev("stage", step_id="s1", data={"stage": "D"}))
+    state.apply(ev("run_finished", step_id="s1", data={"exit_code": 0}))
+    assert not state.finished and state.exit_code is None
+    assert state.status("rules", "D") == CellStatus.RUNNING
+    state.apply(ev("run_finished", data={"exit_code": 0}))
+    assert state.finished and state.exit_code == 0

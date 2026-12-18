@@ -103,17 +103,30 @@ class StepLlmStage:
             if not providers:
                 mode = LLMMode.OFF
         step_ctx = _with_llm(ctx, mode, providers)
-        for start in range(0, len(observations), size):
+        chunks = range(0, len(observations), size)
+        # A step's observations go through the pipeline in chunks; the count shows how far it got.
+        counter = ctx.progress.task("llm chunks", len(chunks), "chunks") if len(chunks) > 1 else None
+        if counter is not None:
+            await counter.start()
+        for start in chunks:
             chunk = observations[start : start + size]
             label = f"{step.id}[{start // size}]"
             try:
                 ledger = await self._pipeline.run(tool, chunk, step_ctx)
             except Exception as exc:
                 merged.errors[label] = f"{type(exc).__name__}: {exc}"
+                # Only the error's type: its text can quote a provider's answer or a credential.
+                await ctx.progress.warning(
+                    f"{label}: the LLM stages failed ({type(exc).__name__}); keeping the deterministic findings"
+                )
                 ledger = await self._deterministic_only(tool, chunk, step_ctx, label, mode)
             merged.findings.extend(ledger.findings)
             merged.hypotheses.extend(ledger.hypotheses)
             merged.errors.update({f"{step.id}: {key}": value for key, value in ledger.errors.items()})
+            if counter is not None:
+                await counter.advance(item=f"{label}: {len(chunk)} observations")
+        if counter is not None:
+            await counter.done()
         return merged
 
     async def _deterministic_only(
