@@ -64,8 +64,10 @@ class GVAGroup(TyperGroup):
     def invoke(self, ctx: click.Context) -> Any:
         try:
             return super().invoke(ctx)
-        except (click.exceptions.Exit, click.exceptions.Abort, click.ClickException):
-            raise  # click's own control flow: exits, Ctrl-C prompts and usage errors
+        except (click.exceptions.Exit, click.exceptions.Abort, click.ClickException, typer.Exit, typer.Abort):
+            # click's and typer's own control flow: exits, Ctrl-C prompts and usage errors. Newer typer
+            # versions no longer derive typer.Exit from click's, so both are named.
+            raise
         except GVAError as exc:
             Console().error(str(exc))
             if isinstance(exc, ToolUnavailable) and exc.install_hint:
