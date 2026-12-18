@@ -155,16 +155,16 @@ class CvssVector:
 class Cvss3Calculator:
     """CVSS 3.0 and 3.1 base, temporal and environmental scores (FIRST specification)."""
 
-    AV = {"N": 0.85, "A": 0.62, "L": 0.55, "P": 0.2}
-    AC = {"L": 0.77, "H": 0.44}
-    PR_UNCHANGED = {"N": 0.85, "L": 0.62, "H": 0.27}
-    PR_CHANGED = {"N": 0.85, "L": 0.68, "H": 0.5}
-    UI = {"N": 0.85, "R": 0.62}
-    CIA = {"H": 0.56, "L": 0.22, "N": 0.0}
-    EXPLOIT = {"X": 1.0, "U": 0.91, "P": 0.94, "F": 0.97, "H": 1.0}
-    REMEDIATION = {"X": 1.0, "O": 0.95, "T": 0.96, "W": 0.97, "U": 1.0}
-    CONFIDENCE = {"X": 1.0, "U": 0.92, "R": 0.96, "C": 1.0}
-    REQUIREMENT = {"X": 1.0, "L": 0.5, "M": 1.0, "H": 1.5}
+    AV: ClassVar[dict[str, float]] = {"N": 0.85, "A": 0.62, "L": 0.55, "P": 0.2}
+    AC: ClassVar[dict[str, float]] = {"L": 0.77, "H": 0.44}
+    PR_UNCHANGED: ClassVar[dict[str, float]] = {"N": 0.85, "L": 0.62, "H": 0.27}
+    PR_CHANGED: ClassVar[dict[str, float]] = {"N": 0.85, "L": 0.68, "H": 0.5}
+    UI: ClassVar[dict[str, float]] = {"N": 0.85, "R": 0.62}
+    CIA: ClassVar[dict[str, float]] = {"H": 0.56, "L": 0.22, "N": 0.0}
+    EXPLOIT: ClassVar[dict[str, float]] = {"X": 1.0, "U": 0.91, "P": 0.94, "F": 0.97, "H": 1.0}
+    REMEDIATION: ClassVar[dict[str, float]] = {"X": 1.0, "O": 0.95, "T": 0.96, "W": 0.97, "U": 1.0}
+    CONFIDENCE: ClassVar[dict[str, float]] = {"X": 1.0, "U": 0.92, "R": 0.96, "C": 1.0}
+    REQUIREMENT: ClassVar[dict[str, float]] = {"X": 1.0, "L": 0.5, "M": 1.0, "H": 1.5}
     TEMPORAL_KEYS = ("E", "RL", "RC")
     ENV_KEYS = ("CR", "IR", "AR", "MAV", "MAC", "MPR", "MUI", "MS", "MC", "MI", "MA")
 

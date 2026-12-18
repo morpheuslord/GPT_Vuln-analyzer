@@ -13,7 +13,7 @@ import io
 import zipfile
 import zlib
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar, Literal
 from urllib.parse import urljoin, urlparse
 
@@ -26,8 +26,9 @@ from gva.intel.store import IntelStore, Snapshot
 MAX_REDIRECTS = 3
 MAX_TEXT = 4000
 
-# table name -> rows, as returned by ``FeedLoader.parse``.
-Rows = dict[str, list[Sequence[Any]]]
+# table name -> rows, as returned by ``FeedLoader.parse``. Read-only types, so a loader can
+# hand back its own lists of tuples without copying them.
+Rows = Mapping[str, Sequence[Sequence[Any]]]
 
 
 class FeedRateLimited(IntelUnavailable):

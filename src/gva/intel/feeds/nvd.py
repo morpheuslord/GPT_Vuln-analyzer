@@ -13,7 +13,7 @@ import json
 import math
 import os
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timedelta
 from typing import Any, ClassVar
 from urllib.parse import urlencode
@@ -72,11 +72,11 @@ class NvdLoader(FeedLoader):
         data = json.loads(payload)
         if not isinstance(data, dict) or not isinstance(data.get("vulnerabilities"), list):
             raise IntelUnavailable("nvd: unexpected page shape")
-        out: Rows = {table: [] for table in self.columns}
+        out: dict[str, list[Sequence[Any]]] = {table: [] for table in self.columns}
         for item in data["vulnerabilities"]:
             cve = item.get("cve") if isinstance(item, dict) else None
             cve_id = str(cve.get("id", "")).upper() if isinstance(cve, dict) else ""
-            if not CVE_RE.match(cve_id):
+            if not isinstance(cve, dict) or not CVE_RE.match(cve_id):
                 self.skipped += 1
                 continue
             if str(cve.get("vulnStatus", "")).lower() == "rejected":
@@ -85,7 +85,7 @@ class NvdLoader(FeedLoader):
             self._parse_cve(cve_id, cve, out)
         return out
 
-    def _parse_cve(self, cve_id: str, cve: dict[str, Any], out: Rows) -> None:
+    def _parse_cve(self, cve_id: str, cve: dict[str, Any], out: dict[str, list[Sequence[Any]]]) -> None:
         metrics = cve.get("metrics")
         vector, version, score, severity = self._best_metric(metrics if isinstance(metrics, dict) else {})
         english = (d for d in self._dicts(cve.get("descriptions")) if d.get("lang") == "en")
