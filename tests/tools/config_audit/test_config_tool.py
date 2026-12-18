@@ -9,13 +9,14 @@ from gva.errors import ConfigError
 from gva.tools.config_audit.anomalies import Anomaly
 from gva.tools.config_audit.batfish import BatfishAdapter, BatfishResult
 from gva.tools.config_audit.tool import ConfigAuditInput, ConfigAuditTool
+from tests.tools.progress_recorder import null_ctx
 
 FIXTURES = Path(__file__).parents[2] / "fixtures" / "config"
 
 
 async def run(*paths, **kwargs):
     tool = ConfigAuditTool()
-    raw = await tool.collect(ConfigAuditInput(paths=list(paths), **kwargs), None)
+    raw = await tool.collect(ConfigAuditInput(paths=list(paths), **kwargs), null_ctx())
     return tool, raw, tool.analyse(raw)
 
 

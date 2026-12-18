@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
 from gva.core.evidence import DeterministicReport, DetFinding, Fact, Severity
+from gva.core.progress_thread import ThreadProgress, ThreadTask
 from gva.core.tool import RawObservation
 from gva.tools.config_audit.anomalies import AnalysisResult, Anomaly, FirewallAnalyzer
 from gva.tools.config_audit.batfish import BatfishResult
@@ -69,8 +70,17 @@ class ConfigReportBuilder:
     def __init__(self) -> None:
         self._sshd_auditor = SshdAuditor()
 
-    def parse(self, raw: RawObservation) -> list[ParsedFile]:
+    def parse(self, raw: RawObservation, *, progress: ThreadProgress | None = None) -> list[ParsedFile]:
+        """Parse and analyse every file. ``progress`` gets file names and counts only."""
+        progress = progress or ThreadProgress()
         data: dict[str, Any] = raw.data
+        with progress.task("checks", len(data["files"]), "files") as task:
+            parsed = self._parse(data, task)
+            found = sum(len(p.anomalies) + len(p.issues) for p in parsed)
+            task.done(f"{found} anomalies and hardening gaps")
+        return parsed
+
+    def _parse(self, data: dict[str, Any], task: ThreadTask) -> list[ParsedFile]:
         analyzer = FirewallAnalyzer(max_rules_per_chain=int(data.get("max_rules_per_chain", 2000)))
         parsed: list[ParsedFile] = []
         batfish_done = False
@@ -93,6 +103,7 @@ class ConfigReportBuilder:
                 entry.anomalies, entry.batfish_lines, entry.warnings = bf.anomalies, bf.lines, bf.warnings
                 batfish_done = True
             parsed.append(entry)
+            task.advance(item=entry.name, message=entry.kind)
         return parsed
 
     def report(self, raw: RawObservation, parsed: list[ParsedFile]) -> DeterministicReport:
