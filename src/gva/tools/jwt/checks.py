@@ -23,6 +23,11 @@ KNOWN_ALGS = HMAC_ALGS | {
     "PBES2-HS256+A128KW", "PBES2-HS384+A192KW", "PBES2-HS512+A256KW",
 }  # fmt: skip
 REGISTERED_HEADERS = {"alg", "enc", "zip", "jku", "jwk", "kid", "x5u", "x5c", "x5t", "x5t#S256", "typ", "cty", "crit"}
+# Names crit must never list: the JWS/JWE and JWA header parameters (RFC 7515 4.1.11) and the registered
+# JWT claim names (RFC 7519 4.1), which are claims, not critical header extensions.
+CRIT_FORBIDDEN = REGISTERED_HEADERS | {"epk", "apu", "apv", "iv", "tag", "p2s", "p2c"} | {
+    "iss", "sub", "aud", "exp", "nbf", "iat", "jti",
+}  # fmt: skip
 KID_PATH = re.compile(r"(\.\.[/\\])|^[/\\]|^file:|%2e%2e|%2f|%5c", re.I)
 KID_SQL = re.compile(r"['\";]|--|/\*|\bunion\b|\bor\s+\d", re.I)
 KID_CONTROL = re.compile(r"[\x00-\x1f\x7f`|$<>]")
@@ -234,7 +239,7 @@ class JwtChecker:
                 isinstance(crit, list)
                 and bool(crit)
                 and all(isinstance(c, str) for c in crit)
-                and not (set(crit) & REGISTERED_HEADERS)
+                and not (set(crit) & CRIT_FORBIDDEN)
             )
             self.out.finding(
                 "JWT-CRIT",

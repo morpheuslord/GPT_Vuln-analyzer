@@ -35,7 +35,9 @@ def test_good_fixture_parses_fully() -> None:
     assert cert.not_after and cert.not_after.year == 2027
     assert obs.ocsp_stapling is True and obs.hsts_max_age == 63_072_000
     assert obs.hsts_include_subdomains and obs.hsts_preload and obs.server_cipher_order is True
-    assert all(v.vulnerable is False for v in obs.vulnerabilities.values())
+    # The fixture has no CCS or Ticketbleed entry; those come back unknown and are listed as not reported.
+    for name, vuln in obs.vulnerabilities.items():
+        assert vuln.vulnerable is False or f"{name}: testssl.sh did not report it" in obs.skipped
     assert obs.skipped == [] or all("did not report" in s for s in obs.skipped)
 
 

@@ -59,12 +59,14 @@ class TlsInput(BaseModel):
                 port = int(tail)
             else:
                 raise ValueError("bad port")
+            # A fully qualified name may end in one dot (example.com.); the rest of the name must still be valid.
+            host = host.removesuffix(".")
             if not _HOST.fullmatch(host):
                 raise ValueError("bad host name")
         if not 1 <= port <= 65535:
             raise ValueError("port out of range")
         self.port = port
-        self.host = host.lower().rstrip(".")
+        self.host = host.lower()
         return self
 
 

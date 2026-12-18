@@ -212,9 +212,10 @@ def test_hostile_claim_and_header_names() -> None:
 
 
 def test_claim_count_capped_with_warning() -> None:
-    payload = {**GOOD_PAYLOAD, **{f"c{i}": i for i in range(5000)}}
+    # 300 short claims is past the 200-fact cap yet still inside the decoder's token size limit.
+    payload = {**GOOD_PAYLOAD, **{f"c{i}": i for i in range(300)}}
     report = run({"alg": "RS256"}, payload)
-    assert len(report.facts) < 400 and any("5" in w for w in report.warnings)
+    assert len(report.facts) < 400 and any("305 claims" in w for w in report.warnings)
 
 
 def test_big_values_summarised() -> None:

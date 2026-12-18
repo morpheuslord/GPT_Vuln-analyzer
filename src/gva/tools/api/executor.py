@@ -50,8 +50,8 @@ PATH_PATTERN = re.compile(r"^/(?!/)[A-Za-z0-9._~%:/\-]*$")
 BAD_ENCODED = re.compile(r"%(2e|2f|5c|00|0d|0a)", re.IGNORECASE)
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 NAME_TOKEN = re.compile(r"[_A-Za-z][_0-9A-Za-z]*|[{}()]")
-# Where a Location header httpx cannot parse is parked, so the reply is still recorded (see _park_bad_location).
-PARKED_LOCATION = "x-gva-unparsed-location"
+# Where the Location header is parked so httpx never tries to parse it (see _park_location).
+PARKED_LOCATION = "x-gva-parked-location"
 
 
 class ReplayRefused(ScopeViolation):
@@ -224,22 +224,19 @@ class ReplayExecutor:
             transport=transport,
             follow_redirects=False,
             timeout=10.0,
-            event_hooks={"response": [self._park_bad_location]},
+            event_hooks={"response": [self._park_location]},
         )
 
     @staticmethod
-    async def _park_bad_location(response: httpx.Response) -> None:
-        """Move a malformed Location header out of httpx's way.
+    async def _park_location(response: httpx.Response) -> None:
+        """Move the Location header out of httpx's way.
 
-        httpx parses Location even with redirects off, and a hostile one raises before the reply reaches us.
-        Parking it under another name keeps the status and body; ``_send`` puts it back for the redirect note.
+        httpx parses Location even with redirects off, and a hostile one (``javascript:``, broken brackets)
+        raises before the reply reaches us. Redirects are never followed here, so parking it under another
+        name loses nothing; ``_send`` puts it back for the redirect note.
         """
         location = response.headers.get("location")
-        if location is None:
-            return
-        try:
-            httpx.URL(location)
-        except httpx.InvalidURL:
+        if location is not None:
             del response.headers["location"]
             response.headers[PARKED_LOCATION] = location
 

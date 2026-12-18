@@ -32,6 +32,8 @@ CREDENTIAL_HEADERS = frozenset({"cookie", "authorization", "proxy-authorization"
 TEXTUAL = ("text/", "json", "xml", "javascript")
 MAX_HEADERS = 200
 MAX_HEADER_VALUE = 8_192
+# Where the Location header is parked so httpx never tries to parse it (see SafeFetcher._park_location).
+PARKED_LOCATION = "x-gva-parked-location"
 
 
 class FetchError(GVAError):
@@ -134,7 +136,11 @@ class SafeFetcher:
         sent = {"User-Agent": f"gva/{__version__}", "Accept": "*/*", **extra}
         transport = PinnedTransport(self._backend)
         async with httpx.AsyncClient(
-            transport=transport, follow_redirects=False, timeout=self.timeout, trust_env=False
+            transport=transport,
+            follow_redirects=False,
+            timeout=self.timeout,
+            trust_env=False,
+            event_hooks={"response": [self._park_location]},
         ) as client:
             await self._admit(url)
             for hop in range(self.max_redirects + 1):
@@ -198,6 +204,19 @@ class SafeFetcher:
             raise FetchError(f"{type(exc).__name__} while fetching {url[:120]}") from exc
 
     @staticmethod
+    async def _park_location(response: httpx.Response) -> None:
+        """Move the Location header out of httpx's way.
+
+        httpx parses Location even with redirects off, and some values (``javascript:alert(1)``) make it
+        raise before the reply reaches us. This fetcher follows redirects itself, after a scope check, so
+        the header is parked under another name and ``_record`` puts it back.
+        """
+        location = response.headers.get("location")
+        if location is not None:
+            del response.headers["location"]
+            response.headers[PARKED_LOCATION] = location
+
+    @staticmethod
     def mask_cookie(line: str) -> str:
         """Replace a Set-Cookie value with placeholder characters of the same length.
 
@@ -216,7 +235,9 @@ class SafeFetcher:
     @classmethod
     def _record(cls, response: httpx.Response, body: bytes, truncated: bool) -> HttpResponseRecord:
         raw_headers = [
-            (k.lower(), v[:MAX_HEADER_VALUE]) for k, v in response.headers.multi_items() if k.lower() != "set-cookie"
+            ("location" if k.lower() == PARKED_LOCATION else k.lower(), v[:MAX_HEADER_VALUE])
+            for k, v in response.headers.multi_items()
+            if k.lower() != "set-cookie"
         ]
         ctype = response.headers.get("content-type", "")
         text = body.decode(response.encoding or "utf-8", "replace") if any(t in ctype.lower() for t in TEXTUAL) else ""
