@@ -44,7 +44,7 @@ async def test_coverage_counts_what_the_capture_held(tmp_path: Path) -> None:
     assert "Read " in coverage.summary and "2 DNS queries" in coverage.summary
     assert coverage.empty_reason is None
     # Sample lines are flows: endpoints, counts and frames, never payload bytes.
-    assert coverage.sample and all("frames" in line for line in coverage.sample)
+    assert coverage.sample and all(" frame" in line for line in coverage.sample)
     blob = coverage.model_dump_json()
     assert "hunter2" not in blob and "USER bob" not in blob
 

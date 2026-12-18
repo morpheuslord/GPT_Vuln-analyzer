@@ -10,7 +10,7 @@ from gva.core.progress_thread import ThreadProgress
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.scope import SafetyTier
 from gva.tools import coverage_words as words
-from gva.tools.pcap.aggregates import CaptureAggregates, PayloadSample
+from gva.tools.pcap.aggregates import CaptureAggregates, Conversation, PayloadSample
 from gva.tools.pcap.capture import CaptureReader
 from gva.tools.pcap.checks import PcapChecks
 from gva.tools.pcap.credentials import CredentialDetector, CredentialHit
@@ -120,6 +120,18 @@ class PcapTool(Tool[PcapInput]):
     TLS_SERVICES = frozenset({"https"})
     HTTP_METHODS = (b"GET ", b"POST ", b"PUT ", b"DELETE ", b"HEAD ", b"OPTIONS ", b"PATCH ", b"CONNECT ")
 
+    @staticmethod
+    def _flow_line(c: Conversation) -> str:
+        """One flow as endpoints, service, packet and byte counts and frame numbers; never payload."""
+        sport = c.sport if c.sport is not None else "-"
+        dport = c.dport if c.dport is not None else "-"
+        service = f" ({c.service})" if c.service else ""
+        frames = f"frame {c.first_frame}" if c.first_frame == c.last_frame else f"frames {c.first_frame}-{c.last_frame}"
+        return (
+            f"{c.proto} {c.src}:{sport} -> {c.dst}:{dport}{service}: "
+            f"{words.plural(c.packets, 'packet')}, {words.size(c.bytes)}, {frames}"
+        )
+
     @classmethod
     def _payload_kinds(cls, samples: list[dict[str, Any]]) -> dict[str, set[str]]:
         """Flows whose kept payload starts like an HTTP request or a TLS handshake, whatever their port.
@@ -179,14 +191,7 @@ class PcapTool(Tool[PcapInput]):
         if agg.truncated:
             items.append(words.item("read cap", "the read stopped early; totals cover only part of the capture"))
         ranked = sorted(convs, key=lambda c: (-c.bytes, c.first_frame))[:5]
-        sample = [
-            words.sample_line(
-                f"{c.proto} {c.src}:{c.sport if c.sport is not None else '-'} -> "
-                f"{c.dst}:{c.dport if c.dport is not None else '-'}" + (f" ({c.service})" if c.service else "")
-                + f": {words.plural(c.packets, 'packet')}, {words.size(c.bytes)}, frames {c.first_frame}-{c.last_frame}"
-            )
-            for c in ranked
-        ]  # fmt: skip
+        sample = [words.sample_line(cls._flow_line(c)) for c in ranked]
         summary = (
             f"Read {words.plural(agg.packets, 'packet')} ({words.size(agg.bytes)}) from {file_name}"
             + (f", {time_range}" if time_range else "")
