@@ -17,7 +17,9 @@ def dnskey(alg=13, seed=b"k"):
 
 def ds_for(domain, key_text, digest="SHA256"):
     key = dns.rdata.from_text(dns.rdataclass.IN, dns.rdatatype.DNSKEY, key_text)
-    return dns.dnssec.make_ds(dns.name.from_text(domain), key, digest).to_text()
+    # The permissive policy lets the fixtures publish SHA-1 DS records, which dnspython refuses to create by default.
+    policy = dns.dnssec.allow_all_policy
+    return dns.dnssec.make_ds(dns.name.from_text(domain), key, digest, policy=policy).to_text()
 
 
 class TestDnssec:
@@ -58,9 +60,9 @@ class TestDnssec:
 
     def test_sha1_only_ds(self):
         k = dnskey()
-        assert "GVA-DNS-DNSSEC-006" in rule_ids(
-            build(records={"DNSKEY": [k], "DS": [ds_for("example.com", k, "SHA1")]})
-        )
+        ids = rule_ids(build(records={"DNSKEY": [k], "DS": [ds_for("example.com", k, "SHA1")]}))
+        assert "GVA-DNS-DNSSEC-006" in ids
+        assert "GVA-DNS-DNSSEC-002" not in ids  # a SHA-1 DS that matches its key is weak, not broken
 
     def test_failed_queries_warn_instead_of_claiming_unsigned(self):
         r = report(build(statuses={"DNSKEY": "timeout"}))

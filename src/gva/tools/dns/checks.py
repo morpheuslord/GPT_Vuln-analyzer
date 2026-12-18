@@ -238,7 +238,8 @@ class ZoneTransferCheck(Check):
                     "Zone transfer allowed",
                     Severity.HIGH,
                     [ref],
-                    f"{attempt.get('ns')} ({attempt.get('ip')}) handed over {attempt.get('record_count')} records to an unauthenticated client.",
+                    f"{attempt.get('ns')} ({attempt.get('ip')}) handed over {attempt.get('record_count')} records "
+                    "to an unauthenticated client.",
                     "Restrict AXFR to secondary servers by IP or TSIG.",
                     subject=out.subject,
                 )

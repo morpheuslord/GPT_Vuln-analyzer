@@ -14,6 +14,7 @@ import dns.name
 import dns.rdata
 import dns.rdataclass
 import dns.rdatatype
+from dns.rdtypes.ANY.DNSKEY import DNSKEY
 
 from gva.core.evidence import Severity
 from gva.tools.dns.checks import Check, Emitter
@@ -136,12 +137,14 @@ class DnssecCheck(Check):
     @staticmethod
     def _chain_matches(domain: str, keys: list[str], ds_records: list[str]) -> bool:
         origin = dns.name.from_text(domain)
-        parsed_keys = []
+        parsed_keys: list[DNSKEY] = []
         for text in keys:
             try:
-                parsed_keys.append(dns.rdata.from_text(dns.rdataclass.IN, dns.rdatatype.DNSKEY, text))
+                key = dns.rdata.from_text(dns.rdataclass.IN, dns.rdatatype.DNSKEY, text)
             except (dns.exception.DNSException, ValueError):
                 continue
+            if isinstance(key, DNSKEY):  # always true for a DNSKEY parse; it tells the type checker as much
+                parsed_keys.append(key)
         for text in ds_records:
             parts = text.split()
             if len(parts) < 4 or not all(p.isascii() and p.isdigit() and len(p) <= 6 for p in parts[:3]):
@@ -154,7 +157,9 @@ class DnssecCheck(Check):
                 if digest_type not in _DIGESTS:
                     return True  # same tag and algorithm, digest type we cannot compute: give the benefit of the doubt
                 try:
-                    made = dns.dnssec.make_ds(origin, key, _DIGESTS[digest_type])
+                    # Recomputing a published DS to compare is validation. In creating mode dnspython's default
+                    # policy refuses SHA-1, which would make every SHA-1 DS look broken.
+                    made = dns.dnssec.make_ds(origin, key, _DIGESTS[digest_type], validating=True)
                 except (dns.exception.DNSException, ValueError, TypeError):
                     continue
                 if made.digest.hex().lower() == wanted:

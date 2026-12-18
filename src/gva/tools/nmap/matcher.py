@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from gva.intel.lookup import IntelLookup
 from gva.tools.nmap.models import CandidateCVE, ServiceFinding
@@ -64,7 +64,7 @@ class CandidateMatcher:
         return ":".join(fields)
 
     @staticmethod
-    def backport_risk(service: ServiceFinding) -> str:
+    def backport_risk(service: ServiceFinding) -> Literal["low", "medium", "high"]:
         """High when the banner names a distro (which patches without changing the version)."""
         text = f"{service.version or ''} {service.extrainfo or ''}"
         if _DISTRO_RE.search(text):
@@ -93,7 +93,7 @@ class CandidateMatcher:
                     cpe=cpe,
                     match_basis="cpe_exact" if exact else "cpe_range",
                     confidence=min(EXACT_CONFIDENCE if exact else RANGE_CONFIDENCE, CONFIDENCE_CAP),
-                    backport_risk=risk,  # type: ignore[arg-type]
+                    backport_risk=risk,
                     kev=self.intel.kev(cve_id) if self.intel else None,
                     epss=self.intel.epss(cve_id) if self.intel else None,
                 )

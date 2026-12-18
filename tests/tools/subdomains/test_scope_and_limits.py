@@ -33,7 +33,9 @@ async def run(guard, **inputs):
     return tool, raw, tool.analyse(raw)
 
 
-@respx.mock(assert_all_called=False)
+# Bare @respx.mock starts the global router, the one respx.get() adds routes to. With arguments it would
+# start a separate router and every request would come back as not mocked.
+@respx.mock
 async def test_apex_only_scope_never_fetches_subdomains_but_still_checks_dns_fingerprints():
     respx.get("https://crt.sh/").mock(return_value=httpx.Response(200, json=CT))
     shop = respx.get(url__regex=r"https?://(shop|pages)\.example\.com/").mock(
@@ -46,7 +48,7 @@ async def test_apex_only_scope_never_fetches_subdomains_but_still_checks_dns_fin
     assert any("not fetched over HTTP" in w for w in report.warnings)
 
 
-@respx.mock(assert_all_called=False)
+@respx.mock
 async def test_max_hosts_caps_http_probes():
     respx.get("https://crt.sh/").mock(return_value=httpx.Response(200, json=CT))
     route = respx.get(url__regex=r"https://(shop|pages)\.example\.com/").mock(
@@ -56,7 +58,7 @@ async def test_max_hosts_caps_http_probes():
     assert route.call_count == 1
 
 
-@respx.mock(assert_all_called=False)
+@respx.mock
 async def test_http_port_outside_scope_is_not_used():
     respx.get("https://crt.sh/").mock(return_value=httpx.Response(200, json=[{"name_value": "pages.example.com"}]))
     https = respx.get("https://pages.example.com/").mock(side_effect=httpx.ConnectError("tls"))
@@ -68,7 +70,7 @@ async def test_http_port_outside_scope_is_not_used():
     assert "GVA-SUB-TAKEOVER-001" not in {f.rule_id for f in report.findings}
 
 
-@respx.mock(assert_all_called=False)
+@respx.mock
 async def test_unresolvable_candidates_do_not_crash_the_run():
     # Real RunContext.resolve raises ToolUnavailable for a name with no address; that is just "not found".
     respx.get("https://crt.sh/").mock(return_value=httpx.Response(200, json=[{"name_value": "nothing.example.com"}]))
@@ -91,18 +93,19 @@ async def test_recheck_has_nothing_to_say_without_resolution():
     assert tool.recheck(claim, report, raw) is None
 
 
-@respx.mock(assert_all_called=False)
+@respx.mock
 async def test_crtsh_deeply_nested_json_is_a_warning():
     respx.get("https://crt.sh/").mock(return_value=httpx.Response(200, content=b"[" * 200_000 + b"]" * 200_000))
     result = await CrtShSource().names(D)
     assert result.candidates == [] and result.warnings
 
 
-@respx.mock(assert_all_called=False)
+@respx.mock
 async def test_crtsh_garbage_idn_and_wildcard_names():
     rows = [
         {
-            "name_value": "*.*.example.com\n*.evil.test\nbücher.example.com\nxn--bcher-kva.example.com\nwww.example.com\n"
+            "name_value": "*.*.example.com\n*.evil.test\nbücher.example.com\n"
+            "xn--bcher-kva.example.com\nwww.example.com\n"
         },
         {"name_value": "a\u202eb.example.com\nwww.example.com\u0000\n\ttab.example.com\nexample.com.evil.test"},
         {"name_value": "x" * 10_000 + ".example.com", "common_name": None},
@@ -113,7 +116,7 @@ async def test_crtsh_garbage_idn_and_wildcard_names():
     assert result.wildcards == []
 
 
-@respx.mock(assert_all_called=False)
+@respx.mock
 async def test_crtsh_name_count_is_capped(monkeypatch):
     monkeypatch.setattr(CrtShSource, "MAX_NAMES", 5)
     rows = [{"name_value": "\n".join(f"h{n}.example.com" for n in range(50))}]

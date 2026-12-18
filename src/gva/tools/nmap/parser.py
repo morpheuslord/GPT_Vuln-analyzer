@@ -7,8 +7,9 @@ import re
 from collections.abc import Iterable
 from xml.etree.ElementTree import Element, ParseError
 
-from defusedxml import DefusedXmlException
-from defusedxml.ElementTree import fromstring
+# defusedxml ships no type hints and the project does not pull in a stubs package for it.
+from defusedxml import DefusedXmlException  # type: ignore[import-untyped]
+from defusedxml.ElementTree import fromstring  # type: ignore[import-untyped]
 
 from gva.errors import GVAError
 from gva.tools.nmap.models import HostResult, ScanResult, ScriptResult, ServiceFinding

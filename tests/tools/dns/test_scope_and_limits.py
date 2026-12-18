@@ -38,7 +38,9 @@ async def run(client, guard, addresses=None, **inputs):
     return raw, tool.analyse(raw)
 
 
-@respx.mock(assert_all_called=False)
+# Bare @respx.mock starts the global router, the one respx.get() adds routes to. With arguments it would
+# start a separate router and every request would come back as not mocked.
+@respx.mock
 async def test_apex_only_scope_queries_underscore_names_but_skips_the_policy_host():
     route = respx.get(POLICY_URL).mock(return_value=httpx.Response(200, text="version: STSv1"))
     client = FakeDnsClient(zone())
@@ -85,7 +87,7 @@ async def test_out_of_scope_name_server_is_not_called_lame():
     assert deleg.value["not_contacted"] == ["ns2.example.net"]
 
 
-@respx.mock(assert_all_called=False)
+@respx.mock
 async def test_policy_host_without_address_is_an_error_not_a_crash():
     route = respx.get(POLICY_URL).mock(return_value=httpx.Response(200))
     _, report_ = await run(FakeDnsClient(zone()), make_guard(D, "*.example.com"), {}, zone_transfer=False)

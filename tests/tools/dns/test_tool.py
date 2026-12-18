@@ -63,7 +63,9 @@ async def run_tool(client, c=None, **inp):
     return tool, raw, tool.analyse(raw)
 
 
-@respx.mock(assert_all_called=False)
+# Bare @respx.mock starts the global router, the one respx.get() adds routes to. With arguments it would
+# start a separate router and every request would come back as not mocked.
+@respx.mock
 async def test_end_to_end_clean_domain():
     respx.get(f"https://mta-sts.{D}/.well-known/mta-sts.txt").mock(
         return_value=httpx.Response(
@@ -73,7 +75,7 @@ async def test_end_to_end_clean_domain():
         )
     )
     client = FakeDnsClient(zone())
-    _, raw, report = await run_tool(client)
+    _, _raw, report = await run_tool(client)
     assert isinstance(report, DeterministicReport)
     ids = {f.rule_id for f in report.findings}
     assert not {
@@ -87,7 +89,7 @@ async def test_end_to_end_clean_domain():
     assert client.axfr_calls  # AXFR was attempted against each in-scope NS address
 
 
-@respx.mock(assert_all_called=False)
+@respx.mock
 async def test_axfr_allowed_is_reported():
     respx.get(f"https://mta-sts.{D}/.well-known/mta-sts.txt").mock(return_value=httpx.Response(404))
     client = FakeDnsClient(zone(), axfr={"192.0.2.53": AxfrResult(status="allowed", record_count=17)})
@@ -99,7 +101,7 @@ async def test_axfr_allowed_is_reported():
 async def test_out_of_scope_ns_address_not_contacted():
     guard_ctx = FakeContext(make_guard(D, "*.example.com", cidrs=("192.0.2.0/24",)), {})
     client = FakeDnsClient(zone())
-    _, raw, report = await run_tool(client, guard_ctx, check_mta_sts=False)
+    _, _raw, report = await run_tool(client, guard_ctx, check_mta_sts=False)
     assert ("198.51.100.53", D) not in client.axfr_calls and ("192.0.2.53", D) in client.axfr_calls
     assert any("out of scope" in w for w in report.warnings)
 
@@ -173,7 +175,7 @@ async def test_user_selectors_probed_even_without_common_probe():
     assert (f"default._domainkey.{D}", "TXT") not in client.calls
 
 
-@respx.mock(assert_all_called=False)
+@respx.mock
 async def test_mta_sts_policy_failures_and_cap():
     route = respx.get(f"https://mta-sts.{D}/.well-known/mta-sts.txt")
     for response, expected in [

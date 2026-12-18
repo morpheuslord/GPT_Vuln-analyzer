@@ -1,9 +1,12 @@
 import dns.exception
+import dns.message
 import dns.resolver
 import pytest
 
 from gva.tools.dns.client import DnspythonClient
 from tests.tools.dns.fakes import FakeDnsClient
+
+QUERY = dns.message.make_query("example.com", "TXT")
 
 
 @pytest.mark.parametrize(
@@ -12,7 +15,9 @@ from tests.tools.dns.fakes import FakeDnsClient
         (dns.resolver.NXDOMAIN(), "nxdomain"),
         (dns.resolver.NoAnswer(), "noanswer"),
         (dns.resolver.LifetimeTimeout(timeout=1, errors=[]), "timeout"),
-        (dns.resolver.NoNameservers(request=None, errors=[("1.1.1.1", True, 53, "SERVFAIL")]), "servfail"),
+        # dnspython formats the message from the request's question, so the exception needs a real query.
+        (dns.resolver.NoNameservers(request=QUERY, errors=[("1.1.1.1", True, 53, "SERVFAIL")]), "servfail"),
+        (dns.resolver.NoNameservers(request=QUERY, errors=[("1.1.1.1", True, 53, "REFUSED")]), "refused"),
         (dns.exception.FormError(), "error"),
         (OSError("network unreachable"), "error"),
     ],
