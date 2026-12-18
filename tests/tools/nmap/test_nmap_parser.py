@@ -137,3 +137,21 @@ def test_parse_many_merges_runs_and_drops_empty_warning():
 def test_parse_many_needs_a_document():
     with pytest.raises(NmapParseError):
         parser.parse_many([])
+
+
+def test_real_nmap_output_with_doctype_parses():
+    # nmap 7.9x always writes <!DOCTYPE nmaprun> and an xml-stylesheet line; that must not be refused.
+    result = parser.parse(load("real_doctype.xml"))
+    assert result.scanner_version == "7.95"
+    assert [h.address for h in result.hosts] == ["192.168.1.57"]
+    assert sorted(s.port for s in result.hosts[0].services) == [22, 8080]
+
+
+def test_doctype_with_external_dtd_is_not_fetched():
+    xml = (
+        '<?xml version="1.0"?><!DOCTYPE nmaprun SYSTEM "http://127.0.0.1:9/evil.dtd">'
+        '<nmaprun scanner="nmap"><host><status state="up"/>'
+        '<address addr="10.0.0.1" addrtype="ipv4"/></host></nmaprun>'
+    )
+    with pytest.raises(NmapParseError):
+        parser.parse(xml)

@@ -22,12 +22,21 @@ NO_HOSTS = "nmap reported no hosts"
 _SCRIPT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
 
 
+# nmap writes exactly this; anything longer could carry entities or an external DTD.
+_BARE_DOCTYPE = re.compile(rb"<!DOCTYPE\s+nmaprun\s*>")
+
+
 class NmapParseError(GVAError):
     """The XML is malformed, truncated, or uses features (DTDs, entities) we refuse to parse."""
 
 
 class NmapXmlParser:
     """Reads nmap XML with defusedxml, so entity bombs and external entities never run.
+
+    Real nmap output starts with ``<!DOCTYPE nmaprun>`` and an ``xml-stylesheet`` instruction, so
+    that one bare declaration is removed before parsing. Any other DOCTYPE (an internal subset,
+    entity declarations, a SYSTEM or PUBLIC reference) is still refused, which is what stops XXE
+    and billion-laughs files.
 
     The XML may come from a hostile file or a tampered scan, so every record is checked before
     it becomes a fact: addresses must be IP addresses, ports 0-65535, protocols ones nmap uses,
@@ -42,7 +51,7 @@ class NmapXmlParser:
         if not xml.strip():
             raise NmapParseError("nmap produced no XML output")
         try:
-            root = fromstring(xml, forbid_dtd=True)
+            root = fromstring(_BARE_DOCTYPE.sub(b"", xml, count=1), forbid_dtd=True)
         except DefusedXmlException as exc:
             raise NmapParseError(f"refused unsafe XML: {exc}") from exc
         except ParseError as exc:
