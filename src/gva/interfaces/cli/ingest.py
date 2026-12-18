@@ -25,6 +25,7 @@ from gva.core.run import EventBus
 from gva.errors import ConfigError
 from gva.interfaces.cli.app import ScanRun, _parse_severity, _split_providers, build_runner
 from gva.interfaces.cli.console import Console
+from gva.interfaces.cli.coverage import CoverageOption
 from gva.interfaces.cli.progress import ProgressOption, VerboseOption
 from gva.report import get_writer
 from gva.scope import Scope, ScopeGuard
@@ -171,6 +172,7 @@ def ingest_command(
     quiet: Annotated[bool, typer.Option("--quiet", help="Only errors.")] = False,
     progress: ProgressOption = None,
     verbose: VerboseOption = False,
+    coverage: CoverageOption = None,
 ) -> None:
     """Read logs (never write), map them to OCSF, run detections and report findings.
 
@@ -210,6 +212,7 @@ def ingest_command(
     }
     run = IngestRun(console, state)
     run.show_progress(progress, verbose, quiet, no_color)
+    run.show_coverage(coverage, verbose, quiet)
     run.prepare_ingest(options, scope, output or [], fail_on)
     result = run.execute(llm_mode, _split_providers(providers))
     diff = run.record(result)

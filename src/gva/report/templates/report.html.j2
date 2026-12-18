@@ -12,6 +12,11 @@ th { background: #f6f8fa; }
 .sev-CRITICAL, .sev-HIGH { color: #b42318; font-weight: 600; }
 .sev-MEDIUM { color: #b54708; font-weight: 600; }
 .muted { color: #57606a; }
+dl.coverage { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1rem; }
+dl.coverage dt { font-weight: 600; }
+dl.coverage dd { margin: 0; overflow-wrap: anywhere; }
+pre.sample { background: #f6f8fa; padding: 0.5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dry-run { display: inline-block; padding: 0 0.4rem; border: 1px solid #b54708; color: #b54708; border-radius: 0.2rem; }
 </style>
 </head>
 <body>
@@ -19,6 +24,28 @@ th { background: #f6f8fa; }
 <p class="muted">Run {{ result.run_id }} ({{ result.kind }}), {{ result.started.isoformat() }} to {{ result.finished.isoformat() }}</p>
 <h2>Summary</h2>
 <p>{{ finding_count }} finding(s), {{ hypotheses|length }} hypothesis(es).</p>
+{% if coverage %}
+<h2>What was analysed</h2>
+{% for c in coverage %}
+<section class="coverage">
+<h3>{{ c.tool }} on {{ c.subject or "no subject" }}</h3>
+<p>{{ c.lead }}{% if c.dry_run %} <span class="dry-run">{{ c.dry_run }}</span>{% endif %}</p>
+{% if c.reason_line %}<p class="muted">Nothing was analysed: {{ c.reason_line }}</p>{% endif %}
+{% if c["items"] %}
+<dl class="coverage">
+{% for item in c["items"] %}
+<dt>{{ item.label }}</dt><dd>{{ item.value }}</dd>
+{% endfor %}
+</dl>
+{% endif %}
+{% if c.sample %}
+<p class="muted">Sample (redacted):</p>
+<pre class="sample">{% for line in c.sample %}{{ line }}
+{% endfor %}</pre>
+{% endif %}
+</section>
+{% endfor %}
+{% endif %}
 {% macro table(items) %}
 <table>
 <thead><tr><th>Severity</th><th>Title</th><th>Subject</th><th>Rule</th><th>Origin</th><th>Summary</th></tr></thead>

@@ -33,6 +33,7 @@ from gva.core.tool import registry
 from gva.errors import ConfigError, ExitCode, GVAError, PromptRequired, ScopeViolation, ToolUnavailable
 from gva.interfaces.cli import serve
 from gva.interfaces.cli.console import Console
+from gva.interfaces.cli.coverage import CoverageOption, CoveragePrinter
 from gva.interfaces.cli.progress import ProgressOption, ProgressPrinter, VerboseOption
 from gva.report import get_writer
 from gva.scope import Scope, ScopeGuard
@@ -143,6 +144,8 @@ class ScanRun:
         self.threshold: Severity | None = None
         # Live progress on stderr; off unless the command sets one up.
         self.printer: ProgressPrinter = ProgressPrinter(ProgressMode.OFF)
+        # The "What was analysed" block after the findings; settings decide unless a command asks.
+        self.coverage: CoveragePrinter = CoveragePrinter.from_settings(self.settings)
 
     def show_progress(self, mode: ProgressMode | None, verbose: bool, quiet: bool, no_color: bool) -> ProgressPrinter:
         """Pick how live progress is shown: flags first, then ``[settings.progress]``."""
@@ -150,6 +153,11 @@ class ScanRun:
             self.settings, mode=mode, verbose=verbose, quiet=quiet, no_color=no_color
         )
         return self.printer
+
+    def show_coverage(self, flag: bool | None, verbose: bool, quiet: bool) -> CoveragePrinter:
+        """Pick whether "What was analysed" is printed: ``--coverage/--no-coverage`` first, then settings."""
+        self.coverage = CoveragePrinter.from_settings(self.settings, flag=flag, verbose=verbose, quiet=quiet)
+        return self.coverage
 
     def prepare(
         self,
@@ -265,11 +273,15 @@ class ScanRun:
         return diff
 
     def report(self, result: RunResult, diff: Diff, formats: list[str], out_dir: Path) -> None:
-        """Print the findings and any provider errors, then write each requested report."""
+        """Print any provider errors, the findings (no empty table) and what was analysed, then
+        write each requested report."""
         for name, reason in {**result.errors, **result.ledger.errors}.items():
             self.console.error(f"{name}: {reason}")
-        self.console.finding_table(result.ledger.findings)
+        if result.ledger.findings:
+            self.console.finding_table(result.ledger.findings)
+        self.coverage.print(self.console, result)
         self.console.message(f"run {result.run_id}: {len(result.ledger.findings)} findings, {len(diff.new)} new")
+        # Each writer follows [settings.coverage].in_reports for the "What was analysed" section.
         for fmt in formats:
             self.console.message(f"wrote {get_writer(fmt).write(result, diff, out_dir)}")
 
@@ -365,6 +377,7 @@ def scan_command(
     quiet: Annotated[bool, typer.Option("--quiet", help="Only errors.")] = False,
     progress: ProgressOption = None,
     verbose: VerboseOption = False,
+    coverage: CoverageOption = None,
 ) -> None:
     """Run one tool and report its findings.
 
@@ -376,6 +389,7 @@ def scan_command(
     console = Console(no_color=no_color, quiet=quiet)
     run = ScanRun(console, tool, state)
     run.show_progress(progress, verbose, quiet, no_color)
+    run.show_coverage(coverage, verbose, quiet)
     run.prepare(
         inputs or [], target, findings, scope, allow_intrusive, output or [], fail_on, run_id=run_id, cves=cves or []
     )

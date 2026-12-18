@@ -18,6 +18,7 @@ from typing import Annotated, Any
 import typer
 
 from gva.errors import ConfigError, GVAError
+from gva.interfaces.cli.coverage import CoverageOption
 from gva.interfaces.cli.progress import ProgressOption, VerboseOption
 from gva.settings import LLMMode
 
@@ -81,11 +82,13 @@ def register(app: typer.Typer) -> None:
         quiet: Annotated[bool, typer.Option("--quiet", help="Only errors.")] = False,
         progress: ProgressOption = None,
         verbose: VerboseOption = False,
+        coverage: CoverageOption = None,
     ) -> None:
         """Run a workflow file. Flags override the same settings inside the file."""
         # Imported here so `gva --help` stays fast and the module imports without the engine's extras.
         from gva.interfaces.cli import app as cli_app
         from gva.interfaces.cli.console import Console
+        from gva.interfaces.cli.coverage import CoveragePrinter
         from gva.settings import load_settings
         from gva.workflow.engine import WorkflowEngine
         from gva.workflow.schema import Workflow
@@ -124,9 +127,15 @@ def register(app: typer.Typer) -> None:
         except KeyboardInterrupt:
             # Click would turn Ctrl-C into exit 1, which CI reads as "new findings". It is a runtime stop.
             raise GVAError("the run was interrupted; nothing was recorded and no ingest cursor moved") from None
-        console.finding_table(outcome.diff.new if outcome.diff is not None else outcome.result.ledger.findings)
-        for step_id, message in outcome.result.errors.items():
+        result = outcome.result
+        shown = outcome.diff.new if outcome.diff is not None else result.ledger.findings
+        if shown:
+            console.finding_table(shown)
+        for step_id, message in result.errors.items():
             console.error(f"step {step_id}: {message}")
+        CoveragePrinter.from_settings(settings, flag=coverage, verbose=verbose, quiet=quiet).print(console, result)
+        new = len(outcome.diff.new) if outcome.diff is not None else len(result.ledger.findings)
+        console.message(f"run {result.run_id}: {len(result.ledger.findings)} findings, {new} new")
         for path in outcome.report_paths:
             console.message(f"report: {path}")
         raise typer.Exit(int(outcome.exit_code))

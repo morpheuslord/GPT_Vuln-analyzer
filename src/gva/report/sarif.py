@@ -2,7 +2,8 @@
 
 One ``run`` with ``tool.driver.name = "GVA"``; rules from ``rule_id`` (LLM-only findings use
 ``GVA-LLM``); ``level`` is ``error`` for critical/high, ``warning`` for medium and ``note``
-for low/info; ``properties`` carry ``state``, ``origin`` and ``fingerprint``;
+for low/info; ``run.properties.coverage`` lists what each tool analysed; result ``properties``
+carry ``state``, ``origin`` and ``fingerprint``;
 ``partialFingerprints["gvaFingerprint/v1"]``; ``baselineState`` from the diff
 (``new``, ``unchanged``, ``absent``).
 
@@ -58,6 +59,14 @@ class SarifWriter(ReportWriter):
                 rules.append(self._rule(rule_id, finding))
             results.append(self._result(finding, rule_id, rule_index[rule_id], baseline))
 
+        properties: dict[str, Any] = {
+            "runId": result.run_id,
+            "hypothesisCount": len(result.ledger.hypotheses),
+            "errors": self.errors(result),
+        }
+        views = self.coverage_views(result)
+        if views:
+            properties["coverage"] = [self.coverage_record(view) for view in views]
         document = {
             "$schema": self.SCHEMA_URI,
             "version": "2.1.0",
@@ -66,11 +75,7 @@ class SarifWriter(ReportWriter):
                     "tool": {"driver": {"name": "GVA", "informationUri": self.INFO_URI, "rules": rules}},
                     "automationDetails": {"id": f"gva/{result.name}/{result.run_id}"},
                     "results": results,
-                    "properties": {
-                        "runId": result.run_id,
-                        "hypothesisCount": len(result.ledger.hypotheses),
-                        "errors": self.errors(result),
-                    },
+                    "properties": properties,
                 }
             ],
         }

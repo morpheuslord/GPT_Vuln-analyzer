@@ -98,6 +98,21 @@ class ProgressSettings(BaseModel):
     timestamps: bool = True
 
 
+class CoverageSettings(BaseModel):
+    """The "What was analysed" block after a run. Set in ``[settings.coverage]`` or as
+    ``GVA_COVERAGE__<NAME>``.
+
+    ``--coverage`` / ``--no-coverage`` beat ``show`` for one run, and ``--quiet`` hides it.
+    """
+
+    # Print what each tool read (objects, files, hosts, records, time range) after the findings.
+    show: bool = True
+    # How many short, redacted sample lines of the input to show (0 shows none unless -v).
+    sample_lines: int = Field(default=3, ge=0, le=5)
+    # Add a "What was analysed" section to Markdown, HTML, JSON and SARIF reports.
+    in_reports: bool = True
+
+
 class LegacyEnvSource(PydanticBaseSettingsSource):
     """Reads the names GVA 2.x used and maps them onto provider settings.
 
@@ -179,6 +194,7 @@ class Settings(BaseSettings):
     geo: GeoSettings = Field(default_factory=GeoSettings)
     scoring: ScoringSettings = Field(default_factory=ScoringSettings)
     progress: ProgressSettings = Field(default_factory=ProgressSettings)
+    coverage: CoverageSettings = Field(default_factory=CoverageSettings)
 
     # None means auto: blind-reveal if any provider is usable, otherwise off.
     llm_mode: LLMMode | None = None
