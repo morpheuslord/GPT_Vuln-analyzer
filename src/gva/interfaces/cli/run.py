@@ -10,6 +10,7 @@ Owned by workstream ``w9-workflow``.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import sys
 from pathlib import Path
@@ -38,6 +39,27 @@ def parse_pairs(pairs: list[str] | None) -> dict[str, Any]:
             raise ConfigError(f"input {key!r} is given more than once")
         parsed[key] = value
     return parsed
+
+
+def coerce_list_inputs(declared: dict[str, Any], given: dict[str, Any]) -> dict[str, Any]:
+    """Text given for an input whose default is a list becomes a list.
+
+    ``KEY=[...]`` is read as JSON; anything else is split on commas, so
+    ``-i captures=one.pcap,two.pcap`` feeds a ``for_each`` over ``inputs.captures``.
+    """
+    coerced = dict(given)
+    for key, value in given.items():
+        if not isinstance(declared.get(key), list) or not isinstance(value, str):
+            continue
+        text = value.strip()
+        if text.startswith("["):
+            try:
+                coerced[key] = json.loads(text)
+            except ValueError:
+                raise ConfigError(f"input {key!r} starts with '[' but is not a JSON list") from None
+        else:
+            coerced[key] = [part.strip() for part in text.split(",") if part.strip()]
+    return coerced
 
 
 def normalise_formats(names: list[str]) -> list[str]:
@@ -94,7 +116,7 @@ def register(app: typer.Typer) -> None:
         wf = _apply_overrides(
             Workflow.from_file(workflow), scope, state, out_dir, fail_on, fail_on_conflict, llm_mode, providers, output
         )
-        inputs = parse_pairs(input_pairs)
+        inputs = coerce_list_inputs(wf.inputs, parse_pairs(input_pairs))
         if "mfa_token" not in inputs and os.environ.get(MFA_ENV):
             inputs["mfa_token"] = os.environ[MFA_ENV]
         settings = load_settings()
