@@ -101,7 +101,7 @@ def test_url_for_ipv4_and_ipv6_loopback(built: WebAssets) -> None:
 
 
 # Every one of these must be refused: wildcard binds, other machines, names that only look local.
-REMOTE_HOSTS = ["0.0.0.0", "192.0.2.1", "example.com", "", "::", "127.0.0.1.example.net"]  # noqa: S104
+REMOTE_HOSTS = ["0.0.0.0", "192.0.2.1", "example.com", "", "::", "127.0.0.1.example.net"]
 
 
 @pytest.mark.parametrize("host", REMOTE_HOSTS)
