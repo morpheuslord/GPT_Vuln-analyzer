@@ -243,5 +243,5 @@ class LiveBackend(TuiBackend):
     def intel_status(self) -> list[SnapshotAge]:
         from gva.intel.lookup import LocalIntel
 
-        age = LocalIntel.open(self._settings.data_dir / "intel.db").snapshot_age_days()
+        age = LocalIntel.open(self._settings.intel_db).snapshot_age_days()
         return [SnapshotAge(name="Oldest snapshot", age_days=age, stale=age is not None and age > self.STALE_DAYS)]

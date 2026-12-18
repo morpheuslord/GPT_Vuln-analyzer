@@ -194,12 +194,16 @@ class Runner:
         """The pipeline, built on first use so deterministic-only callers never pay for it."""
         if self._pipeline is None:
             from gva.core.pipeline import HybridPipeline
-            from gva.intel.lookup import NullIntel
+            from gva.intel.lookup import LocalIntel, NullIntel
             from gva.intel.standards import Standards
             from gva.llm.agents import AgentFactory
 
             factory = AgentFactory(ProviderRegistry(self.settings), self.settings)
-            self._pipeline = HybridPipeline(factory, self.settings, Standards.load(), NullIntel())
+            # Model claims are checked against the local snapshot when there is one, so a real CVE
+            # id the snapshot knows can be verified rather than left unverifiable.
+            path = self.settings.intel_db
+            intel = LocalIntel(path) if path.is_file() else NullIntel()
+            self._pipeline = HybridPipeline(factory, self.settings, Standards.load(), intel)
         return self._pipeline
 
     def _validate_inputs(self, model: type[BaseModel], inputs: dict[str, Any] | BaseModel) -> BaseModel:

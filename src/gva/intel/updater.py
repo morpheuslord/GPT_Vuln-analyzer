@@ -15,7 +15,6 @@ from gva.intel.feeds import FEED_CLASSES
 from gva.intel.store import IntelStore, Snapshot
 from gva.settings import Settings
 
-DB_NAME = "intel.db"
 
 
 class SourceResult(BaseModel):
@@ -60,7 +59,7 @@ class IntelUpdater:
 
     @property
     def db_path(self) -> Path:
-        return self.settings.data_dir / DB_NAME
+        return self.settings.intel_db
 
     def _validate(self, sources: list[str] | None, overrides: dict[str, str]) -> list[str]:
         names = sources or list(FEED_CLASSES)

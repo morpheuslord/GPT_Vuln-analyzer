@@ -14,7 +14,8 @@ from gva.core.evidence import DeterministicReport
 from gva.core.findings import Claim, VerificationStatus
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.errors import ConfigError
-from gva.intel.lookup import IntelLookup
+from gva.intel.enrichment import CpeMatcher
+from gva.intel.lookup import IntelLookup, LocalIntel
 from gva.scope import SafetyTier, ScopeRules, Target
 from gva.tools.nmap.matcher import CandidateMatcher, CpeIndex
 from gva.tools.nmap.models import CandidateCVE, NmapInputs, ScanResult
@@ -50,6 +51,8 @@ class NmapTool(Tool[NmapInputs]):
     ) -> None:
         self.matcher = CandidateMatcher(intel, index)
         self.intel = intel
+        # With neither given, the local intel snapshot named in the settings is opened at collect time.
+        self._auto_intel = intel is None and index is None
         self.runner = runner or NmapRunner()
         self.parser = NmapXmlParser()
         self.rules = ServiceRuleSet()
@@ -65,6 +68,8 @@ class NmapTool(Tool[NmapInputs]):
         IPv4 and IPv6 addresses are scanned in separate runs because nmap needs ``-6`` for IPv6.
         """
         profile = NmapProfile.get(inputs.profile)
+        if self._auto_intel:
+            self._use_local_intel(ctx.settings.intel_db)
         target = ctx.guard.check_target(inputs.target)
         ctx.guard.check_tier(profile.tier)
         plan = PortPlan(ctx.guard.check_port)
@@ -89,6 +94,12 @@ class NmapTool(Tool[NmapInputs]):
             untrusted_strings=self._untrusted(scan),
             collected_at=datetime.now(UTC),
         )
+
+    def _use_local_intel(self, path: Path) -> None:
+        """Match versions against the local snapshot; with no usable snapshot, candidates are skipped and said so."""
+        index = CpeMatcher.from_path(path)
+        self.intel = LocalIntel(path) if index is not None else None
+        self.matcher = CandidateMatcher(self.intel, index)
 
     @staticmethod
     def _read_recorded(path: Path) -> str:

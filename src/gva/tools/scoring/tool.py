@@ -39,7 +39,6 @@ if TYPE_CHECKING:
 
     from gva.core.run import RunContext
 
-INTEL_DB = "intel.db"
 MAX_CVES = 1000
 MAX_CPES = 200
 MAX_ITEMS = 5000
@@ -216,7 +215,7 @@ class ScoreTool(Tool[ScoreInput]):
             truncated=truncated,
             epss_poc_threshold=scoring.epss_poc_threshold,
         )
-        path = Path(ctx.settings.data_dir) / INTEL_DB
+        path = ctx.settings.intel_db
         try:
             store = IntelStore.open_readonly(path)
         except IntelUnavailable as exc:

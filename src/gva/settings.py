@@ -159,6 +159,11 @@ class Settings(BaseSettings):
     llm_max_retries: int = Field(default=2, ge=0)
     quarantine_max_field: int = Field(default=2048, ge=64)
 
+    @property
+    def intel_db(self) -> Path:
+        """The local intel snapshot that ``gva intel update`` writes and the tools read."""
+        return Path(self.data_dir) / "intel.db"
+
     @classmethod
     def settings_customise_sources(
         cls,
