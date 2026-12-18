@@ -7,9 +7,11 @@ import { useRun, useRunFindings } from "@/api/queries";
 import { ErrorNote, Note } from "@/components/Notice";
 import { PageHeader } from "@/components/PageHeader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CoverageText } from "@/domain/coverage";
 import { LedgerView } from "@/domain/ledger";
 import { Timestamp } from "@/lib/time";
 
+import { CoveragePanel } from "./CoveragePanel";
 import { DisagreementsPanel } from "./DisagreementsPanel";
 import { HypothesesPanel } from "./HypothesesPanel";
 import { LedgerPanel } from "./LedgerPanel";
@@ -102,6 +104,8 @@ export function RunView() {
   const status = run.data;
   const providerRows = progress.rows().length - 1;
   const errors = Object.entries(status?.errors ?? {});
+  const coverage = finished ? (status?.coverage ?? []) : [];
+  const noFindings = finished && storedData !== undefined && lists.ledger.length === 0;
   // No provider row in the stream, and no stored finding carries a model view: nothing was asked.
   const modelOff =
     finished &&
@@ -156,6 +160,8 @@ export function RunView() {
         </section>
       ) : null}
 
+      <CoveragePanel coverage={coverage} noFindings={noFindings} />
+
       {stored.error && !notReadyYet ? <ErrorNote className="mt-6" error={stored.error} /> : null}
       {storedData?.truncated ? <p className="mt-6 text-sm text-graphite">Showing the first 20 000 findings.</p> : null}
       {!finished && status ? (
@@ -183,7 +189,19 @@ export function RunView() {
             idPrefix="ledger"
             empty={
               <Note title={finished ? "No findings." : "No findings yet."}>
-                {finished ? "No rule or verified model claim raised anything in this run." : "Findings appear here as the run reports them."}
+                {finished && coverage.length ? (
+                  <ul className="grid gap-0.5">
+                    {coverage.map((report, index) => (
+                      <li key={`${report.tool}-${index}`}>
+                        <bdi>{new CoverageText(report).noFindings()}</bdi>
+                      </li>
+                    ))}
+                  </ul>
+                ) : finished ? (
+                  "No rule or verified model claim raised anything in this run."
+                ) : (
+                  "Findings appear here as the run reports them."
+                )}
               </Note>
             }
           />

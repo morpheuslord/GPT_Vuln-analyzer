@@ -126,6 +126,7 @@ export const RUN_WORKFLOW = "r-7f3a91c2";
 export const RUN_RUNNING = "r-2c81d0e4";
 export const RUN_LLM_OFF = "r-90bb1277";
 export const RUN_FAILED = "r-e5410c3b";
+export const RUN_DRY_INGEST = "r-41d0c7aa";
 
 export const RUNS: RunStatus[] = [
   {
@@ -169,6 +170,24 @@ export const RUNS: RunStatus[] = [
     exit_code: 0,
     errors: {},
     error: null,
+    coverage: [
+      {
+        tool: "nmap",
+        subject: "10.20.0.0/28",
+        finding_count: 3,
+        fallback: false,
+        coverage: {
+          summary: "Parsed nmap XML for 16 hosts: 4 up, 9 open ports",
+          items: [
+            { label: "hosts", value: "16 scanned, 4 up" },
+            { label: "ports", value: "9 open of 100 probed per host" },
+          ],
+          sample: [],
+          empty_reason: null,
+          stored: true,
+        },
+      },
+    ],
   },
   {
     run_id: RUN_FAILED,
@@ -183,6 +202,42 @@ export const RUNS: RunStatus[] = [
     exit_code: 2,
     errors: {},
     error: { code: "prompt_required", detail: "The S3 source needs an MFA code. Send mfa_token with the run." },
+  },
+  {
+    run_id: RUN_DRY_INGEST,
+    kind: "tool",
+    name: "ingest",
+    state: "succeeded",
+    created: "2026-12-14T09:12:40Z",
+    started: "2026-12-14T09:12:40Z",
+    finished: "2026-12-14T09:13:02Z",
+    finding_counts: {},
+    hypothesis_count: 0,
+    exit_code: 0,
+    errors: {},
+    error: null,
+    coverage: [
+      {
+        tool: "ingest",
+        subject: "s3://flow-logs/",
+        finding_count: 0,
+        fallback: false,
+        coverage: {
+          summary: "Read 50 S3 objects (12.3 MB): 48,210 VPC flow records",
+          items: [
+            { label: "objects read", value: "50 of 312" },
+            { label: "formats", value: "aws_vpc_flow (50)" },
+            { label: "time range", value: "2026-12-13 09:00 to 2026-12-14 09:00 UTC" },
+          ],
+          sample: [
+            "2 123456789010 eni-0a1 10.0.1.5 10.0.2.9 443 49152 6 10 840 ACCEPT OK",
+            '<img src=x onerror="alert(1)"> token=REDACTED',
+          ],
+          empty_reason: null,
+          stored: false,
+        },
+      },
+    ],
   },
 ];
 
