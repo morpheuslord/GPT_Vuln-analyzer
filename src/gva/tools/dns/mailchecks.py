@@ -156,8 +156,8 @@ class DmarcCheck(Check):
                 "External DMARC report destination is not authorised",
                 Severity.MEDIUM,
                 [ref],
-                f"{len(unauthorised)} outside domain(s) lack a <domain>._report._dmarc record, so reports will be dropped "
-                "or are being sent without the receiver's consent.",
+                f"{len(unauthorised)} outside domain(s) lack a <domain>._report._dmarc record, so reports will be "
+                "dropped or are being sent without the receiver's consent.",
                 confidence=0.9,
             )
 

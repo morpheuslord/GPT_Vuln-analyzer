@@ -59,7 +59,8 @@ class TakeoverCheck(SubdomainCheck):
                     f"Possible subdomain takeover via {match.service}",
                     Severity.HIGH,
                     refs,
-                    f"{match.name} is an alias of {match.cname_target} and the service answers like an unclaimed resource.",
+                    f"{match.name} is an alias of {match.cname_target} and the service answers like an unclaimed "
+                    "resource.",
                     "Remove the DNS record or reclaim the resource at the provider.",
                     0.9,
                     match.name,
@@ -94,7 +95,8 @@ class DanglingCnameCheck(SubdomainCheck):
                     "CNAME points at a name that does not exist",
                     Severity.LOW,
                     [ref],
-                    f"{host.name} -> {host.cname_chain[-1]} (NXDOMAIN). No known service fingerprint matches, so this is hygiene, not a takeover claim.",
+                    f"{host.name} -> {host.cname_chain[-1]} (NXDOMAIN). No known service fingerprint matches, "
+                    "so this is hygiene, not a takeover claim.",
                     "Delete the stale record.",
                     0.9,
                     host.name,
@@ -120,7 +122,8 @@ class DanglingNsCheck(SubdomainCheck):
                 "Delegation to an unclaimed name server",
                 severity,
                 [ref],
-                f"{item.name} is delegated to {item.ns}, which is {'missing' if item.reason == 'nxdomain' else 'not authoritative'}.",
+                f"{item.name} is delegated to {item.ns}, which is "
+                f"{'missing' if item.reason == 'nxdomain' else 'not authoritative'}.",
                 "Remove the NS records or restore the zone.",
                 0.8,
                 item.name,
@@ -144,7 +147,8 @@ class WildcardCheck(SubdomainCheck):
                 "Wildcard DNS is configured",
                 Severity.INFO,
                 [ref],
-                f"Random names resolve; {obs.wildcard_dropped} guessed names that only matched the wildcard were dropped.",
+                f"Random names resolve; {obs.wildcard_dropped} guessed names that only matched the wildcard "
+                "were dropped.",
             )
         if obs.out_of_scope:
             ref = out.fact(

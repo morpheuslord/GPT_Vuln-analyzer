@@ -98,7 +98,9 @@ def checker(http=None):
     return TakeoverChecker(TABLE, TakeoverProbe(http))
 
 
-@respx.mock(assert_all_called=False)
+# Bare @respx.mock starts the global router, the one respx.get() adds routes to. With arguments it would
+# start a separate router and every request would come back as not mocked.
+@respx.mock
 async def test_s3_unclaimed_bucket_matches():
     respx.get("https://shop.example.com/").mock(
         return_value=httpx.Response(404, text="<Code>NoSuchBucket</Code> The specified bucket does not exist")
@@ -107,13 +109,13 @@ async def test_s3_unclaimed_bucket_matches():
     assert match and match.service == "AWS S3" and match.verdict == "vulnerable" and match.evidence == "http"
 
 
-@respx.mock(assert_all_called=False)
+@respx.mock
 async def test_healthy_body_gives_no_match():
     respx.get("https://shop.example.com/").mock(return_value=httpx.Response(200, text="welcome to my shop"))
     assert await checker().check("shop.example.com", ["b.s3.amazonaws.com"], "noanswer") is None
 
 
-@respx.mock(assert_all_called=False)
+@respx.mock
 async def test_https_failure_falls_back_to_http():
     respx.get("https://s.example.com/").mock(side_effect=httpx.ConnectError("tls"))
     respx.get("http://s.example.com/").mock(
@@ -123,7 +125,7 @@ async def test_https_failure_falls_back_to_http():
     assert match and match.service == "GitHub Pages"
 
 
-@respx.mock(assert_all_called=False)
+@respx.mock
 async def test_nothing_reachable_no_match():
     respx.get(url__regex=r"https?://.*").mock(side_effect=httpx.ConnectError("down"))
     assert await checker().check("s.example.com", ["org.github.io"], None) is None
@@ -135,7 +137,7 @@ async def test_azure_needs_nxdomain_target_no_http():
     assert await checker().check("app.example.com", ["x.azurewebsites.net"], "noanswer") is None
 
 
-@respx.mock(assert_all_called=False)
+@respx.mock
 async def test_edge_case_service_reports_edge_verdict():
     respx.get("https://c.example.com/").mock(
         return_value=httpx.Response(404, text="ERROR: The request could not be satisfied")
@@ -144,7 +146,7 @@ async def test_edge_case_service_reports_edge_verdict():
     assert match and match.verdict == "edge_case"
 
 
-@respx.mock(assert_all_called=False)
+@respx.mock
 async def test_not_vulnerable_service_never_matches():
     route = respx.get(url__regex=r"https?://.*").mock(return_value=httpx.Response(404, text="Help Center Closed"))
     assert await checker().check("h.example.com", ["x.zendesk.com"], None) is None
@@ -156,7 +158,7 @@ async def test_no_cname_or_unknown_service_no_match():
     assert await checker().check("a.example.com", ["x.unknown-service.test"], "nxdomain") is None
 
 
-@respx.mock(assert_all_called=False)
+@respx.mock
 async def test_huge_and_hostile_body_is_capped():
     respx.get("https://shop.example.com/").mock(
         return_value=httpx.Response(200, text="x" * 500_000 + "The specified bucket does not exist")
@@ -166,7 +168,7 @@ async def test_huge_and_hostile_body_is_capped():
     )  # marker is past the 64 KB cap
 
 
-@respx.mock(assert_all_called=False)
+@respx.mock
 async def test_redirects_are_not_followed():
     route = respx.get("https://r.example.com/").mock(
         return_value=httpx.Response(301, headers={"location": "https://evil.test/"})

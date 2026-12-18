@@ -104,7 +104,7 @@ def test_fact_ids_unique_across_hosts():
 
 def test_no_services_no_findings():
     for name in ("down_host.xml", "empty_run.xml"):
-        facts, findings = run(name)
+        _facts, findings = run(name)
         assert findings == []
 
 

@@ -1,4 +1,5 @@
 import importlib.metadata
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -8,6 +9,7 @@ from gva.core.evidence import Severity
 from gva.core.findings import Claim, VerificationStatus
 from gva.core.run import EventBus, RunContext
 from gva.errors import ConfigError, GVAError, ScopeViolation
+from gva.intel.store import IntelStore
 from gva.scope import Limits, SafetyPolicy, SafetyTier, Scope, ScopeGuard, ScopeRules
 from gva.tools.nmap.models import NmapInputs
 from gva.tools.nmap.parser import NmapParseError
@@ -15,6 +17,9 @@ from gva.tools.nmap.profiles import PROFILES
 from gva.tools.nmap.tool import NmapTool
 
 FIX = Path(__file__).parent.parent.parent / "fixtures" / "nmap"
+# A tool built without intel or an index opens settings.intel_db at collect time. The fake contexts point
+# it at a file that does not exist, so tests that bring their own fakes never read a real snapshot.
+NO_INTEL = FIX / "no-intel-here.db"
 
 
 class FakeGuard:
@@ -42,11 +47,11 @@ class FakeGuard:
             raise ScopeViolation(f"port {port}")
 
 
-def make_ctx(guard=None, resolved=("10.0.0.5",)):
+def make_ctx(guard=None, resolved=("10.0.0.5",), intel_db=NO_INTEL):
     async def resolve(host):
         return list(resolved)
 
-    return SimpleNamespace(guard=guard or FakeGuard(), resolve=resolve)
+    return SimpleNamespace(guard=guard or FakeGuard(), resolve=resolve, settings=SimpleNamespace(intel_db=intel_db))
 
 
 class FakeRunner:
@@ -212,7 +217,8 @@ def real_ctx(allow_cidrs=("10.0.0.0/24",), ports=(), deny_ports=(), max_hosts=25
         limits=Limits(max_hosts=max_hosts),
     )
     guard = ScopeGuard(scope, allow_intrusive_flag=intrusive)
-    return RunContext(run_id="r1", settings=None, guard=guard, llm_mode="off", providers=[], events=EventBus())
+    settings = SimpleNamespace(intel_db=NO_INTEL)
+    return RunContext(run_id="r1", settings=settings, guard=guard, llm_mode="off", providers=[], events=EventBus())
 
 
 async def test_real_guard_max_hosts_from_limits():
@@ -332,3 +338,59 @@ async def test_nse_cves_must_be_known_to_intel():
     raw = await collect(NmapTool(runner=FakeRunner((FIX / "vuln_scripts.xml").read_text())))
     assert nse_cves(FakeIntel()) == {"CVE-2017-0143"}
     assert nse_cves(PickyIntel()) == set()
+
+
+# ---- the local intel snapshot opened from settings -----------------------------------------
+
+
+def write_intel_db(path):
+    """A small real intel snapshot that knows one Apache httpd CVE, listed in KEV."""
+    store = IntelStore.open(path)
+    with store.transaction() as conn:
+        conn.execute("INSERT INTO cve VALUES('CVE-2021-41773','2021-10-05',NULL,'path traversal')")
+        conn.execute("INSERT INTO kev VALUES('CVE-2021-41773','2021-11-03')")
+        conn.execute("INSERT INTO epss VALUES('CVE-2021-41773',0.97,0.99,'2026-12-01')")
+        conn.execute("INSERT INTO meta VALUES('nvd_fetched',?)", (str(time.time()),))
+        conn.execute(
+            "INSERT INTO cve_cpe VALUES('CVE-2021-41773','cpe:2.3:a:apache:http_server:2.4.18:*:*:*:*:*:*:*',1,"
+            "NULL,NULL,NULL,NULL)"
+        )
+    store.close()
+    return path
+
+
+async def test_auto_intel_uses_the_snapshot_named_in_settings(tmp_path):
+    tool = NmapTool(runner=FakeRunner(quick()))
+    report = tool.analyse(await collect(tool, make_ctx(intel_db=write_intel_db(tmp_path / "intel.db"))))
+    assert tool.matcher.available
+    assert "version_to_cve_candidates" not in report.checks_skipped
+    assert any(f.rule_id == "GVA-NMAP-005" and f.cves == ["CVE-2021-41773"] for f in report.findings)
+    candidates = [f.value for f in report.facts if f.kind == "cve_candidate"]
+    assert any(c["cve_id"] == "CVE-2021-41773" and c["kev"] is True for c in candidates)
+
+
+async def test_auto_intel_without_a_snapshot_skips_candidates_and_says_so(tmp_path):
+    tool = NmapTool(runner=FakeRunner(quick()))
+    report = tool.analyse(await collect(tool, make_ctx(intel_db=tmp_path / "missing.db")))
+    assert not tool.matcher.available and tool.intel is None
+    assert "version_to_cve_candidates" in report.checks_skipped
+    assert any("no intel index is available" in w for w in report.warnings)
+    assert not (tmp_path / "missing.db").exists()  # looking for the snapshot never creates one
+
+
+@pytest.mark.parametrize("content", [b"this is not a database", b"SQLite format 3\x00" + b"\xff" * 200, b""])
+async def test_auto_intel_with_a_corrupt_snapshot_does_not_crash(tmp_path, content):
+    path = tmp_path / "intel.db"
+    path.write_bytes(content)
+    tool = NmapTool(runner=FakeRunner(quick()))
+    report = tool.analyse(await collect(tool, make_ctx(intel_db=path)))
+    assert not tool.matcher.available
+    assert "version_to_cve_candidates" in report.checks_skipped
+    assert any(f.kind == "open_port" for f in report.facts)
+
+
+async def test_given_fakes_are_never_replaced_by_the_snapshot(tmp_path):
+    tool = NmapTool(intel=FakeIntel(), index=FakeIndex(), runner=FakeRunner(quick()))
+    index = tool.matcher.index
+    await collect(tool, make_ctx(intel_db=write_intel_db(tmp_path / "intel.db")))
+    assert tool.matcher.index is index and isinstance(tool.intel, FakeIntel)
