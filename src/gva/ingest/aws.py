@@ -15,8 +15,9 @@ profiles, assume-role profiles, environment variables, instance roles. GVA adds 
 from __future__ import annotations
 
 import asyncio
+import builtins
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from datetime import datetime
 from typing import Any, NoReturn
 
@@ -254,7 +255,7 @@ class S3Source(LogSource):
                         etag=str(item.get("ETag", "")).strip('"') or None,
                     )
 
-    async def open(self, ref: ObjectRef) -> AsyncIterator[bytes]:
+    async def open(self, ref: ObjectRef) -> AsyncGenerator[bytes, None]:
         await self.preflight()
         response = await asyncio.to_thread(self._client.get_object, Bucket=self.bucket, Key=ref.key)
         body = response["Body"]
@@ -264,7 +265,7 @@ class S3Source(LogSource):
         finally:
             body.close()
 
-    async def list_children(self, prefix: str) -> list[str]:
+    async def list_children(self, prefix: str) -> builtins.list[str]:
         await self.preflight()
         children: list[str] = []
         async for page in self._pages({"Bucket": self.bucket, "Prefix": prefix, "Delimiter": "/"}):

@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import builtins
 import json
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from datetime import datetime
 from typing import Any, NoReturn
 
@@ -168,13 +169,13 @@ class AzureBlobSource(LogSource):
             except AzureError as exc:
                 self.raise_translated(exc)
 
-    async def open(self, ref: ObjectRef) -> AsyncIterator[bytes]:
+    async def open(self, ref: ObjectRef) -> AsyncGenerator[bytes, None]:
         await self.preflight()
         downloader = await asyncio.to_thread(self.container_client().download_blob, ref.key)
         async for chunk in self.iterate_blocking(downloader.chunks()):
             yield chunk
 
-    async def list_children(self, prefix: str) -> list[str]:
+    async def list_children(self, prefix: str) -> builtins.list[str]:
         await self.preflight()
 
         def walk() -> list[str]:

@@ -15,11 +15,11 @@ import types
 import typing
 from collections.abc import Iterable
 from datetime import UTC, datetime
-from typing import Annotated, Any, ClassVar, Literal
+from typing import Annotated, Any, ClassVar, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, IPvAnyAddress, JsonValue, field_validator, model_validator
 
-OCSF_VERSION = "1.1.0"
+OCSF_VERSION: Final = "1.1.0"
 RAW_DATA_MAX = 64 * 1024
 MAX_TIME_MS = int(datetime(2200, 1, 1, tzinfo=UTC).timestamp() * 1000)
 
