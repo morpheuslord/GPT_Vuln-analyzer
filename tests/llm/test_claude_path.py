@@ -459,7 +459,6 @@ async def test_malformed_output_every_time_fails_the_provider_only(api: Anthropi
     assert {f.state for f in ledger.findings} == {ReconciliationState.DET_ONLY}
 
 
-
 # --- model selection ---------------------------------------------------------------------------------
 
 
