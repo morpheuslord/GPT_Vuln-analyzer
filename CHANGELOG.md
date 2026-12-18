@@ -26,6 +26,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Release pipeline: tag to TestPyPI or PyPI through trusted publishing, container image and GitHub Release.
 - `GVA_*` settings (`GVA_LLM_MODE`, `GVA_OPENAI__API_KEY`, `GVA_API_TOKEN`, ...). The 2.x variable names still work.
 - Test suite with diff-based test selection on pull requests, and an evaluation harness.
+- Live progress everywhere: `stage` and `progress` run events (task, current, total, unit, item, done,
+  percent) from the pipeline, tools, ingest and intel downloads. `gva scan`, `gva run`, `gva ingest` and
+  `gva intel update` draw bars on a terminal and plain lines in CI on stderr, with `--progress auto|bar|plain|off`,
+  `-v/--verbose` and `[settings.progress]` (`GVA_PROGRESS__*`). The API streams the same events at
+  `/runs/{id}/events`, the terminal UI shows a bar per task under its stage grid, `gva serve`, `gva gui` and
+  `gva tui` say where progress shows when they start, and the GitHub Action and GitLab template take
+  `progress` and `verbose` settings.
 
 ### Changed
 

@@ -106,6 +106,7 @@ nav:
       - Reconciliation states: concepts/reconciliation.md
       - Scope and safety tiers: concepts/scope-and-safety.md
       - Injection model: concepts/injection-model.md
+      - Live progress: concepts/progress.md
   - Tools:
       - nmap: tools/nmap.md
       - dns: tools/dns.md

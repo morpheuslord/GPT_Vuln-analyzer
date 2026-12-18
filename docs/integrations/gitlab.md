@@ -23,6 +23,8 @@ variables:
 | `GVA_FAIL_ON` | `high` | Severity gate for new findings |
 | `GVA_ALLOW_FINDINGS` | `false` | `true` keeps the job green on exit code 1 |
 | `GVA_IMAGE_TAG` | `3.0.0` | Image tag |
+| `GVA_PROGRESS__MODE` | `auto` | Live progress in the job log: `auto`, `bar`, `plain` or `off`; `auto` prints plain lines there |
+| `GVA_PROGRESS__VERBOSE` | `false` | `true` shows every host, feed or object and each finding as found |
 
 Pin the include to a release tag or commit instead of `main` (replace `main` in the URL), and keep `GVA_IMAGE_TAG` on a fixed version, so a later change upstream cannot alter your pipeline. Any `GVA_*` setting (for example `GVA_OPENAI__MODEL`) set as a CI/CD variable reaches GVA directly.
 
