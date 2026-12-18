@@ -195,7 +195,8 @@ def test_macs_per_ip_are_capped(tmp_path: Path) -> None:
 
 
 def test_capture_starting_with_server_reply_keeps_client_as_source(tmp_path: Path) -> None:
-    b = PcapBuilder().tcp_packet("10.0.0.2", "10.0.0.1", 80, 50000, b"HTTP/1.1 200 OK\r\n\r\n")
+    b = PcapBuilder()
+    b.tcp_packet("10.0.0.2", "10.0.0.1", 80, 50000, b"HTTP/1.1 200 OK\r\n\r\n")  # returns the packet, not b
     agg, samples = read(b.write(tmp_path / "a.pcap"))
     conv = agg.conversations[0]
     assert (conv.src, conv.dport, conv.service) == ("10.0.0.1", 80, "http")
