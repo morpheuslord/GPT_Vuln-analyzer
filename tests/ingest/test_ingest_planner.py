@@ -134,7 +134,10 @@ async def test_failing_children_listing_falls_back_to_root() -> None:
 @pytest.mark.parametrize(
     ("key", "expected"),
     [
-        ("AWSLogs/1/CloudTrail/us-east-1/2026/12/16/1_CloudTrail_us-east-1_20261216T0105Z_x.json.gz", utc(2026, 12, 16)),
+        (
+            "AWSLogs/1/CloudTrail/us-east-1/2026/12/16/1_CloudTrail_us-east-1_20261216T0105Z_x.json.gz",
+            utc(2026, 12, 16),
+        ),
         ("insights/y=2026/m=12/d=16/h=05/m=00/PT1H.json", utc(2026, 12, 16, 5)),
         ("exports/2026-12-16/part.json", utc(2026, 12, 16)),
         ("cloudaudit.googleapis.com/activity/2026/12/16/00:00:00_00:59:59_S0.json", utc(2026, 12, 16)),

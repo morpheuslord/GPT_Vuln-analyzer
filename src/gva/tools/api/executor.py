@@ -37,7 +37,13 @@ SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # TRACE, CONNECT and made-up verbs are never sent, whatever the gates say.
 KNOWN_METHODS = SAFE_METHODS | {"POST", "PUT", "PATCH", "DELETE"}
 KEPT_HEADERS = {
-    "content-type", "allow", "www-authenticate", "location", "server", "x-powered-by", "content-length",
+    "content-type",
+    "allow",
+    "www-authenticate",
+    "location",
+    "server",
+    "x-powered-by",
+    "content-length",
     "access-control-allow-origin",
 }
 PATH_PATTERN = re.compile(r"^/(?!/)[A-Za-z0-9._~%:/\-]*$")
@@ -270,7 +276,10 @@ class ReplayExecutor:
         secrets = self._secrets(auth)
         try:
             async with self._client.stream(
-                req.method.upper(), url, params=req.query or None, headers=headers,
+                req.method.upper(),
+                url,
+                params=req.query or None,
+                headers=headers,
                 json=body if body is not None else None,
             ) as resp:
                 raw = b""
@@ -281,8 +290,9 @@ class ReplayExecutor:
                         break
                 status, resp_headers = resp.status_code, dict(resp.headers)
         except httpx.HTTPError as exc:
-            return ReplayRecord(request=req, error=type(exc).__name__,
-                                elapsed_ms=(time.perf_counter() - started) * 1000)
+            return ReplayRecord(
+                request=req, error=type(exc).__name__, elapsed_ms=(time.perf_counter() - started) * 1000
+            )
         finally:
             headers.clear()  # drop the live credential as soon as the request is done
         text = self._scrub(raw.decode("utf-8", errors="replace"), secrets)
@@ -290,12 +300,17 @@ class ReplayExecutor:
         self.last_text = text
         kept = {
             k.lower(): self._scrub(v, secrets)[: self.MAX_HEADER]
-            for k, v in resp_headers.items() if k.lower() in KEPT_HEADERS
+            for k, v in resp_headers.items()
+            if k.lower() in KEPT_HEADERS
         }
         self._note_redirect(status, kept, url, req)
         return ReplayRecord(
-            request=req, status=status, headers=kept, body_json=parsed,
-            body_text=text[: self.MAX_RECORDED], body_sha256=hashlib.sha256(text.encode()).hexdigest(),
+            request=req,
+            status=status,
+            headers=kept,
+            body_json=parsed,
+            body_text=text[: self.MAX_RECORDED],
+            body_sha256=hashlib.sha256(text.encode()).hexdigest(),
             elapsed_ms=(time.perf_counter() - started) * 1000,
         )
 

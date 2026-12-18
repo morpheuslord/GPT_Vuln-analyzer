@@ -200,13 +200,17 @@ class _ChainRun:
                 if not any(p.overlaps(rj.box) for p in region):
                     continue
                 if ri.box.subset_of(rj.box):
-                    kind, detail = "generalisation", (
-                        f"{rj.rule_id} is a broader rule placed after the more specific {ri.rule_id}, "
-                        "and it does the opposite."
+                    kind, detail = (
+                        "generalisation",
+                        (
+                            f"{rj.rule_id} is a broader rule placed after the more specific {ri.rule_id}, "
+                            "and it does the opposite."
+                        ),
                     )
                 else:
-                    kind, detail = "correlation", (
-                        f"{ri.rule_id} and {rj.rule_id} overlap and disagree; the result depends on their order."
+                    kind, detail = (
+                        "correlation",
+                        (f"{ri.rule_id} and {rj.rule_id} overlap and disagree; the result depends on their order."),
                     )
                 self._add(Anomaly(kind=kind, rule_ids=[rj.rule_id, ri.rule_id], detail=detail))
 

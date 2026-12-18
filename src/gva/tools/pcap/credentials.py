@@ -89,7 +89,9 @@ class CredentialDetector:
         rb"(?im)^(?:\S{1,64}[ \t]+)?AUTH(?:ENTICATE)?[ \t]+(?:PLAIN|LOGIN|XOAUTH2|OAUTHBEARER)[ \t]+([A-Za-z0-9+/=]{4,8192})"
     )
     # A SASL exchange whose secrets follow on later lines, each answering a server challenge.
-    SASL_START = re.compile(rb"(?im)^(?:\S{1,64}[ \t]+)?AUTH(?:ENTICATE)?[ \t]+[A-Z0-9_-]{1,32}(?:[ \t]+\S{1,8192})?[ \t]*\r?$")
+    SASL_START = re.compile(
+        rb"(?im)^(?:\S{1,64}[ \t]+)?AUTH(?:ENTICATE)?[ \t]+[A-Z0-9_-]{1,32}(?:[ \t]+\S{1,8192})?[ \t]*\r?$"
+    )
     SASL_CHALLENGE = re.compile(rb"^(?:334[ \t]|\+[ \t]|\+\r?$)")
     FORM_USER = re.compile(rb"(?i)(?:^|[&?\s])(?:username|user|login|email)=[^&\s]")
     USER_LINE = re.compile(rb"(?m)^USER[ \t]+\S")
@@ -106,7 +108,9 @@ class CredentialDetector:
         hits: list[CredentialHit] = []
         for (conv_id, direction), chunk in by_stream.items():
             stream = _Stream(chunk)
-            user_known = direction == "c2s" and bool(self.USER_LINE.search(stream.data) or self.FORM_USER.search(stream.data))
+            user_known = direction == "c2s" and bool(
+                self.USER_LINE.search(stream.data) or self.FORM_USER.search(stream.data)
+            )
             hits.extend(self._stream_hits(conv_id, stream, services.get(conv_id), direction, user_known))
         hits.extend(self._dialogue_hits(samples, services))
         return sorted(hits, key=lambda h: (h.conv_id, h.frame))
@@ -159,9 +163,13 @@ class CredentialDetector:
                 continue
             hits.append(
                 CredentialHit(
-                    conv_id=conv_id, frame=spans[0][0], kind=kind,
+                    conv_id=conv_id,
+                    frame=spans[0][0],
+                    kind=kind,
                     username_present=kind in ("http_basic", "url_userinfo") or user_known,
-                    secret_length=match.end(1) - match.start(1), spans=spans, reportable=kind not in self.UNREPORTED,
+                    secret_length=match.end(1) - match.start(1),
+                    spans=spans,
+                    reportable=kind not in self.UNREPORTED,
                 )  # fmt: skip
             )
         return hits

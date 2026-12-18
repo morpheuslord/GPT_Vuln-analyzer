@@ -81,7 +81,15 @@ def test_broken_tool_503(rig: Rig) -> None:
     rig.registry.tool.available = True
 
 
-@pytest.mark.parametrize("body", [{"inputs": {"target": 5}, "target": None}, {"unknown_field": 1}, {"tool": ""}, {"findings": {"findings": []}, "findings_run_id": "x"}])
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"inputs": {"target": 5}, "target": None},
+        {"unknown_field": 1},
+        {"tool": ""},
+        {"findings": {"findings": []}, "findings_run_id": "x"},
+    ],
+)
 def test_bad_bodies_422(rig: Rig, body: dict) -> None:  # type: ignore[type-arg]
     res = rig.client.post("/scans", json={"tool": "echo", "scope": {}, **body})
     assert res.status_code == 422 and res.json()["code"] == "validation_error"
@@ -251,7 +259,9 @@ def test_chunked_body_under_the_cap_is_accepted(rig: Rig) -> None:
     assert rig.client.post("/scans", content=chunks, headers={"content-type": "application/json"}).status_code == 202
 
 
-@pytest.mark.parametrize("content_type", [None, "text/plain", "application/x-www-form-urlencoded", "multipart/form-data"])
+@pytest.mark.parametrize(
+    "content_type", [None, "text/plain", "application/x-www-form-urlencoded", "multipart/form-data"]
+)
 def test_tokenless_server_needs_json_content_type(rig: Rig, content_type: str | None) -> None:
     body = json.dumps({"tool": "echo", "target": "example.com", "scope": {}}).encode()
     headers = {"content-type": content_type} if content_type else {}
@@ -302,7 +312,10 @@ def test_cors_preflight_allows_only_get_and_post(rig_factory) -> None:  # type: 
     assert ok.status_code == 200
     assert {m.strip() for m in ok.headers["access-control-allow-methods"].split(",")} == {"GET", "POST"}
     for method in ("DELETE", "PUT", "PATCH"):
-        assert rig.client.options("/scans", headers={**preflight, "access-control-request-method": method}).status_code == 400
+        assert (
+            rig.client.options("/scans", headers={**preflight, "access-control-request-method": method}).status_code
+            == 400
+        )
 
 
 def test_no_cors_headers_by_default(rig: Rig) -> None:
@@ -315,7 +328,9 @@ def test_wildcard_cors_with_token_refused(rig: Rig) -> None:
     from gva.settings import Settings
 
     with pytest.raises(ConfigError):
-        create_app(Settings(api_token=SecretStr(TOKEN)), rig.runner, rig.engine, rig.db, rig.registry, cors_origins=["*"])  # type: ignore[arg-type]
+        create_app(
+            Settings(api_token=SecretStr(TOKEN)), rig.runner, rig.engine, rig.db, rig.registry, cors_origins=["*"]
+        )  # type: ignore[arg-type]
 
 
 def test_shutdown_cancels_running_tasks(tmp_path: Path) -> None:
@@ -332,7 +347,9 @@ def test_shutdown_cancels_running_tasks(tmp_path: Path) -> None:
 async def test_run_survives_client_disconnect(tmp_path: Path) -> None:
     rig = Rig(tmp_path)
     rig.runner.gate = asyncio.Event()
-    started = await asgi_request(rig.app, "POST", "/scans", body=json.dumps({"tool": "echo", "target": "example.com", "scope": {}}).encode())
+    started = await asgi_request(
+        rig.app, "POST", "/scans", body=json.dumps({"tool": "echo", "target": "example.com", "scope": {}}).encode()
+    )
     rid = started.json()["run_id"]
     stream = await asgi_request(rig.app, "GET", f"/runs/{rid}/events", watch=lambda got: b"event: stage" in got)
     assert stream.status == 200 and b"event: run_finished" not in stream.body
@@ -344,7 +361,9 @@ async def test_run_survives_client_disconnect(tmp_path: Path) -> None:
 async def test_run_finished_arrives_only_after_state_settles(tmp_path: Path) -> None:
     rig = Rig(tmp_path)
     rig.runner.gate = asyncio.Event()
-    started = await asgi_request(rig.app, "POST", "/scans", body=json.dumps({"tool": "echo", "target": "example.com", "scope": {}}).encode())
+    started = await asgi_request(
+        rig.app, "POST", "/scans", body=json.dumps({"tool": "echo", "target": "example.com", "scope": {}}).encode()
+    )
     rid = started.json()["run_id"]
     seen: dict[str, Any] = {}
 
@@ -492,12 +511,16 @@ def test_scan_input_file_outside_the_server_folder_refused(rig: Rig, tmp_path: P
 def test_scan_input_file_through_a_symlink_out_of_the_folder_refused(rig: Rig, tmp_path: Path) -> None:
     rig.registry.tool.spec.input_model = _FileInput
     (tmp_path / "link").symlink_to("/etc")
-    res = rig.client.post("/scans", json={"tool": "echo", "scope": {}, "inputs": {"path": str(tmp_path / "link" / "hosts")}})
+    res = rig.client.post(
+        "/scans", json={"tool": "echo", "scope": {}, "inputs": {"path": str(tmp_path / "link" / "hosts")}}
+    )
     assert res.status_code == 400 and rig.runner.calls == []
 
 
 def test_scan_input_file_inside_the_server_folder_accepted(rig: Rig, tmp_path: Path) -> None:
     rig.registry.tool.spec.input_model = _FileInput
     (tmp_path / "capture.pcap").write_bytes(b"")
-    res = rig.client.post("/scans", json={"tool": "echo", "scope": {}, "inputs": {"path": str(tmp_path / "capture.pcap")}})
+    res = rig.client.post(
+        "/scans", json={"tool": "echo", "scope": {}, "inputs": {"path": str(tmp_path / "capture.pcap")}}
+    )
     assert res.status_code == 202

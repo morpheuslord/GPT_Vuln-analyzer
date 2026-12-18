@@ -272,4 +272,3 @@ class Workflow(BaseModel):
         except (OSError, UnicodeDecodeError) as exc:
             raise ConfigError(f"cannot read workflow file {path}: {exc}") from exc
         return cls.from_yaml(text, base_dir=path.resolve().parent)
-

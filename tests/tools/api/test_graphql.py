@@ -16,9 +16,11 @@ def gid(n):
 
 
 def gql_inputs(**kw):
-    ids = [Identity(label="anon", kind="anonymous"),
-           Identity(label="alice", token_env="ALICE_TOKEN", owns={"graphql": [gid(1)]}),
-           Identity(label="bob", token_env="BOB_TOKEN", owns={"graphql": [gid(3)]})]
+    ids = [
+        Identity(label="anon", kind="anonymous"),
+        Identity(label="alice", token_env="ALICE_TOKEN", owns={"graphql": [gid(1)]}),
+        Identity(label="bob", token_env="BOB_TOKEN", owns={"graphql": [gid(3)]}),
+    ]
     return make_inputs(graphql_path="/graphql", **kw).model_copy(update={"identities": ids})
 
 
@@ -66,8 +68,16 @@ async def test_graphql_errors_array_not_a_hit():
     from gva.tools.api.oracles import Role
 
     def rec(role, body):
-        req = ReplayRequest(op_id="g", method="POST", path="/graphql", identity="x", oracle="gql", object_ref="a",
-                            purpose=role.value, graphql_query="{ a }")
+        req = ReplayRequest(
+            op_id="g",
+            method="POST",
+            path="/graphql",
+            identity="x",
+            oracle="gql",
+            object_ref="a",
+            purpose=role.value,
+            graphql_query="{ a }",
+        )
         return ReplayRecord(request=req, status=200, body_json=body, body_text="x")
 
     good = {"data": {"node": {"id": "1"}}}
@@ -105,8 +115,13 @@ async def test_missing_inputs_skip_with_reason():
 
 
 async def test_malicious_gid_cannot_break_out_of_query():
-    inputs = gql_inputs().model_copy(update={"identities": [
-        Identity(label="alice", token_env="ALICE_TOKEN", owns={"graphql": ['x") { id } } mutation { y(']}),
-        Identity(label="bob", token_env="BOB_TOKEN")]})
+    inputs = gql_inputs().model_copy(
+        update={
+            "identities": [
+                Identity(label="alice", token_env="ALICE_TOKEN", owns={"graphql": ['x") { id } } mutation { y(']}),
+                Identity(label="bob", token_env="BOB_TOKEN"),
+            ]
+        }
+    )
     _, skips, reqs, _ = await run(set(), inputs)
     assert not any("mutation" in (r.graphql_query or "") for r in reqs)

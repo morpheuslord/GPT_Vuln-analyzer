@@ -27,7 +27,9 @@ from gva.errors import ConfigError, ScopeViolation, ToolUnavailable
 from gva.scope import SafetyTier
 
 
-def make_finding(tool: str, subject: str, key: str, severity: Severity, state: ReconciliationState = ReconciliationState.DET_ONLY) -> Finding:
+def make_finding(
+    tool: str, subject: str, key: str, severity: Severity, state: ReconciliationState = ReconciliationState.DET_ONLY
+) -> Finding:
     return Finding(
         fingerprint=Finding.make_fingerprint(tool, subject, key),
         tool=tool,

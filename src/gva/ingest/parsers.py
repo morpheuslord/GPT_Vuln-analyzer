@@ -458,7 +458,13 @@ class AzureFlowTuplesParser(RecordParser):
             self.fail("record has neither properties.flows nor flowRecords.flows")
 
     def groups(
-        self, parent: dict[str, JsonValue], kind: str, flows: Any, outer_key: str, inner_key: str, names: tuple[str, ...]
+        self,
+        parent: dict[str, JsonValue],
+        kind: str,
+        flows: Any,
+        outer_key: str,
+        inner_key: str,
+        names: tuple[str, ...],
     ) -> Iterator[tuple[dict[str, JsonValue], str]]:
         if not isinstance(flows, list):
             self.fail(f"{kind} record: flows is not a list")

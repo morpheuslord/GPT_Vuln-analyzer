@@ -43,8 +43,16 @@ class ApiChecks:
     """Pure analysis: the same observation always gives the same report."""
 
     ORACLES: tuple[type[Oracle], ...] = (
-        OwnerVsOtherOracle, AnonVsAuthOracle, ExistenceLeakOracle, VerbConsistencyOracle, DataExposureOracle,
-        LeakageOracle, MassAssignmentOracle, LifecycleOracle, VersionDiffOracle, GlobalIdOracle,
+        OwnerVsOtherOracle,
+        AnonVsAuthOracle,
+        ExistenceLeakOracle,
+        VerbConsistencyOracle,
+        DataExposureOracle,
+        LeakageOracle,
+        MassAssignmentOracle,
+        LifecycleOracle,
+        VersionDiffOracle,
+        GlobalIdOracle,
     )
 
     def __init__(self, observation: ApiObservation) -> None:
@@ -84,53 +92,125 @@ class ApiChecks:
             by_object[id(rec)] = fid
             facts.append(self._record_fact(fid, rec, id(rec) in flagged))
         facts.extend(self._spec_facts())
-        facts.extend(Fact(fact_id=f"skip:{n}", kind="api.skipped", subject=subject, value=text, source="planner")
-                     for n, text in enumerate(self.obs.skipped))
-        facts.extend(Fact(fact_id=f"refusal:{n}", kind="api.refused", subject=subject, value=text, source="executor")
-                     for n, text in enumerate(self.obs.refusals))
+        facts.extend(
+            Fact(fact_id=f"skip:{n}", kind="api.skipped", subject=subject, value=text, source="planner")
+            for n, text in enumerate(self.obs.skipped)
+        )
+        facts.extend(
+            Fact(fact_id=f"refusal:{n}", kind="api.refused", subject=subject, value=text, source="executor")
+            for n, text in enumerate(self.obs.refusals)
+        )
         facts.extend(self._field_facts())
         if self.obs.traffic:
-            facts.append(Fact(fact_id="traffic:summary", kind="api.traffic", subject=subject,
-                              value={"entries": len(self.obs.traffic)}, source="traffic"))
+            facts.append(
+                Fact(
+                    fact_id="traffic:summary",
+                    kind="api.traffic",
+                    subject=subject,
+                    value={"entries": len(self.obs.traffic)},
+                    source="traffic",
+                )
+            )
         if self.obs.spec is not None:
             for n, lint in enumerate(SpecLinter(self.obs.spec).run()):
                 fid = f"lint:{n}"
-                facts.append(Fact(fact_id=fid, kind="api.lint", subject=lint.op_id or "spec",
-                                  value={"rule": lint.rule_id, "evidence": self._json(lint.evidence)}, source="spec"))
-                findings.append(self._finding(lint.rule_id, lint.title, lint.severity, lint.op_id or "spec", [fid],
-                                              0.9, lint.cwe, f"{lint.owasp}. {lint.detail}".strip()))
+                facts.append(
+                    Fact(
+                        fact_id=fid,
+                        kind="api.lint",
+                        subject=lint.op_id or "spec",
+                        value={"rule": lint.rule_id, "evidence": self._json(lint.evidence)},
+                        source="spec",
+                    )
+                )
+                findings.append(
+                    self._finding(
+                        lint.rule_id,
+                        lint.title,
+                        lint.severity,
+                        lint.op_id or "spec",
+                        [fid],
+                        0.9,
+                        lint.cwe,
+                        f"{lint.owasp}. {lint.detail}".strip(),
+                    )
+                )
         for n, hit in enumerate(hits):
             fid = f"hit:{n}"
             detail = self._clean_detail(hit.detail)
-            facts.append(Fact(fact_id=fid, kind="api.oracle", subject=hit.subject,
-                              value={"rule": hit.rule_id, "ambiguous": hit.ambiguous, "detail": self._json(detail),
-                                     "field_diff": hit.field_diff.model_dump() if hit.field_diff else None},
-                              source="oracle"))
+            facts.append(
+                Fact(
+                    fact_id=fid,
+                    kind="api.oracle",
+                    subject=hit.subject,
+                    value={
+                        "rule": hit.rule_id,
+                        "ambiguous": hit.ambiguous,
+                        "detail": self._json(detail),
+                        "field_diff": hit.field_diff.model_dump() if hit.field_diff else None,
+                    },
+                    source="oracle",
+                )
+            )
             refs = [by_object[id(r)] for r in hit.evidence_records() if id(r) in by_object] + [fid]
-            suffix = "".join([f" as {detail['identity']}" if "identity" in detail else "",
-                              f" on {detail['object']}" if "object" in detail else ""])
-            findings.append(self._finding(hit.rule_id, hit.title, hit.severity, hit.subject + suffix,
-                                          list(dict.fromkeys(refs)), hit.rule_confidence, hit.cwe,
-                                          f"{hit.owasp}. " + "; ".join(f"{k}={v}" for k, v in detail.items())[:300]))
-        return DeterministicReport(tool="api", subject=subject, facts=facts, findings=findings,
-                                   warnings=list(self.obs.refusals), checks_skipped=list(self.obs.skipped))
+            suffix = "".join(
+                [
+                    f" as {detail['identity']}" if "identity" in detail else "",
+                    f" on {detail['object']}" if "object" in detail else "",
+                ]
+            )
+            findings.append(
+                self._finding(
+                    hit.rule_id,
+                    hit.title,
+                    hit.severity,
+                    hit.subject + suffix,
+                    list(dict.fromkeys(refs)),
+                    hit.rule_confidence,
+                    hit.cwe,
+                    f"{hit.owasp}. " + "; ".join(f"{k}={v}" for k, v in detail.items())[:300],
+                )
+            )
+        return DeterministicReport(
+            tool="api",
+            subject=subject,
+            facts=facts,
+            findings=findings,
+            warnings=list(self.obs.refusals),
+            checks_skipped=list(self.obs.skipped),
+        )
 
     def _record_fact(self, fid: str, rec: ReplayRecord, ambiguous: bool) -> Fact:
         req = rec.request
         fields = sorted(FieldDiff.flatten(rec.body_json))[:40] if rec.body_json is not None else []
         return Fact(
-            fact_id=fid, kind="api.replay", subject=self.ctx.subject(req),
-            value={"identity": req.identity, "role": req.purpose, "status": rec.status, "error": rec.error,
-                   "object": self.labels.get(req.object_ref or ""), "body_sha256": rec.body_sha256[:16],
-                   "fields": fields, "ambiguous": ambiguous},
-            source="replay", raw_span=fid if rec.body_text else None)
+            fact_id=fid,
+            kind="api.replay",
+            subject=self.ctx.subject(req),
+            value={
+                "identity": req.identity,
+                "role": req.purpose,
+                "status": rec.status,
+                "error": rec.error,
+                "object": self.labels.get(req.object_ref or ""),
+                "body_sha256": rec.body_sha256[:16],
+                "fields": fields,
+                "ambiguous": ambiguous,
+            },
+            source="replay",
+            raw_span=fid if rec.body_text else None,
+        )
 
     def _spec_facts(self) -> list[Fact]:
         spec = self.obs.spec
         if spec is None:
             return []
-        value = {"kind": spec.kind, "operations": len(spec.operations),
-                 "secured": sum(o.secured for o in spec.operations), "warnings": spec.warnings[:5]}
+        value = {
+            "kind": spec.kind,
+            "operations": len(spec.operations),
+            "secured": sum(o.secured for o in spec.operations),
+            "warnings": spec.warnings[:5],
+        }
         return [Fact(fact_id="spec:summary", kind="api.spec", subject="spec", value=value, source="spec")]
 
     def _field_facts(self) -> list[Fact]:
@@ -140,8 +220,10 @@ class ApiChecks:
             if rec.ok and rec.body_json is not None:
                 for path in FieldDiff.flatten(rec.body_json):
                     seen.setdefault((self.ctx.subject(rec.request), path.replace("[]", "")), None)
-        return [Fact(fact_id=f"field:{n}", kind="api.field", subject=op, value={"field": path}, source="replay")
-                for n, (op, path) in enumerate(list(seen)[:60])]
+        return [
+            Fact(fact_id=f"field:{n}", kind="api.field", subject=op, value={"field": path}, source="replay")
+            for n, (op, path) in enumerate(list(seen)[:60])
+        ]
 
     def _clean_detail(self, detail: dict[str, Any]) -> dict[str, Any]:
         clean = dict(detail)
@@ -156,9 +238,20 @@ class ApiChecks:
         return json.loads(json.dumps(value, default=str))
 
     @staticmethod
-    def _finding(rule: str, title: str, severity: Any, subject: str, refs: list[str], conf: float, cwe: str,
-                 description: str) -> DetFinding:
+    def _finding(
+        rule: str, title: str, severity: Any, subject: str, refs: list[str], conf: float, cwe: str, description: str
+    ) -> DetFinding:
         family = rule.split("-")[2]
-        return DetFinding(rule_id=rule, rule_source="gva-api", rule_version="1", title=title, description=description,
-                          severity=severity, subject=subject, fact_refs=refs, rule_confidence=conf, cwe=cwe,
-                          remediation=REMEDIATION.get(family, ""))
+        return DetFinding(
+            rule_id=rule,
+            rule_source="gva-api",
+            rule_version="1",
+            title=title,
+            description=description,
+            severity=severity,
+            subject=subject,
+            fact_refs=refs,
+            rule_confidence=conf,
+            cwe=cwe,
+            remediation=REMEDIATION.get(family, ""),
+        )

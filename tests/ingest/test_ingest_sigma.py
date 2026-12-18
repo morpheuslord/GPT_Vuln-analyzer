@@ -21,7 +21,9 @@ BUNDLED = Path(__file__).resolve().parents[2] / "src" / "gva" / "data" / "sigma"
 RULE_FILES = sorted(BUNDLED.rglob("*.yml"))
 
 
-def stored(index: int, fields: dict[str, Any], fmt: str = "cloudtrail", principal: str | None = "alice") -> StoredRecord:
+def stored(
+    index: int, fields: dict[str, Any], fmt: str = "cloudtrail", principal: str | None = "alice"
+) -> StoredRecord:
     """A record as the ingest tool stores it: raw is the masked parsed record."""
     return StoredRecord(
         record_id=StoredRecord.make_id("mem://sigma", index),
@@ -143,7 +145,10 @@ MODIFIER_RECORDS = [
         ("    s:\n        count|exists: true\n    condition: s\n", {0, 1}),
         ("    s:\n        eventName: null\n    condition: s\n", set()),
         ("    keywords:\n        - prodxlogs\n    condition: keywords\n", {1}),
-        ("    s:\n        eventName:\n            - GetObject\n            - DeleteBucketPolicy\n    condition: s\n", {0, 1}),
+        (
+            "    s:\n        eventName:\n            - GetObject\n            - DeleteBucketPolicy\n    condition: s\n",
+            {0, 1},
+        ),
         ("    a:\n        count: 7\n    b:\n        readOnly: false\n    condition: a and b\n", {0}),
         ("    a:\n        count: 7\n    b:\n        count: 2\n    condition: 1 of them\n", {0, 1}),
     ],
@@ -171,8 +176,8 @@ def test_quotes_in_values_are_only_data(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("detection", "reason"),
     [
-        ("    s:\n        \"eventName') OR 1=1 --\": x\n    condition: s\n", "conversion error"),
-        ("    s:\n        \"a.b'c\": x\n    condition: s\n", "conversion error"),
+        ('    s:\n        "eventName\') OR 1=1 --": x\n    condition: s\n', "conversion error"),
+        ('    s:\n        "a.b\'c": x\n    condition: s\n', "conversion error"),
         ("    s:\n        eventName|re: '" + "a" * 5000 + "'\n    condition: s\n", "conversion error"),
         ("    s:\n        eventName: x\n    condition: s and nothere\n", ""),
     ],
@@ -214,7 +219,9 @@ def test_broken_files_are_skipped_not_fatal(tmp_path: Path) -> None:
     nested = tmp_path / "nested"
     nested.mkdir()
     good_id = str(uuid.uuid4())
-    (nested / "good.yml").write_text(rule_text("    s:\n        eventName: x\n    condition: s\n", good_id), encoding="utf-8")
+    (nested / "good.yml").write_text(
+        rule_text("    s:\n        eventName: x\n    condition: s\n", good_id), encoding="utf-8"
+    )
     outside = tmp_path.parent / f"{tmp_path.name}-outside.yml"
     outside.write_text(rule_text("    s:\n        eventName: y\n    condition: s\n"), encoding="utf-8")
     (tmp_path / "link.yml").symlink_to(outside)
@@ -251,7 +258,14 @@ def test_hits_group_by_subject_and_cap_ids(tmp_path: Path) -> None:
 
 
 def test_attack_ids() -> None:
-    tags = ["attack.t1562.008", "attack.defense-evasion", "attack.T1078", "car.2016-04-005", "attack.t1", "attack.t1562.008"]
+    tags = [
+        "attack.t1562.008",
+        "attack.defense-evasion",
+        "attack.T1078",
+        "car.2016-04-005",
+        "attack.t1",
+        "attack.t1562.008",
+    ]
     assert SigmaDetector.attack_ids(tags) == ["T1562.008", "T1078"]
 
 
@@ -260,7 +274,7 @@ def test_backend_escapes_fields_and_patterns() -> None:
     from sigma.types import SigmaString
 
     backend = backend_class()()
-    assert backend.escape_and_quote_field("a.b") == "json_extract_string(raw, '$.\"a\".\"b\"')"
+    assert backend.escape_and_quote_field("a.b") == 'json_extract_string(raw, \'$."a"."b"\')'
     for bad in ("", "a..b", "a'b", 'a"b', "a]b", "x" * 200):
         with pytest.raises(SigmaValueError):
             backend.escape_and_quote_field(bad)

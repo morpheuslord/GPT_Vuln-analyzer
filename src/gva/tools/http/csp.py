@@ -108,7 +108,11 @@ class CspAnalyser:
         """Analyse every policy from the response. Returns the directive names of the enforced policies."""
         if not enforced and report_only:
             self.out.finding(
-                "HTTP-CSP-REPORT-ONLY", "W3C CSP3", "CSP is report-only and enforces nothing", Severity.MEDIUM, [],
+                "HTTP-CSP-REPORT-ONLY",
+                "W3C CSP3",
+                "CSP is report-only and enforces nothing",
+                Severity.MEDIUM,
+                [],
                 remediation="Move the policy to Content-Security-Policy once the reports are clean.",
             )
         for header in enforced:
@@ -143,7 +147,11 @@ class CspAnalyser:
         fid = self.out.fact(f"http.csp.{n}", "http.csp", shown)
         if not parsed:
             self.out.finding(
-                "HTTP-CSP-EMPTY", "W3C CSP3", "Content-Security-Policy is empty", Severity.LOW, [fid],
+                "HTTP-CSP-EMPTY",
+                "W3C CSP3",
+                "Content-Security-Policy is empty",
+                Severity.LOW,
+                [fid],
                 remediation="Define script-src, object-src and base-uri.",
             )
             return
@@ -157,72 +165,109 @@ class CspAnalyser:
         neutralised = bool(nonces or hashes or strict_dynamic)
         if script_name is None:
             self.out.finding(
-                "HTTP-CSP-NO-SCRIPT-SRC", "W3C CSP3", "CSP does not restrict scripts (no script-src or default-src)",
-                Severity.MEDIUM if html else Severity.LOW, [fid],
+                "HTTP-CSP-NO-SCRIPT-SRC",
+                "W3C CSP3",
+                "CSP does not restrict scripts (no script-src or default-src)",
+                Severity.MEDIUM if html else Severity.LOW,
+                [fid],
                 remediation="Add a script-src that uses nonces or hashes with 'strict-dynamic'.",
             )
         if "'unsafe-inline'" in lowered:
             if neutralised:
                 self.out.finding(
-                    "HTTP-CSP-UNSAFE-INLINE-IGNORED", "W3C CSP3",
+                    "HTTP-CSP-UNSAFE-INLINE-IGNORED",
+                    "W3C CSP3",
                     "'unsafe-inline' is ignored because a nonce or hash is present",
-                    Severity.INFO, [fid],
+                    Severity.INFO,
+                    [fid],
                     remediation="Keep the nonce or hash; 'unsafe-inline' only matters for old browsers.",
                 )
             else:
                 self.out.finding(
-                    "HTTP-CSP-UNSAFE-INLINE", "Weichselbaum et al. 2016",
+                    "HTTP-CSP-UNSAFE-INLINE",
+                    "Weichselbaum et al. 2016",
                     "script-src allows unsafe-inline without a nonce or hash",
-                    Severity.HIGH, [fid], description="Injected inline script runs, so the policy does not stop XSS.",
-                    remediation="Remove 'unsafe-inline' and add per-response nonces or hashes.", cwe="CWE-79",
+                    Severity.HIGH,
+                    [fid],
+                    description="Injected inline script runs, so the policy does not stop XSS.",
+                    remediation="Remove 'unsafe-inline' and add per-response nonces or hashes.",
+                    cwe="CWE-79",
                 )
         if "'unsafe-eval'" in lowered:
             self.out.finding(
-                "HTTP-CSP-UNSAFE-EVAL", "W3C CSP3", "script-src allows unsafe-eval", Severity.MEDIUM, [fid],
+                "HTTP-CSP-UNSAFE-EVAL",
+                "W3C CSP3",
+                "script-src allows unsafe-eval",
+                Severity.MEDIUM,
+                [fid],
                 remediation="Remove 'unsafe-eval' and avoid eval-like APIs.",
             )
         for directive in ("script-src", "default-src", "object-src"):
             wild = [s for s in parsed.get(directive, []) if s.lower() in WILDCARD_SOURCES]
             if wild and not (directive == "default-src" and "script-src" in parsed and "object-src" in parsed):
                 self.out.finding(
-                    "HTTP-CSP-WILDCARD", "Weichselbaum et al. 2016",
+                    "HTTP-CSP-WILDCARD",
+                    "Weichselbaum et al. 2016",
                     f"{directive} allows any origin ({', '.join(wild)})",
-                    Severity.HIGH if directive != "default-src" else Severity.MEDIUM, [fid],
+                    Severity.HIGH if directive != "default-src" else Severity.MEDIUM,
+                    [fid],
                     remediation=f"Replace the wildcard in {directive} with specific hosts, nonces or hashes.",
                 )
         if any(s.lower().startswith("http://") for s in sources):
             self.out.finding(
-                "HTTP-CSP-HTTP-SOURCE", "W3C CSP3", "script-src allows plain http sources", Severity.MEDIUM, [fid],
+                "HTTP-CSP-HTTP-SOURCE",
+                "W3C CSP3",
+                "script-src allows plain http sources",
+                Severity.MEDIUM,
+                [fid],
                 remediation="Allow only https sources.",
             )
         if "object-src" not in parsed and "default-src" not in parsed:
             self.out.finding(
-                "HTTP-CSP-MISSING-OBJECT-SRC", "Weichselbaum et al. 2016", "object-src is not restricted",
+                "HTTP-CSP-MISSING-OBJECT-SRC",
+                "Weichselbaum et al. 2016",
+                "object-src is not restricted",
                 Severity.MEDIUM,
-                [fid], remediation="Add object-src 'none'.",
+                [fid],
+                remediation="Add object-src 'none'.",
             )
         if "base-uri" not in parsed:
             self.out.finding(
-                "HTTP-CSP-MISSING-BASE-URI", "Weichselbaum et al. 2016", "base-uri is not restricted", Severity.MEDIUM,
-                [fid], description="An injected base tag can redirect relative script URLs.",
+                "HTTP-CSP-MISSING-BASE-URI",
+                "Weichselbaum et al. 2016",
+                "base-uri is not restricted",
+                Severity.MEDIUM,
+                [fid],
+                description="An injected base tag can redirect relative script URLs.",
                 remediation="Add base-uri 'none' or 'self'.",
             )
         for nonce in nonces:
             if len(nonce) < 22 or not BASE64ISH.match(nonce):
                 self.out.finding(
-                    "HTTP-CSP-NONCE-WEAK", "W3C CSP3", "Nonce is shorter than 128 bits of base64 or not base64",
+                    "HTTP-CSP-NONCE-WEAK",
+                    "W3C CSP3",
+                    "Nonce is shorter than 128 bits of base64 or not base64",
                     Severity.MEDIUM,
-                    [fid], remediation="Generate nonces from a secure random source, at least 128 bits, per response.",
+                    [fid],
+                    remediation="Generate nonces from a secure random source, at least 128 bits, per response.",
                 )
         if nonces & other_nonces:
             self.out.finding(
-                "HTTP-CSP-NONCE-REUSE", "W3C CSP3", "The same nonce was served on two requests", Severity.HIGH, [fid],
+                "HTTP-CSP-NONCE-REUSE",
+                "W3C CSP3",
+                "The same nonce was served on two requests",
+                Severity.HIGH,
+                [fid],
                 description="A reused nonce can be copied into injected script.",
-                remediation="Generate a fresh nonce for every response.", cwe="CWE-330",
+                remediation="Generate a fresh nonce for every response.",
+                cwe="CWE-330",
             )
         if nonces and strict_dynamic and "'unsafe-inline'" not in lowered:
             self.out.finding(
-                "HTTP-CSP-STRICT-DYNAMIC-OK", "W3C CSP3", "script-src uses nonces with strict-dynamic", Severity.INFO,
+                "HTTP-CSP-STRICT-DYNAMIC-OK",
+                "W3C CSP3",
+                "script-src uses nonces with strict-dynamic",
+                Severity.INFO,
                 [fid],
                 remediation="No change needed.",
             )
@@ -244,9 +289,11 @@ class CspAnalyser:
                 )  # fmt: skip
                 jsonp = entry.kind in ("jsonp", "angular")
                 self.out.finding(
-                    "HTTP-CSP-JSONP-BYPASS" if jsonp else "HTTP-CSP-CDN-BYPASS", "Weichselbaum et al. 2016",
+                    "HTTP-CSP-JSONP-BYPASS" if jsonp else "HTTP-CSP-CDN-BYPASS",
+                    "Weichselbaum et al. 2016",
                     f"Allow-listed host {entry.host} can be used to bypass the policy (modelled, not tested)",
-                    Severity.HIGH if jsonp else Severity.MEDIUM, [fid, evidence],
+                    Severity.HIGH if jsonp else Severity.MEDIUM,
+                    [fid, evidence],
                     description=f"{entry.host} {entry.why}.",
                     remediation="Drop the host from script-src and use nonces or hashes with 'strict-dynamic'.",
                     confidence=0.7,

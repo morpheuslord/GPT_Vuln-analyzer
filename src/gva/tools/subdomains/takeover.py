@@ -177,7 +177,9 @@ class TakeoverChecker:
                 continue
             seen.add(fp.service)
             if fp.nxdomain and target_status == "nxdomain":
-                match = TakeoverMatch(name=name, service=fp.service, verdict=fp.verdict, evidence="nxdomain", cname_target=target)
+                match = TakeoverMatch(
+                    name=name, service=fp.service, verdict=fp.verdict, evidence="nxdomain", cname_target=target
+                )
             elif (fp.http_body or fp.http_status) and may_probe:
                 if not fetched:
                     status, body = await self.probe.fetch(name)

@@ -261,8 +261,16 @@ def test_scan_writes_reports_and_exits_ok(env: SimpleNamespace) -> None:
 
 def test_scan_passes_inputs_providers_and_mode(env: SimpleNamespace) -> None:
     result = invoke(
-        "scan", "echo", "-i", "host=a.test", "-i", "note=has=equals",
-        "--providers", "openai, claude", "--llm-mode", "off",
+        "scan",
+        "echo",
+        "-i",
+        "host=a.test",
+        "-i",
+        "note=has=equals",
+        "--providers",
+        "openai, claude",
+        "--llm-mode",
+        "off",
     )
     assert result.exit_code == 0, result.output
     call = env.runner.calls[0]

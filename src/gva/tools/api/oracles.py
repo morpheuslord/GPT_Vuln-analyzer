@@ -91,8 +91,10 @@ class FieldDiff(BaseModel):
     def meaningful(self, flat: dict[str, str]) -> list[str]:
         """Equal fields that say something: not IDs, not constants like null, true or 0."""
         return [
-            p for p in self.shared_equal
-            if p.split(".")[-1] != "id" and not p.split(".")[-1].endswith("_id")
+            p
+            for p in self.shared_equal
+            if p.split(".")[-1] != "id"
+            and not p.split(".")[-1].endswith("_id")
             and flat.get(p) not in ("null", "true", "false", "0", '""')
         ]
 
@@ -175,11 +177,28 @@ class Oracle(ABC):
         """A 2xx response with real content, so an empty or error-shaped 200 never confirms anything."""
         return rec.ok and not cls.error_shaped(rec)
 
-    def hit(self, ctx: OracleContext, rec: ReplayRecord, title: str, severity: Severity, owasp: str, cwe: str,
-            confidence: float, **kw: Any) -> OracleHit:
-        return OracleHit(rule_id=kw.pop("rule_id", self.rule_id), op_id=rec.request.op_id,
-                         subject=ctx.subject(rec.request), title=title, severity=severity, owasp=owasp, cwe=cwe,
-                         rule_confidence=confidence, **kw)
+    def hit(
+        self,
+        ctx: OracleContext,
+        rec: ReplayRecord,
+        title: str,
+        severity: Severity,
+        owasp: str,
+        cwe: str,
+        confidence: float,
+        **kw: Any,
+    ) -> OracleHit:
+        return OracleHit(
+            rule_id=kw.pop("rule_id", self.rule_id),
+            op_id=rec.request.op_id,
+            subject=ctx.subject(rec.request),
+            title=title,
+            severity=severity,
+            owasp=owasp,
+            cwe=cwe,
+            rule_confidence=confidence,
+            **kw,
+        )
 
 
 class OwnerVsOtherOracle(Oracle):
@@ -201,8 +220,9 @@ class OwnerVsOtherOracle(Oracle):
                 hits.extend(self._judge(owner, other, anon_by_key.get(key), ctx))
         return hits
 
-    def _judge(self, owner: ReplayRecord, other: ReplayRecord, anon: ReplayRecord | None,
-               ctx: OracleContext) -> list[OracleHit]:
+    def _judge(
+        self, owner: ReplayRecord, other: ReplayRecord, anon: ReplayRecord | None, ctx: OracleContext
+    ) -> list[OracleHit]:
         pair = ReplayPair(owner=owner, other=other)
         if owner.body_json is None or other.body_json is None:
             same = owner.body_sha256 == other.body_sha256 and bool(owner.body_text)
@@ -212,13 +232,41 @@ class OwnerVsOtherOracle(Oracle):
             meaningful = diff.meaningful(FieldDiff.flatten(owner.body_json))
         if not meaningful:
             return []
-        detail = {"identity": other.request.identity, "object": other.request.object_ref,
-                  "equal_fields": meaningful[:20]}
+        detail = {
+            "identity": other.request.identity,
+            "object": other.request.object_ref,
+            "equal_fields": meaningful[:20],
+        }
         if anon is not None and self.usable(anon) and anon.body_sha256 == other.body_sha256:
-            return [self.hit(ctx, other, "Object appears to be public data", Severity.INFO, "API1:2023", "CWE-639",
-                             0.5, pair=pair, field_diff=diff, ambiguous=True, detail=detail)]
-        return [self.hit(ctx, other, "Another identity can read the owner's object (BOLA)", Severity.HIGH,
-                         "API1:2023", "CWE-639", 0.9, pair=pair, field_diff=diff, detail=detail)]
+            return [
+                self.hit(
+                    ctx,
+                    other,
+                    "Object appears to be public data",
+                    Severity.INFO,
+                    "API1:2023",
+                    "CWE-639",
+                    0.5,
+                    pair=pair,
+                    field_diff=diff,
+                    ambiguous=True,
+                    detail=detail,
+                )
+            ]
+        return [
+            self.hit(
+                ctx,
+                other,
+                "Another identity can read the owner's object (BOLA)",
+                Severity.HIGH,
+                "API1:2023",
+                "CWE-639",
+                0.9,
+                pair=pair,
+                field_diff=diff,
+                detail=detail,
+            )
+        ]
 
 
 class AnonVsAuthOracle(Oracle):
@@ -235,11 +283,21 @@ class AnonVsAuthOracle(Oracle):
             if owner is None or not self.usable(anon) or not self.usable(owner) or not ctx.secured(anon.request.op_id):
                 continue
             same = anon.body_sha256 == owner.body_sha256
-            hits.append(self.hit(
-                ctx, anon, "Secured operation answers without authentication",
-                Severity.HIGH if same else Severity.MEDIUM, "API2:2023", "CWE-306", 0.9 if same else 0.6,
-                pair=ReplayPair(owner=owner, other=anon), field_diff=FieldDiff.compare(owner.body_json, anon.body_json),
-                ambiguous=not same, detail={"object": anon.request.object_ref, "same_body": same}))
+            hits.append(
+                self.hit(
+                    ctx,
+                    anon,
+                    "Secured operation answers without authentication",
+                    Severity.HIGH if same else Severity.MEDIUM,
+                    "API2:2023",
+                    "CWE-306",
+                    0.9 if same else 0.6,
+                    pair=ReplayPair(owner=owner, other=anon),
+                    field_diff=FieldDiff.compare(owner.body_json, anon.body_json),
+                    ambiguous=not same,
+                    detail={"object": anon.request.object_ref, "same_body": same},
+                )
+            )
         return hits
 
 
@@ -259,11 +317,19 @@ class ExistenceLeakOracle(Oracle):
             if not e or not m:
                 continue
             if self._signature(e[0]) != self._signature(m[0]):
-                hits.append(self.hit(
-                    ctx, e[0], "Response differs between existing and non-existing objects", Severity.LOW,
-                    "API1:2023", "CWE-203", 0.8, records=[e[0], m[0]],
-                    detail={"existing_status": e[0].status, "missing_status": m[0].status,
-                            "identity": identity}))
+                hits.append(
+                    self.hit(
+                        ctx,
+                        e[0],
+                        "Response differs between existing and non-existing objects",
+                        Severity.LOW,
+                        "API1:2023",
+                        "CWE-203",
+                        0.8,
+                        records=[e[0], m[0]],
+                        detail={"existing_status": e[0].status, "missing_status": m[0].status, "identity": identity},
+                    )
+                )
         return hits
 
     @staticmethod
@@ -281,14 +347,26 @@ class VerbConsistencyOracle(Oracle):
 
     def evaluate(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]:
         hits = []
-        gets = {(r.request.op_id, r.request.identity, r.request.object_ref): r
-                for r in [*self.with_role(records, Role.OTHER), *self.with_role(records, Role.ANON)]}
+        gets = {
+            (r.request.op_id, r.request.identity, r.request.object_ref): r
+            for r in [*self.with_role(records, Role.OTHER), *self.with_role(records, Role.ANON)]
+        }
         for head in self.with_role(records, Role.HEAD):
             get = gets.get((head.request.op_id, head.request.identity, head.request.object_ref))
             if get is not None and head.ok and get.status in DENIED:
-                hits.append(self.hit(ctx, head, "HEAD succeeds where GET is denied", Severity.MEDIUM, "API5:2023",
-                                     "CWE-285", 0.85, records=[get, head],
-                                     detail={"get_status": get.status, "head_status": head.status}))
+                hits.append(
+                    self.hit(
+                        ctx,
+                        head,
+                        "HEAD succeeds where GET is denied",
+                        Severity.MEDIUM,
+                        "API5:2023",
+                        "CWE-285",
+                        0.85,
+                        records=[get, head],
+                        detail={"get_status": get.status, "head_status": head.status},
+                    )
+                )
         if ctx.spec is not None:
             hits.extend(self._hidden_verbs(records, ctx))
         return hits
@@ -305,8 +383,19 @@ class VerbConsistencyOracle(Oracle):
             documented = {o.method for o in ctx.spec.operations if o.path == path}
             extra = sorted(allow - documented - self.DEFAULT_VERBS)
             if extra:
-                hits.append(self.hit(ctx, rec, "Server advertises verbs the spec does not document", Severity.LOW,
-                                     "API9:2023", "CWE-16", 0.7, records=[rec], detail={"verbs": extra}))
+                hits.append(
+                    self.hit(
+                        ctx,
+                        rec,
+                        "Server advertises verbs the spec does not document",
+                        Severity.LOW,
+                        "API9:2023",
+                        "CWE-16",
+                        0.7,
+                        records=[rec],
+                        detail={"verbs": extra},
+                    )
+                )
         return hits
 
 
@@ -333,10 +422,19 @@ class DataExposureOracle(Oracle):
             if not fields or key in seen:
                 continue
             seen.add(key)
-            hits.append(self.hit(
-                ctx, rec, "Response exposes more data than the API declares or should return",
-                Severity.MEDIUM if sensitive else Severity.LOW, "API3:2023", "CWE-213", 0.8, records=[rec],
-                detail={"undeclared": undeclared, "sensitive": sensitive}))
+            hits.append(
+                self.hit(
+                    ctx,
+                    rec,
+                    "Response exposes more data than the API declares or should return",
+                    Severity.MEDIUM if sensitive else Severity.LOW,
+                    "API3:2023",
+                    "CWE-213",
+                    0.8,
+                    records=[rec],
+                    detail={"undeclared": undeclared, "sensitive": sensitive},
+                )
+            )
         return hits
 
     @staticmethod
@@ -377,9 +475,19 @@ class LeakageOracle(Oracle):
                 continue
             seen.add(key)
             traced = any(not f.startswith("banner:") for f in found)
-            hits.append(self.hit(ctx, rec, "Response leaks debug or version information",
-                                 Severity.MEDIUM if traced else Severity.LOW, "API8:2023", "CWE-209", 0.9,
-                                 records=[rec], detail={"signatures": found, "status": rec.status}))
+            hits.append(
+                self.hit(
+                    ctx,
+                    rec,
+                    "Response leaks debug or version information",
+                    Severity.MEDIUM if traced else Severity.LOW,
+                    "API8:2023",
+                    "CWE-209",
+                    0.9,
+                    records=[rec],
+                    detail={"signatures": found, "status": rec.status},
+                )
+            )
         return hits
 
 
@@ -408,9 +516,19 @@ class MassAssignmentOracle(Oracle):
                 after = rec.body_json.get(field) if isinstance(rec.body_json, dict) else None
                 before = base.body_json.get(field) if isinstance(base.body_json, dict) else None
                 if field and after == value and before != value:
-                    hits.append(self.hit(ctx, marker, "Read-only field can be written (mass assignment)",
-                                         Severity.HIGH, "API3:2023", "CWE-915", 0.85, records=[base, marker, rec],
-                                         detail={"field": field, "object": rec.request.object_ref}))
+                    hits.append(
+                        self.hit(
+                            ctx,
+                            marker,
+                            "Read-only field can be written (mass assignment)",
+                            Severity.HIGH,
+                            "API3:2023",
+                            "CWE-915",
+                            0.85,
+                            records=[base, marker, rec],
+                            detail={"field": field, "object": rec.request.object_ref},
+                        )
+                    )
                 baselines[key] = rec  # the next field probe starts from what the object looks like now
         return hits
 
@@ -438,10 +556,19 @@ class LifecycleOracle(Oracle):
                 state[key]["delete"] = rec
             elif role == Role.REREAD.value and {"base", "delete"} <= set(state[key]) and self.usable(rec):
                 base = state[key]["base"]
-                hits.append(self.hit(
-                    ctx, rec, "Deleted object is still readable (use after free)", Severity.MEDIUM, "API1:2023",
-                    "CWE-672", 0.85, records=[base, state[key]["delete"], rec],
-                    detail={"object": rec.request.object_ref, "same_body": base.body_sha256 == rec.body_sha256}))
+                hits.append(
+                    self.hit(
+                        ctx,
+                        rec,
+                        "Deleted object is still readable (use after free)",
+                        Severity.MEDIUM,
+                        "API1:2023",
+                        "CWE-672",
+                        0.85,
+                        records=[base, state[key]["delete"], rec],
+                        detail={"object": rec.request.object_ref, "same_body": base.body_sha256 == rec.body_sha256},
+                    )
+                )
         return hits
 
     def _hierarchy(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]:
@@ -450,10 +577,20 @@ class LifecycleOracle(Oracle):
         for wrong in self.with_role(records, Role.PARENT_WRONG):
             base = ok.get((wrong.request.identity, wrong.request.object_ref))
             if base is not None and self.usable(base) and self.usable(wrong):
-                hits.append(self.hit(
-                    ctx, wrong, "Child object resolves under the wrong parent", Severity.MEDIUM, "API1:2023",
-                    "CWE-639", 0.8, rule_id="GVA-API-LIFE-002", records=[base, wrong],
-                    detail={"object": wrong.request.object_ref, "path": wrong.request.path}))
+                hits.append(
+                    self.hit(
+                        ctx,
+                        wrong,
+                        "Child object resolves under the wrong parent",
+                        Severity.MEDIUM,
+                        "API1:2023",
+                        "CWE-639",
+                        0.8,
+                        rule_id="GVA-API-LIFE-002",
+                        records=[base, wrong],
+                        detail={"object": wrong.request.object_ref, "path": wrong.request.path},
+                    )
+                )
         return hits
 
 
@@ -470,9 +607,13 @@ class VersionDiffOracle(Oracle):
         hits, seen = [], set()
         for new, new_prefix, tail in split:
             for old, old_prefix, old_tail in split:
-                if (tail != old_tail or new.request.identity != old.request.identity
-                        or new.request.object_ref != old.request.object_ref
-                        or order.get(old_prefix or "", -1) >= order.get(new_prefix or "", -1) or not new_prefix):
+                if (
+                    tail != old_tail
+                    or new.request.identity != old.request.identity
+                    or new.request.object_ref != old.request.object_ref
+                    or order.get(old_prefix or "", -1) >= order.get(new_prefix or "", -1)
+                    or not new_prefix
+                ):
                     continue
                 key = (new.request.identity, tail, old_prefix, new_prefix)
                 if key in seen:
@@ -485,23 +626,51 @@ class VersionDiffOracle(Oracle):
     def _split(path: str, prefixes: list[str]) -> tuple[str | None, str]:
         for prefix in prefixes:
             if path == prefix or path.startswith(prefix + "/"):
-                return prefix, path[len(prefix):]
+                return prefix, path[len(prefix) :]
         return None, path
 
-    def _compare(self, new: ReplayRecord, old: ReplayRecord, ctx: OracleContext, old_prefix: str,
-                 new_prefix: str) -> list[OracleHit]:
-        detail = {"identity": new.request.identity, "old": old_prefix, "new": new_prefix,
-                  "old_status": old.status, "new_status": new.status}
+    def _compare(
+        self, new: ReplayRecord, old: ReplayRecord, ctx: OracleContext, old_prefix: str, new_prefix: str
+    ) -> list[OracleHit]:
+        detail = {
+            "identity": new.request.identity,
+            "old": old_prefix,
+            "new": new_prefix,
+            "old_status": old.status,
+            "new_status": new.status,
+        }
         pair = ReplayPair(owner=new, other=old)
         if self.usable(old) and new.status in DENIED:
-            return [self.hit(ctx, old, "Older API version allows what the newer version denies", Severity.HIGH,
-                             "API9:2023", "CWE-285", 0.85, pair=pair, detail=detail)]
+            return [
+                self.hit(
+                    ctx,
+                    old,
+                    "Older API version allows what the newer version denies",
+                    Severity.HIGH,
+                    "API9:2023",
+                    "CWE-285",
+                    0.85,
+                    pair=pair,
+                    detail=detail,
+                )
+            ]
         if self.usable(old) and self.usable(new):
             diff = FieldDiff.compare(new.body_json, old.body_json)
             if diff.only_other:
-                return [self.hit(ctx, old, "Older API version returns extra fields", Severity.MEDIUM, "API9:2023",
-                                 "CWE-213", 0.75, pair=pair, field_diff=diff,
-                                 detail={**detail, "extra_fields": diff.only_other[:20]})]
+                return [
+                    self.hit(
+                        ctx,
+                        old,
+                        "Older API version returns extra fields",
+                        Severity.MEDIUM,
+                        "API9:2023",
+                        "CWE-213",
+                        0.75,
+                        pair=pair,
+                        field_diff=diff,
+                        detail={**detail, "extra_fields": diff.only_other[:20]},
+                    )
+                ]
         return []
 
 
@@ -565,20 +734,51 @@ class GlobalIdOracle(Oracle):
             if got in (None, {}):
                 continue
             if owner is not None and self.node(owner) not in (None, {}):
-                hits.append(self.hit(
-                    ctx, other, "Another identity can read the owner's object by Global ID", Severity.HIGH,
-                    "API1:2023", "CWE-639", 0.9, pair=ReplayPair(owner=owner, other=other),
-                    field_diff=FieldDiff.compare(self.node(owner), got), detail={"identity": other.request.identity}))
+                hits.append(
+                    self.hit(
+                        ctx,
+                        other,
+                        "Another identity can read the owner's object by Global ID",
+                        Severity.HIGH,
+                        "API1:2023",
+                        "CWE-639",
+                        0.9,
+                        pair=ReplayPair(owner=owner, other=other),
+                        field_diff=FieldDiff.compare(self.node(owner), got),
+                        detail={"identity": other.request.identity},
+                    )
+                )
             elif owner is None:
-                hits.append(self.hit(
-                    ctx, other, "Neighbouring Global ID returns an object to this identity", Severity.MEDIUM,
-                    "API1:2023", "CWE-639", 0.4, records=[other], ambiguous=True,
-                    detail={"identity": other.request.identity, "note": "ownership of this ID is unknown"}))
+                hits.append(
+                    self.hit(
+                        ctx,
+                        other,
+                        "Neighbouring Global ID returns an object to this identity",
+                        Severity.MEDIUM,
+                        "API1:2023",
+                        "CWE-639",
+                        0.4,
+                        records=[other],
+                        ambiguous=True,
+                        detail={"identity": other.request.identity, "note": "ownership of this ID is unknown"},
+                    )
+                )
         for rec in self.with_role(records, Role.GQL_INTROSPECT):
             body = rec.body_json
             data = body.get("data") if isinstance(body, dict) else None
             if rec.ok and isinstance(data, dict) and data.get("__schema"):
-                hits.append(self.hit(ctx, rec, "GraphQL introspection is enabled", Severity.LOW, "API8:2023",
-                                     "CWE-200", 0.9, rule_id="GVA-API-GQL-002", records=[rec],
-                                     detail={"identity": rec.request.identity}))
+                hits.append(
+                    self.hit(
+                        ctx,
+                        rec,
+                        "GraphQL introspection is enabled",
+                        Severity.LOW,
+                        "API8:2023",
+                        "CWE-200",
+                        0.9,
+                        rule_id="GVA-API-GQL-002",
+                        records=[rec],
+                        detail={"identity": rec.request.identity},
+                    )
+                )
         return hits

@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 import json
 import subprocess
 import sys
@@ -23,7 +22,7 @@ def test_corpora_check_and_stats_succeed_on_committed_files(capsys):
 
 
 def test_entry_point_runs_as_a_module():
-    done = subprocess.run(  # noqa: S603
+    done = subprocess.run(
         [sys.executable, "-m", "evals", "corpora", "check"], cwd=ROOT, capture_output=True, text=True, timeout=120
     )
     assert done.returncode == 0, done.stderr
@@ -74,13 +73,30 @@ def test_personas_then_run_ablation_and_gates_round_trip(tmp_path, capsys):
     assert main("personas", "--out", str(rec), "--tool", "dns", "--limit", "12", "--trials", "2") == OK
     replay = rec / "independent.jsonl"
     out = tmp_path / "out"
-    code = main("ablation", "--replay", str(replay), "--tool", "dns", "--limit", "12", "--trials", "2", "--out", str(out))
+    code = main(
+        "ablation", "--replay", str(replay), "--tool", "dns", "--limit", "12", "--trials", "2", "--out", str(out)
+    )
     assert code == OK and (out / "ablation.md").read_text().count("synthetic") >= 1
     results = tmp_path / "clean.json"
     code = main("personas", "--out", str(rec), "--corpus", "clean", "--tool", "dns", "--limit", "6", "--trials", "1")
     assert code == OK
-    code = main("run", "--corpus", "clean", "--condition", "blind", "--replay", str(rec / "independent.jsonl"),
-                "--tool", "dns", "--limit", "6", "--trials", "1", "--out", str(results))
+    code = main(
+        "run",
+        "--corpus",
+        "clean",
+        "--condition",
+        "blind",
+        "--replay",
+        str(rec / "independent.jsonl"),
+        "--tool",
+        "dns",
+        "--limit",
+        "6",
+        "--trials",
+        "1",
+        "--out",
+        str(results),
+    )
     assert code == OK and "provider failures" in capsys.readouterr().out
     assert main("gates", "--results", str(results)) in {OK, FAILED}
     assert "Gates are engineering proposals" in capsys.readouterr().out

@@ -51,8 +51,11 @@ def test_redirect_ignored_when_all_present():
 
 
 def test_void_lookups_counted():
-    a = run("v=spf1 a:gone.x mx:gone2.x include:nx.x -all", txt={"nx.x": None},
-            hosts={"a:gone.x": False, "mx:gone2.x": False})
+    a = run(
+        "v=spf1 a:gone.x mx:gone2.x include:nx.x -all",
+        txt={"nx.x": None},
+        hosts={"a:gone.x": False, "mx:gone2.x": False},
+    )
     assert a.void_lookups == 3
 
 
@@ -69,8 +72,14 @@ def test_depth_bomb_stops():
 
 
 def test_qualifier_grading():
-    for text, q in [("v=spf1 +all", "+"), ("v=spf1 all", "+"), ("v=spf1 ?all", "?"),
-                    ("v=spf1 ~all", "~"), ("v=spf1 -all", "-"), ("v=spf1 ip4:1.1.1.1", None)]:
+    for text, q in [
+        ("v=spf1 +all", "+"),
+        ("v=spf1 all", "+"),
+        ("v=spf1 ?all", "?"),
+        ("v=spf1 ~all", "~"),
+        ("v=spf1 -all", "-"),
+        ("v=spf1 ip4:1.1.1.1", None),
+    ]:
         assert run(text).all_qualifier == q
 
 

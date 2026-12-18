@@ -156,7 +156,7 @@ class HashIdentifier:
             (r"^\$2([abxy])?\$(\d{2})\$" + crypt64 + "{53}$", self._bcrypt),
             (argon, self._argon2),
             (rf"^\$y\${crypt64}+\${crypt64}*\${crypt64}+$", lambda m: [self._plain("yescrypt", True)]),
-            (rf"^\$scrypt\$ln=(\d+),r=(\d+),p=(\d+)\$[./A-Za-z0-9+=]+\$[./A-Za-z0-9+=]+$", self._scrypt),
+            (r"^\$scrypt\$ln=(\d+),r=(\d+),p=(\d+)\$[./A-Za-z0-9+=]+\$[./A-Za-z0-9+=]+$", self._scrypt),
             (rf"^\$7\${crypt64}+$", lambda m: [self._plain("scrypt-crypt", True)]),
             (rf"^\$6\$(?:rounds=([^$]*)\$)?[^$]{{0,16}}\${crypt64}{{86}}$", lambda m: self._rounds("sha512crypt", m)),
             (rf"^\$5\$(?:rounds=([^$]*)\$)?[^$]{{0,16}}\${crypt64}{{43}}$", lambda m: self._rounds("sha256crypt", m)),
@@ -165,8 +165,10 @@ class HashIdentifier:
             (rf"^\$[PH]\$([./0-9A-Za-z]){crypt64}{{8}}{crypt64}{{22}}$", self._phpass),
             (rf"^\$pbkdf2(?:-(sha1|sha256|sha512))?\$(\d+)\${B64}+\${B64}+$", self._pbkdf2),
             (r"^pbkdf2_(sha1|sha256)\$(\d+)\$[^$]+\$[A-Za-z0-9+/=]+$", self._pbkdf2),
-            (r"^(md5|sha1)\$([^$]*)\$[0-9a-f]{32,40}$",
-             lambda m: [self._plain(f"django-{m.group(1)}", bool(m.group(2)), 0.9)]),
+            (
+                r"^(md5|sha1)\$([^$]*)\$[0-9a-f]{32,40}$",
+                lambda m: [self._plain(f"django-{m.group(1)}", bool(m.group(2)), 0.9)],
+            ),
             (r"^\{([A-Za-z0-9-]+)\}(.+)$", self._ldap),
         ]
         # ASCII mode: \d must not match other scripts' digits, which int() would then have to parse.

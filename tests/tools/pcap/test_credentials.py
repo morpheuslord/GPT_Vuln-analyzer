@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("scapy")  # the capture builder needs the optional pcap extra
-from tests.fixtures.pcap.builder import PcapBuilder  # noqa: E402
-from tests.tools.pcap.conftest import analyse  # noqa: E402
+from tests.fixtures.pcap.builder import PcapBuilder
+from tests.tools.pcap.conftest import analyse
 
 
 def kinds(hits) -> set[str]:
@@ -13,7 +13,9 @@ def kinds(hits) -> set[str]:
 
 
 def test_http_basic_detected_and_value_not_stored(tmp_path: Path) -> None:
-    b = PcapBuilder().tcp_session("10.0.0.1", "10.0.0.2", 5000, 80, b"GET / HTTP/1.1\r\nAuthorization: Basic aHVudGVyMjpodW50ZXIy\r\n\r\n")
+    b = PcapBuilder().tcp_session(
+        "10.0.0.1", "10.0.0.2", 5000, 80, b"GET / HTTP/1.1\r\nAuthorization: Basic aHVudGVyMjpodW50ZXIy\r\n\r\n"
+    )
     _, _, hits, report = analyse(b, tmp_path)
     assert kinds(hits) == {"http_basic"}
     blob = json.dumps([h.model_dump() for h in hits]) + report.model_dump_json()
@@ -21,7 +23,9 @@ def test_http_basic_detected_and_value_not_stored(tmp_path: Path) -> None:
 
 
 def test_http_form_password_detected(tmp_path: Path) -> None:
-    b = PcapBuilder().tcp_session("10.0.0.1", "10.0.0.2", 5000, 80, b"POST /login HTTP/1.1\r\n\r\nusername=bob&password=hunter2")
+    b = PcapBuilder().tcp_session(
+        "10.0.0.1", "10.0.0.2", 5000, 80, b"POST /login HTTP/1.1\r\n\r\nusername=bob&password=hunter2"
+    )
     _, _, hits, report = analyse(b, tmp_path)
     assert kinds(hits) == {"http_form"} and hits[0].username_present and hits[0].secret_length == 7
     assert "hunter2" not in report.model_dump_json()
@@ -34,7 +38,9 @@ def test_ftp_user_pass(tmp_path: Path) -> None:
 
 
 def test_word_user_in_html_is_not_a_credential(tmp_path: Path) -> None:
-    b = PcapBuilder().tcp_session("10.0.0.1", "10.0.0.2", 5000, 80, b"", b"<html>Enter your username and password to log in. user pass</html>")
+    b = PcapBuilder().tcp_session(
+        "10.0.0.1", "10.0.0.2", 5000, 80, b"", b"<html>Enter your username and password to log in. user pass</html>"
+    )
     _, _, hits, _ = analyse(b, tmp_path)
     assert hits == []
 
@@ -87,7 +93,9 @@ def test_header_split_across_segments_is_still_masked(tmp_path: Path) -> None:
 
 
 def test_bearer_token_reported_and_masked(tmp_path: Path) -> None:
-    b = PcapBuilder().tcp_session("10.0.0.1", "10.0.0.2", 5000, 8000, b"GET / HTTP/1.1\r\nAuthorization: Bearer eyJhbGciOi.zzz\r\n\r\n")
+    b = PcapBuilder().tcp_session(
+        "10.0.0.1", "10.0.0.2", 5000, 8000, b"GET / HTTP/1.1\r\nAuthorization: Bearer eyJhbGciOi.zzz\r\n\r\n"
+    )
     hits, blob = masked_text(tmp_path, b)
     assert kinds(hits) == {"http_auth"} and hits[0].reportable and b"eyJhbGciOi" not in blob
 

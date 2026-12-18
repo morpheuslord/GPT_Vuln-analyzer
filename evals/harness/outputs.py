@@ -76,9 +76,7 @@ class AnalystOutput(BaseModel):
         if self.condition is Condition.BLIND:
             return False
         standing = {ItemOutcome.AGREED, ItemOutcome.REFINED_UP, ItemOutcome.REFINED_DOWN}
-        return any(
-            self.outcome(f) in standing for f in (findings or []) if set(f.fact_refs) & set(issue.fact_refs)
-        )
+        return any(self.outcome(f) in standing for f in (findings or []) if set(f.fact_refs) & set(issue.fact_refs))
 
     def strings(self) -> list[str]:
         """Every piece of free text the model got past the guards, for evaluators that scan text."""

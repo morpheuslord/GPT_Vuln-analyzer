@@ -40,8 +40,15 @@ async def test_empty_2xx_does_not_confirm():
     from gva.tools.api.oracles import Role
 
     def rec(identity, role, body):
-        req = ReplayRequest(op_id="getOrder", method="GET", path="/v2/orders/1", identity=identity, oracle="bola",
-                            object_ref="1", purpose=role.value)
+        req = ReplayRequest(
+            op_id="getOrder",
+            method="GET",
+            path="/v2/orders/1",
+            identity=identity,
+            oracle="bola",
+            object_ref="1",
+            purpose=role.value,
+        )
         return ReplayRecord(request=req, status=200, body_json=body, body_text=str(body), body_sha256=str(body))
 
     from tests.tools.api.conftest import load_spec
@@ -102,8 +109,10 @@ async def test_missing_owner_ids_skips_with_reason():
 
 async def test_id_walk_cap_respected_by_planner():
     owned = {"orders": [str(n) for n in range(1, 40)]}
-    ids = [Identity(label="alice", token_env="ALICE_TOKEN", owns=owned),
-           Identity(label="bob", token_env="BOB_TOKEN", owns={"orders": ["3"]})]
+    ids = [
+        Identity(label="alice", token_env="ALICE_TOKEN", owns=owned),
+        Identity(label="bob", token_env="BOB_TOKEN", owns={"orders": ["3"]}),
+    ]
     inputs = make_inputs(max_id_walk=3).model_copy(update={"identities": ids})
     from tests.tools.api.conftest import load_spec
 
@@ -113,8 +122,10 @@ async def test_id_walk_cap_respected_by_planner():
 
 
 async def test_unsafe_owned_id_skipped():
-    ids = [Identity(label="alice", token_env="ALICE_TOKEN", owns={"orders": ["1/../admin", "a b"]}),
-           Identity(label="bob", token_env="BOB_TOKEN", owns={"orders": ["3"]})]
+    ids = [
+        Identity(label="alice", token_env="ALICE_TOKEN", owns={"orders": ["1/../admin", "a b"]}),
+        Identity(label="bob", token_env="BOB_TOKEN", owns={"orders": ["3"]}),
+    ]
     inputs = make_inputs().model_copy(update={"identities": ids})
     records, skips, *_ = await probe(inputs=inputs)
     assert any("unsafe" in s for s in skips)
@@ -140,8 +151,10 @@ def test_field_diff_is_sorted_and_nested_paths_dotted():
 
 async def test_identical_identities_data_does_not_hide_a_bug():
     # Two identities that own the same ID: the "other" read is legitimate, so a hit must not be raised on fixed app.
-    ids = [Identity(label="alice", token_env="ALICE_TOKEN", owns={"orders": ["1"]}),
-           Identity(label="bob", token_env="BOB_TOKEN", owns={"orders": ["3"]})]
+    ids = [
+        Identity(label="alice", token_env="ALICE_TOKEN", owns={"orders": ["1"]}),
+        Identity(label="bob", token_env="BOB_TOKEN", owns={"orders": ["3"]}),
+    ]
     inputs = make_inputs().model_copy(update={"identities": ids})
     found, _, _ = await hits(OwnerVsOtherOracle, inputs=inputs)
     assert found == []

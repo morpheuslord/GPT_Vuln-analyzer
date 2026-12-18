@@ -143,7 +143,7 @@ class FeedLoader(ABC):
             rows = self.parse(payload)
         except IntelUnavailable:
             raise
-        except Exception as exc:  # noqa: BLE001 - any parser failure means this source is unusable
+        except Exception as exc:
             raise IntelUnavailable(f"{self.source.name}: could not parse feed ({type(exc).__name__})") from exc
         if not rows.get(self.primary):
             raise IntelUnavailable(f"{self.source.name}: feed held no usable records; keeping previous data")
@@ -172,4 +172,3 @@ class FeedLoader(ABC):
         except Exception as exc:
             raise IntelUnavailable(f"{self.source.name}: could not store data ({type(exc).__name__})") from exc
         return snap
-

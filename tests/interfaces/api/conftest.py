@@ -36,13 +36,28 @@ BASE_URL = "http://127.0.0.1"
 DENIED_TARGET = "denied.example"
 
 
-def make_finding(fp: str, severity: Severity = Severity.HIGH, state: ReconciliationState = ReconciliationState.DET_ONLY) -> Finding:
+def make_finding(
+    fp: str, severity: Severity = Severity.HIGH, state: ReconciliationState = ReconciliationState.DET_ONLY
+) -> Finding:
     return Finding(
-        fingerprint=fp, tool="echo", subject="example.com", title=f"finding {fp}", severity=severity, state=state,
-        origin=Origin.DETERMINISTIC, rule_id="R1", fact_refs=[], evidence_refs=[], det_finding=None, llm_views=[],
+        fingerprint=fp,
+        tool="echo",
+        subject="example.com",
+        title=f"finding {fp}",
+        severity=severity,
+        state=state,
+        origin=Origin.DETERMINISTIC,
+        rule_id="R1",
+        fact_refs=[],
+        evidence_refs=[],
+        det_finding=None,
+        llm_views=[],
         verification=VerificationStatus.NOT_CHECKED,
         confidence=Confidence(rule=1.0, llm_verbalized=None, provider_agreement=None, self_consistency=None),
-        needs_review=False, summary="", cwe=None, cves=[],
+        needs_review=False,
+        summary="",
+        cwe=None,
+        cves=[],
     )
 
 
@@ -119,7 +134,9 @@ class FakeRunner:
         self.gate: asyncio.Event | None = None
         self.emit_finished = True
 
-    async def run_tool(self, name: str, inputs: Any, guard: Any, *, events: EventBus, run_id: str, **kw: Any) -> RunResult:
+    async def run_tool(
+        self, name: str, inputs: Any, guard: Any, *, events: EventBus, run_id: str, **kw: Any
+    ) -> RunResult:
         self.calls.append({"name": name, "inputs": inputs, **kw})
         # The API must hand secrets over masked, never as a plain str.
         token = getattr(inputs, "mfa_token", None)
@@ -136,8 +153,15 @@ class FakeRunner:
 
     def result(self, run_id: str, name: str, kind: str = "tool") -> RunResult:
         now = datetime.now(UTC)
-        ledger = Ledger(run_id=run_id, findings=self.findings, hypotheses=[make_finding("h", state=ReconciliationState.LLM_ONLY_UNVERIFIED)], errors={})
-        return RunResult(run_id=run_id, kind=kind, name=name, started=now, finished=now, ledger=ledger, reports=[], errors={})  # type: ignore[arg-type]
+        ledger = Ledger(
+            run_id=run_id,
+            findings=self.findings,
+            hypotheses=[make_finding("h", state=ReconciliationState.LLM_ONLY_UNVERIFIED)],
+            errors={},
+        )
+        return RunResult(
+            run_id=run_id, kind=kind, name=name, started=now, finished=now, ledger=ledger, reports=[], errors={}
+        )  # type: ignore[arg-type]
 
 
 class FakeEngine:
@@ -195,9 +219,16 @@ class Rig:
         self.settings = Settings(api_token=SecretStr(token) if token else None)
         host = options.pop("host", "127.0.0.1")
         self.app = create_app(
-            self.settings, self.runner, self.engine, self.db, self.registry,  # type: ignore[arg-type]
-            host=host, guard_factory=FakeGuard,  # type: ignore[arg-type]
-            workflow_root=tmp_path, static_dir=tmp_path / "no-static", **options,
+            self.settings,
+            self.runner,
+            self.engine,
+            self.db,
+            self.registry,  # type: ignore[arg-type]
+            host=host,
+            guard_factory=FakeGuard,  # type: ignore[arg-type]
+            workflow_root=tmp_path,
+            static_dir=tmp_path / "no-static",
+            **options,
         )
         self.manager: RunManager = self.app.state.manager
         self.client = TestClient(self.app, base_url=BASE_URL, raise_server_exceptions=False)
@@ -252,10 +283,18 @@ async def asgi_request(
         raw_headers.append((b"content-type", b"application/json"))
     path_part, _, query = path.partition("?")
     scope = {
-        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method, "scheme": "http",
-        "path": path_part, "raw_path": path_part.encode("utf-8", "surrogateescape"), "root_path": "",
-        "query_string": query.encode(), "headers": raw_headers,
-        "client": ("127.0.0.1", 50000), "server": ("127.0.0.1", 8000),
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": method,
+        "scheme": "http",
+        "path": path_part,
+        "raw_path": path_part.encode("utf-8", "surrogateescape"),
+        "root_path": "",
+        "query_string": query.encode(),
+        "headers": raw_headers,
+        "client": ("127.0.0.1", 50000),
+        "server": ("127.0.0.1", 8000),
     }
     hung_up = asyncio.Event()
     status, response_headers, received = 0, {}, bytearray()

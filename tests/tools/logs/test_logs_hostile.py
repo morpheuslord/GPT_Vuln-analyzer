@@ -43,7 +43,9 @@ def test_backtracking_bait_lines_parse_and_redact_fast(line: str) -> None:
 
 
 def test_rfc5424_escaped_bracket_in_structured_data() -> None:
-    (r,) = ParserSelector("syslog").parse_stream(['<34>1 2024-03-03T10:00:00Z h app 1 ID [a x="y\\]z"][b c="d"] msg'], "t")
+    (r,) = ParserSelector("syslog").parse_stream(
+        ['<34>1 2024-03-03T10:00:00Z h app 1 ID [a x="y\\]z"][b c="d"] msg'], "t"
+    )
     assert r.message == "msg" and "[b" in str(r.fields["structured_data"])
 
 
@@ -111,7 +113,12 @@ def test_pipe_given_directly_is_an_error(tmp_path: Path) -> None:
 def test_forged_zero_severity_cannot_mask_a_real_alert() -> None:
     g = ActionGrouper(300)
     for sev in (0, -5, 1):
-        g.add(LogRecord(line_no=1, source_file="e", kind="eve_alert", ts=1.0, community_id="1:A=", signature="S", sev_hint=sev), None)
+        g.add(
+            LogRecord(
+                line_no=1, source_file="e", kind="eve_alert", ts=1.0, community_id="1:A=", signature="S", sev_hint=sev
+            ),
+            None,
+        )
     assert g.groups()[0].top_sev_hint == 1
 
 
@@ -129,7 +136,9 @@ def test_full_signature_list_cannot_be_suppressed_by_a_regex_rule(tmp_path: Path
     fps = FalsePositiveList(rules)
     benign = [f"ET POLICY benign {i}" for i in range(ActionGrouper.MAX_LIST)]
     whole = _alert_group(benign)
-    assert not whole.partial_lists and fps.matches(whole, date(2026, 12, 17)) is not None  # control: a full list matches
+    assert (
+        not whole.partial_lists and fps.matches(whole, date(2026, 12, 17)) is not None
+    )  # control: a full list matches
     cut = _alert_group([*benign, "ET EXPLOIT real"])  # the eleventh signature is not kept
     assert cut.partial_lists == ["signatures"] and fps.matches(cut, date(2026, 12, 17)) is None
 
@@ -151,7 +160,9 @@ def test_unknown_match_key_is_refused(tmp_path: Path) -> None:
 
 def test_suppression_cannot_hide_a_high_failed_login_burst() -> None:
     # The bundled cron rule matches this group, but 150 failed logins is HIGH and must stay visible.
-    group = ActionGroup(group_id="g1", key_kind="host", key="web01", count=150, programs=["cron"], categories={"auth_failure": 150})
+    group = ActionGroup(
+        group_id="g1", key_kind="host", key="web01", count=150, programs=["cron"], categories={"auth_failure": 150}
+    )
     scan_ = LogScan(as_of=date(2026, 12, 17), groups=[group.model_dump(mode="json")])
     facts, findings, warnings = LogChecks(scan_, FalsePositiveList()).run()
     assert [f.severity for f in findings if f.rule_id == "LOG-GRP-001"] == [Severity.HIGH]

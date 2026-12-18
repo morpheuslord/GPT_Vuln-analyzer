@@ -33,7 +33,10 @@ class FakeQuarantine:
         from gva.core.evidence import EvidencePack, Fact
 
         self.untrusted_seen.update(untrusted)
-        facts = [Fact(**{**f.model_dump(), "value": self._swap(json.dumps(f.value)), "subject": self._swap(f.subject)}) for f in report.facts]
+        facts = [
+            Fact(**{**f.model_dump(), "value": self._swap(json.dumps(f.value)), "subject": self._swap(f.subject)})
+            for f in report.facts
+        ]
         pack = EvidencePack(
             tool=report.tool, subject=report.subject, facts=facts,
             spans={k: self._swap(v) for k, v in untrusted.items()},

@@ -25,9 +25,11 @@ def test_basic_chain_parsed():
 
 
 def test_negation_and_multiport():
-    rule = parse("*filter\n-A INPUT ! -s 10.0.0.0/8 -p tcp -m multiport --dports 22,80:90 -j DROP\n").chains[
-        ("filter", "INPUT")
-    ].rules[0]
+    rule = (
+        parse("*filter\n-A INPUT ! -s 10.0.0.0/8 -p tcp -m multiport --dports 22,80:90 -j DROP\n")
+        .chains[("filter", "INPUT")]
+        .rules[0]
+    )
     assert rule.box.dim("dport") == IntervalSet.of((22, 22), (80, 90))
     assert not rule.box.dim("src").subset_of(IntervalSet.of((0, 2**100)))
     assert rule.verdict == "deny"
@@ -41,9 +43,11 @@ def test_unknown_module_marks_opaque():
 
 
 def test_jump_and_log_not_terminal():
-    rules = parse("*filter\n-A INPUT -j MYCHAIN\n-A INPUT -j LOG\n-A INPUT -j RETURN\n-A INPUT\n").chains[
-        ("filter", "INPUT")
-    ].rules
+    rules = (
+        parse("*filter\n-A INPUT -j MYCHAIN\n-A INPUT -j LOG\n-A INPUT -j RETURN\n-A INPUT\n")
+        .chains[("filter", "INPUT")]
+        .rules
+    )
     assert [r.action for r in rules] == ["jump", "log", "return", "none"]
     assert not any(r.terminal for r in rules)
 

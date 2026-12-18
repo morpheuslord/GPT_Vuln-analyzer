@@ -42,8 +42,7 @@ class BindPolicy:
         has_token = token is not None and bool(token.get_secret_value())
         if not cls.is_loopback(host) and not has_token:
             raise ConfigError(
-                f"refusing to bind to {host!r} without authentication: set GVA_API_TOKEN, "
-                "or bind to 127.0.0.1"
+                f"refusing to bind to {host!r} without authentication: set GVA_API_TOKEN, or bind to 127.0.0.1"
             )
 
 
@@ -73,4 +72,3 @@ class TokenAuth:
     async def __call__(self, request: Request) -> None:
         if not self.is_authorised(request):
             raise ApiError(401, "unauthorized", "missing or invalid bearer token", {"WWW-Authenticate": "Bearer"})
-

@@ -105,9 +105,7 @@ class SchemeCatalog:
             p["m"] >= mem and p["t"] >= t and p["p"] >= 1 for mem, t in self.ARGON2_FLOORS
         ):
             low = f"{c.scheme} m={p['m']} KiB, t={p['t']} is below every OWASP-listed combination (e.g. 19456 KiB, t=2)"
-        elif c.scheme == "scrypt" and not (
-            2 ** p["ln"] * p["r"] >= 2**17 and 2 ** p["ln"] * p["r"] * p["p"] >= 2**20
-        ):
+        elif c.scheme == "scrypt" and not (2 ** p["ln"] * p["r"] >= 2**17 and 2 ** p["ln"] * p["r"] * p["p"] >= 2**20):
             low = f"scrypt N=2^{p['ln']}, r={p['r']}, p={p['p']} is below the floor (about N=2^17, r=8, p=1)"
         elif c.scheme in self.PBKDF2_FLOOR and p["iterations"] < self.PBKDF2_FLOOR[c.scheme]:
             low = f"{c.scheme} with {p['iterations']} iterations is below the floor of {self.PBKDF2_FLOOR[c.scheme]}"

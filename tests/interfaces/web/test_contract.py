@@ -154,7 +154,7 @@ def test_cli_entry_writes_file(tmp_path: Path) -> None:
 
 
 def test_cli_entry_without_argument_is_a_usage_error() -> None:
-    result = subprocess.run(  # noqa: S603 - fixed argv, no shell
+    result = subprocess.run(
         [sys.executable, "-m", "gva.interfaces.web.contract"],
         capture_output=True,
         text=True,

@@ -124,8 +124,12 @@ def fenced(tag_value: str, body: str) -> list:
 def test_digest_ignores_the_random_fence_tag_but_not_the_evidence():
     from evals.replay.recorder import prompt_digest
 
-    assert prompt_digest(fenced("0a1b2c3d4e5f6a7b", '{"x": 1}')) == prompt_digest(fenced("ffffffffffffffff", '{"x": 1}'))
-    assert prompt_digest(fenced("0a1b2c3d4e5f6a7b", '{"x": 1}')) != prompt_digest(fenced("0a1b2c3d4e5f6a7b", '{"x": 2}'))
+    assert prompt_digest(fenced("0a1b2c3d4e5f6a7b", '{"x": 1}')) == prompt_digest(
+        fenced("ffffffffffffffff", '{"x": 1}')
+    )
+    assert prompt_digest(fenced("0a1b2c3d4e5f6a7b", '{"x": 1}')) != prompt_digest(
+        fenced("0a1b2c3d4e5f6a7b", '{"x": 2}')
+    )
 
 
 async def test_replay_miss_is_kept_on_the_scope_even_if_the_caller_swallows_it(tmp_path):

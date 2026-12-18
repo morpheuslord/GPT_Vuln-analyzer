@@ -402,10 +402,7 @@ class NftablesParser(RuleParser):
             if word in ("ip", "ip6") and nxt in ("saddr", "daddr"):
                 i += 1
                 constrain("src" if nxt == "saddr" else "dst", value(), codec.ip_set)
-            elif word in ("ip", "ip6") and nxt in ("protocol", "nexthdr"):
-                i += 1
-                constrain("proto", value(), codec.proto_set)
-            elif word == "meta" and nxt == "l4proto":
+            elif (word in ("ip", "ip6") and nxt in ("protocol", "nexthdr")) or (word == "meta" and nxt == "l4proto"):
                 i += 1
                 constrain("proto", value(), codec.proto_set)
             elif word in self.L4 and nxt in ("dport", "sport"):

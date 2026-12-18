@@ -243,7 +243,9 @@ class IngestTool(Tool[IngestInput]):
         if inputs.static_keys and not inputs.uri.lower().startswith("s3://"):
             raise ConfigError("static keys are only for s3:// sources")
         static_keys = self._static_keys(ctx) if inputs.static_keys else None
-        source = source_for(inputs.uri, ctx.settings, prompt=ctx.prompt, static_keys=static_keys, **inputs.source_options())
+        source = source_for(
+            inputs.uri, ctx.settings, prompt=ctx.prompt, static_keys=static_keys, **inputs.source_options()
+        )
         run.obs.source = source.describe()
         run.obs.identity = await source.preflight()
         await self._event(ctx, f"Reading as {run.obs.identity}", {"identity": run.obs.identity})
@@ -407,7 +409,9 @@ class IngestTool(Tool[IngestInput]):
                 # One try per structure and run: the next object shaped the same way is stored raw.
                 run.failed_structures.add(detection.structural_key)
         name = detection.spec.name if detection.spec else "unknown"
-        stats = run.obs.formats.setdefault(name, FormatStats(origin=detection.spec.origin if detection.spec else "none"))
+        stats = run.obs.formats.setdefault(
+            name, FormatStats(origin=detection.spec.origin if detection.spec else "none")
+        )
         stats.objects += 1
         stats.confidence = max(stats.confidence, round(detection.confidence, 3))
         if run.inputs.dry_run or store is None:
@@ -453,7 +457,9 @@ class IngestTool(Tool[IngestInput]):
         ref = decoded.ref
         parser = compiled.parser()
         year = (ref.modified or datetime.now(UTC)).year
-        data: str | bytes = decoded.binary if compiled.spec.parser.kind == "evtx" and decoded.binary else (decoded.text or "")
+        data: str | bytes = (
+            decoded.binary if compiled.spec.parser.kind == "evtx" and decoded.binary else (decoded.text or "")
+        )
         rows: list[StoredRecord] = []
         added = 0
         for record in parser.parse(data):
@@ -563,9 +569,7 @@ class IngestTool(Tool[IngestInput]):
                 ):
                     line = row.pop("line") or ""
                     moment = row.pop("time")
-                    summary = RecordSummary(
-                        time=moment.replace(tzinfo=UTC).isoformat() if moment else None, **row
-                    )
+                    summary = RecordSummary(time=moment.replace(tzinfo=UTC).isoformat() if moment else None, **row)
                     run.obs.records_cited[summary.record_id] = summary
                     if line:
                         run.spans[summary.record_id] = line[:SPAN_CHARS]
@@ -611,11 +615,23 @@ class IngestTool(Tool[IngestInput]):
         ]
         if isinstance(obs.next_cursor, str):
             facts.append(
-                Fact(fact_id="next_cursor", kind="ingest.next_cursor", subject=obs.uri, value=obs.next_cursor, source="ingest")
+                Fact(
+                    fact_id="next_cursor",
+                    kind="ingest.next_cursor",
+                    subject=obs.uri,
+                    value=obs.next_cursor,
+                    source="ingest",
+                )
             )
         for name, stats in sorted(obs.formats.items()):
             facts.append(
-                Fact(fact_id=f"format:{name}", kind="ingest.format", subject=obs.uri, value=stats.model_dump(), source="ingest")
+                Fact(
+                    fact_id=f"format:{name}",
+                    kind="ingest.format",
+                    subject=obs.uri,
+                    value=stats.model_dump(),
+                    source="ingest",
+                )
             )
         for record_id, summary in sorted(obs.records_cited.items()):
             facts.append(
@@ -853,4 +869,3 @@ class IngestTool(Tool[IngestInput]):
                 [subject, subject, *tamper],
             )
             return VerificationStatus.REFUTED if rows and rows[0]["n"] == 0 else None
-

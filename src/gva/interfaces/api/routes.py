@@ -79,7 +79,9 @@ class ApiRoutes:
         guarded.add_api_route("/runs", self.runs, methods=["GET"], response_model=list[RunStatus])
         guarded.add_api_route("/runs/{run_id}", self.run, methods=["GET"], response_model=RunStatus)
         guarded.add_api_route("/runs/{run_id}/events", self.events, methods=["GET"])
-        guarded.add_api_route("/runs/{run_id}/findings", self.run_findings, methods=["GET"], response_model=FindingsPage)
+        guarded.add_api_route(
+            "/runs/{run_id}/findings", self.run_findings, methods=["GET"], response_model=FindingsPage
+        )
         guarded.add_api_route("/findings", self.findings, methods=["GET"], response_model=FindingsPage)
         router = APIRouter()
         router.add_api_route("/health", self.health, methods=["GET"], response_model=HealthStatus)
@@ -132,9 +134,7 @@ class ApiRoutes:
     async def run(self, run_id: str) -> RunStatus:
         return self.manager.get(run_id).status()
 
-    async def events(
-        self, run_id: str, last_event_id: Annotated[str | None, Header()] = None
-    ) -> EventSourceResponse:
+    async def events(self, run_id: str, last_event_id: Annotated[str | None, Header()] = None) -> EventSourceResponse:
         record = self.manager.get(run_id)
         after = int(last_event_id) if last_event_id and last_event_id.isdigit() and len(last_event_id) < 12 else 0
         return EventSourceResponse(

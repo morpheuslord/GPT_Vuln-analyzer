@@ -44,9 +44,7 @@ async def test_parses_fixture(provider, url, fixture):
 
 @respx.mock
 @pytest.mark.parametrize(("provider", "url", "fixture"), CASES, ids=IDS)
-@pytest.mark.parametrize(
-    ("status", "word"), [(429, "quota"), (401, "key"), (403, "key"), (500, "500"), (503, "503")]
-)
+@pytest.mark.parametrize(("status", "word"), [(429, "quota"), (401, "key"), (403, "key"), (500, "500"), (503, "503")])
 async def test_http_errors(provider, url, fixture, status, word):
     respx.get(url).respond(status, text="nope")
     with pytest.raises(GeoSourceError, match=word):

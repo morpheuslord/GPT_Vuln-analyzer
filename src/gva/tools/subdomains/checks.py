@@ -53,13 +53,29 @@ class TakeoverCheck(SubdomainCheck):
             host = f"sub:host:{match.name}"
             refs = [ref, host] if host in out.facts else [ref]
             if match.verdict == "vulnerable":
-                out.finding("GVA-SUB-TAKEOVER-001", self.SRC, f"Possible subdomain takeover via {match.service}", Severity.HIGH, refs,
-                            f"{match.name} is an alias of {match.cname_target} and the service answers like an unclaimed resource.",
-                            "Remove the DNS record or reclaim the resource at the provider.", 0.9, match.name)
+                out.finding(
+                    "GVA-SUB-TAKEOVER-001",
+                    self.SRC,
+                    f"Possible subdomain takeover via {match.service}",
+                    Severity.HIGH,
+                    refs,
+                    f"{match.name} is an alias of {match.cname_target} and the service answers like an unclaimed resource.",
+                    "Remove the DNS record or reclaim the resource at the provider.",
+                    0.9,
+                    match.name,
+                )
             elif match.verdict == "edge_case":
-                out.finding("GVA-SUB-TAKEOVER-002", self.SRC, f"Takeover fingerprint for {match.service} needs manual checking", Severity.LOW, refs,
-                            "The upstream project lists this service as an edge case: takeover depends on account state.",
-                            "Confirm at the provider whether the resource can be claimed.", 0.6, match.name)
+                out.finding(
+                    "GVA-SUB-TAKEOVER-002",
+                    self.SRC,
+                    f"Takeover fingerprint for {match.service} needs manual checking",
+                    Severity.LOW,
+                    refs,
+                    "The upstream project lists this service as an edge case: takeover depends on account state.",
+                    "Confirm at the provider whether the resource can be claimed.",
+                    0.6,
+                    match.name,
+                )
 
 
 class DanglingCnameCheck(SubdomainCheck):
@@ -69,10 +85,20 @@ class DanglingCnameCheck(SubdomainCheck):
         matched = {m.name for m in obs.takeovers}
         for host in obs.hosts:
             if host.cname_chain and host.target_status == "nxdomain" and host.name not in matched:
-                ref = out.fact(f"sub:host:{host.name}", "subdomain", {"cname_chain": host.cname_chain}, "dns", subject=host.name)
-                out.finding("GVA-SUB-DANGLING-001", "RFC 1034", "CNAME points at a name that does not exist", Severity.LOW, [ref],
-                            f"{host.name} -> {host.cname_chain[-1]} (NXDOMAIN). No known service fingerprint matches, so this is hygiene, not a takeover claim.",
-                            "Delete the stale record.", 0.9, host.name)
+                ref = out.fact(
+                    f"sub:host:{host.name}", "subdomain", {"cname_chain": host.cname_chain}, "dns", subject=host.name
+                )
+                out.finding(
+                    "GVA-SUB-DANGLING-001",
+                    "RFC 1034",
+                    "CNAME points at a name that does not exist",
+                    Severity.LOW,
+                    [ref],
+                    f"{host.name} -> {host.cname_chain[-1]} (NXDOMAIN). No known service fingerprint matches, so this is hygiene, not a takeover claim.",
+                    "Delete the stale record.",
+                    0.9,
+                    host.name,
+                )
 
 
 class DanglingNsCheck(SubdomainCheck):
@@ -80,11 +106,25 @@ class DanglingNsCheck(SubdomainCheck):
 
     def run(self, obs: SubdomainObservation, out: Emitter) -> None:
         for item in obs.dangling_ns:
-            ref = out.fact(f"sub:ns:{item.name}:{item.ns}", "subdomain_delegation", {"ns": item.ns, "reason": item.reason}, "dns", subject=item.name)
+            ref = out.fact(
+                f"sub:ns:{item.name}:{item.ns}",
+                "subdomain_delegation",
+                {"ns": item.ns, "reason": item.reason},
+                "dns",
+                subject=item.name,
+            )
             severity = Severity.HIGH if item.reason == "nxdomain" else Severity.MEDIUM
-            out.finding("GVA-SUB-DANGLING-002", "RFC 1034", "Delegation to an unclaimed name server", severity, [ref],
-                        f"{item.name} is delegated to {item.ns}, which is {'missing' if item.reason == 'nxdomain' else 'not authoritative'}.",
-                        "Remove the NS records or restore the zone.", 0.8, item.name)
+            out.finding(
+                "GVA-SUB-DANGLING-002",
+                "RFC 1034",
+                "Delegation to an unclaimed name server",
+                severity,
+                [ref],
+                f"{item.name} is delegated to {item.ns}, which is {'missing' if item.reason == 'nxdomain' else 'not authoritative'}.",
+                "Remove the NS records or restore the zone.",
+                0.8,
+                item.name,
+            )
 
 
 class WildcardCheck(SubdomainCheck):
@@ -92,20 +132,48 @@ class WildcardCheck(SubdomainCheck):
 
     def run(self, obs: SubdomainObservation, out: Emitter) -> None:
         if obs.wildcard_addresses:
-            ref = out.fact("sub:wildcard", "subdomain_wildcard", {"addresses": obs.wildcard_addresses[:10], "dropped": obs.wildcard_dropped}, "dns")
-            out.finding("GVA-SUB-WILDCARD-001", "RFC 4592", "Wildcard DNS is configured", Severity.INFO, [ref],
-                        f"Random names resolve; {obs.wildcard_dropped} guessed names that only matched the wildcard were dropped.")
+            ref = out.fact(
+                "sub:wildcard",
+                "subdomain_wildcard",
+                {"addresses": obs.wildcard_addresses[:10], "dropped": obs.wildcard_dropped},
+                "dns",
+            )
+            out.finding(
+                "GVA-SUB-WILDCARD-001",
+                "RFC 4592",
+                "Wildcard DNS is configured",
+                Severity.INFO,
+                [ref],
+                f"Random names resolve; {obs.wildcard_dropped} guessed names that only matched the wildcard were dropped.",
+            )
         if obs.out_of_scope:
-            ref = out.fact("sub:out_of_scope", "subdomain_out_of_scope", {"count": len(obs.out_of_scope), "names": obs.out_of_scope[:50]}, "dns")
-            out.finding("GVA-SUB-SCOPE-001", "scope", "Names resolve outside the allowed scope", Severity.INFO, [ref],
-                        "These hosts were not contacted. The scope owner may want to review them.")
+            ref = out.fact(
+                "sub:out_of_scope",
+                "subdomain_out_of_scope",
+                {"count": len(obs.out_of_scope), "names": obs.out_of_scope[:50]},
+                "dns",
+            )
+            out.finding(
+                "GVA-SUB-SCOPE-001",
+                "scope",
+                "Names resolve outside the allowed scope",
+                Severity.INFO,
+                [ref],
+                "These hosts were not contacted. The scope owner may want to review them.",
+            )
 
 
 class SubdomainSuite:
     """Runs every subdomain check and builds the report."""
 
     def __init__(self, checks: list[SubdomainCheck] | None = None) -> None:
-        self.checks = checks or [HostFactsCheck(), TakeoverCheck(), DanglingCnameCheck(), DanglingNsCheck(), WildcardCheck()]
+        self.checks = checks or [
+            HostFactsCheck(),
+            TakeoverCheck(),
+            DanglingCnameCheck(),
+            DanglingNsCheck(),
+            WildcardCheck(),
+        ]
 
     def run(self, obs: SubdomainObservation, tool: str = "subdomains") -> DeterministicReport:
         out = Emitter(tool, obs.domain)

@@ -180,7 +180,9 @@ async def test_answer_that_is_not_a_spec(tmp_path: Path) -> None:
         async def run(self, prompt: str) -> Any:
             return type("Result", (), {"output": "map it all to BaseEvent"})()
 
-    mapper = Automapper(lambda p, t: Odd(), ["x"], SpecCache(tmp_path / "specs"), FormatRegistry.default(), max_attempts=2)
+    mapper = Automapper(
+        lambda p, t: Odd(), ["x"], SpecCache(tmp_path / "specs"), FormatRegistry.default(), max_attempts=2
+    )
     result = await mapper.map_unknown(sample_of(AUDIT), AUDIT)
     assert result.spec is None and "not a MappingSpec" in (result.error or "")
 
@@ -286,8 +288,13 @@ def test_validator_scores_and_invented_fields() -> None:
     garbage = SpecValidator().validate(spec, "\n".join(["not json"] * 20), {"when", "actor", "verb", "client_ip"})
     assert garbage.parse_rate == 0 and not garbage.accepted()
     long = SpecValidation(
-        parse_rate=0, valid_rate=0, time_rate=0, field_coverage=0, held_out=0,
-        invented=["x" * 100] * 20, errors=["e" * 200] * 20,
+        parse_rate=0,
+        valid_rate=0,
+        time_rate=0,
+        field_coverage=0,
+        held_out=0,
+        invented=["x" * 100] * 20,
+        errors=["e" * 200] * 20,
     )
     assert len(long.summary()) <= 600
 

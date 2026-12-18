@@ -12,8 +12,16 @@ from gva.tools.api.tool import ApiTool
 from tests.tools.api.conftest import BASE, ENV, FIXTURES, FakeCtx, FakeGuard, full_inputs, make_inputs
 
 # Flaws that do not mask each other (leak_404 needs a correct authz check, v1_open needs a closed v2).
-ALL_READ_FLAWS = {"anon_leak", "leak_404", "verb_gap", "excess_fields", "stack_trace", "hierarchy",
-                  "gql_global_id", "gql_introspection"}
+ALL_READ_FLAWS = {
+    "anon_leak",
+    "leak_404",
+    "verb_gap",
+    "excess_fields",
+    "stack_trace",
+    "hierarchy",
+    "gql_global_id",
+    "gql_introspection",
+}
 
 
 async def scan(flaws, inputs=None, guard=None, transport=None):
@@ -30,8 +38,16 @@ def rules(report: DeterministicReport) -> set[str]:
 
 async def test_end_to_end_finds_each_seeded_flaw():
     _, _, report, _ = await scan(ALL_READ_FLAWS)
-    expected = {"GVA-API-AUTH-001", "GVA-API-LEAK-001", "GVA-API-AUTH-002", "GVA-API-DATA-001", "GVA-API-LEAK-002",
-                "GVA-API-LIFE-002", "GVA-API-GQL-001", "GVA-API-GQL-002"}
+    expected = {
+        "GVA-API-AUTH-001",
+        "GVA-API-LEAK-001",
+        "GVA-API-AUTH-002",
+        "GVA-API-DATA-001",
+        "GVA-API-LEAK-002",
+        "GVA-API-LIFE-002",
+        "GVA-API-GQL-001",
+        "GVA-API-GQL-002",
+    }
     assert expected <= rules(report)
 
 
@@ -205,8 +221,10 @@ async def test_user_labelled_anon_does_not_clash_with_the_added_anonymous_identi
 
     app = VulnApp()
     tool = ApiTool(transport=httpx.ASGITransport(app=app), env=ENV)
-    ids = [Identity(label="anon", token_env="ALICE_TOKEN", owns={"orders": ["1"]}),
-           Identity(label="bob", token_env="BOB_TOKEN", owns={"orders": ["3"]})]
+    ids = [
+        Identity(label="anon", token_env="ALICE_TOKEN", owns={"orders": ["1"]}),
+        Identity(label="bob", token_env="BOB_TOKEN", owns={"orders": ["3"]}),
+    ]
     await tool.collect(ApiInputs(base_url=BASE, spec_path=FIXTURES / "vuln_spec.yaml", identities=ids), FakeCtx())
     labels = [i.label for i in tool.sessions[BASE].inputs.identities]
     assert len(labels) == len(set(labels)) and "gva-anon" in labels

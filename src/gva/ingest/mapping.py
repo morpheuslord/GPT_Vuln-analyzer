@@ -73,7 +73,9 @@ MAX_UNMAPPED = 200
 MAX_INDEX_VALUE = 512
 # Values some formats write in their error-code field when nothing went wrong. The error_code
 # column is about failures, so these become NULL there (the raw value stays in the event).
-SUCCESS_CODES = frozenset({"0", "ok", "success", "succeeded", "noerror", "none", "-", "created", "accepted", "nocontent"})
+SUCCESS_CODES = frozenset(
+    {"0", "ok", "success", "succeeded", "noerror", "none", "-", "created", "accepted", "nocontent"}
+)
 
 
 class SpecSafetyError(ConfigError):

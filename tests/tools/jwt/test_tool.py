@@ -139,7 +139,10 @@ async def test_recheck_cases() -> None:
     assert tool.recheck(claim("Token uses alg none"), report, raw) is VerificationStatus.REFUTED
     assert tool.recheck(claim("Role claim may allow IDOR", ["jwt.header.alg"]), report, raw) is None
     none_tool, none_raw = await observe(make_token({"alg": "none"}, GOOD, sig=""))
-    assert none_tool.recheck(claim("Token uses alg none"), none_tool.analyse(none_raw), none_raw) is VerificationStatus.VERIFIED
+    assert (
+        none_tool.recheck(claim("Token uses alg none"), none_tool.analyse(none_raw), none_raw)
+        is VerificationStatus.VERIFIED
+    )
     assert tool.recheck(claim("Token never expires"), report, raw) is VerificationStatus.REFUTED
     assert tool.recheck(claim("The HMAC uses a weak secret"), report, raw) is VerificationStatus.UNVERIFIABLE
     assert tool.recheck(claim("Signature could be brute force guessed"), report, raw) is VerificationStatus.UNVERIFIABLE

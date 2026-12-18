@@ -185,25 +185,29 @@ class FakeBackend(TuiBackend):
         scope: Callable[[str, Path | None], ScopeVerdict] | None = None,
     ) -> None:
         self.result = result or make_result(*all_state_findings())
-        self._tools = tools if tools is not None else [
-            ToolInfo(
-                name="tls",
-                summary="TLS checks",
-                tier="safe_active",
-                fields=[FieldInfo(name="host", required=True, primary=True)],
-            ),
-            ToolInfo(
-                name="nmap_deep",
-                summary="Root scan",
-                tier="intrusive",
-                fields=[FieldInfo(name="target", required=True, primary=True)],
-            ),
-            ToolInfo(
-                name="pcap",
-                summary="Packet capture",
-                status="Install the pcap extra: pip install 'gpt-vuln-analyzer[pcap]'",
-            ),
-        ]
+        self._tools = (
+            tools
+            if tools is not None
+            else [
+                ToolInfo(
+                    name="tls",
+                    summary="TLS checks",
+                    tier="safe_active",
+                    fields=[FieldInfo(name="host", required=True, primary=True)],
+                ),
+                ToolInfo(
+                    name="nmap_deep",
+                    summary="Root scan",
+                    tier="intrusive",
+                    fields=[FieldInfo(name="target", required=True, primary=True)],
+                ),
+                ToolInfo(
+                    name="pcap",
+                    summary="Packet capture",
+                    status="Install the pcap extra: pip install 'gpt-vuln-analyzer[pcap]'",
+                ),
+            ]
+        )
         self._workflows = workflows or []
         self.scripted = events
         self.fail_with = fail_with

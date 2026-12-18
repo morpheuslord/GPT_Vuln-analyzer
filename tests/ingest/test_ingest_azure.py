@@ -59,7 +59,9 @@ class RecordingTransport(HttpTransport):  # type: ignore[misc]
 
 def real_source() -> tuple[AzureBlobSource, RecordingTransport]:
     transport = RecordingTransport()
-    src = AzureBlobSource("acct", "insights-logs", "", SourceOptions(), credential=FakeCredential(), transport=transport)
+    src = AzureBlobSource(
+        "acct", "insights-logs", "", SourceOptions(), credential=FakeCredential(), transport=transport
+    )
     return src, transport
 
 
@@ -89,7 +91,9 @@ def test_real_container_client_reads_pass_the_policy() -> None:
     assert src.guard.calls == ["GET acct.blob.core.windows.net/insights-logs"]
 
 
-def fake_source(objects: dict[str, bytes], error: Exception | None = None) -> tuple[AzureBlobSource, FakeContainerClient]:
+def fake_source(
+    objects: dict[str, bytes], error: Exception | None = None
+) -> tuple[AzureBlobSource, FakeContainerClient]:
     client = FakeContainerClient(objects, error=error)
     return AzureBlobSource("acct", "insights-logs", "", SourceOptions(), client=client), client
 
@@ -163,7 +167,9 @@ def test_describe_token_edge_cases(token: str, expected: str) -> None:
     assert AzureBlobSource.describe_token(token) == expected
 
 
-@pytest.mark.parametrize("uri", ["az://", "az://acct", "az://acct/", "az://Bad_Acct/c-1", "az://acct/a--b/x", "az://ab/c-1"])
+@pytest.mark.parametrize(
+    "uri", ["az://", "az://acct", "az://acct/", "az://Bad_Acct/c-1", "az://acct/a--b/x", "az://ab/c-1"]
+)
 def test_bad_az_uri(uri: str) -> None:
     with pytest.raises(ConfigError):
         from_uri(uri, SourceOptions())
@@ -171,7 +177,11 @@ def test_bad_az_uri(uri: str) -> None:
 
 def test_good_az_uris() -> None:
     src = from_uri("az://acct123/insights-activity-logs/resourceId=/SUBSCRIPTIONS/X/", SourceOptions())
-    assert (src.account, src.container, src.prefix) == ("acct123", "insights-activity-logs", "resourceId=/SUBSCRIPTIONS/X/")
+    assert (src.account, src.container, src.prefix) == (
+        "acct123",
+        "insights-activity-logs",
+        "resourceId=/SUBSCRIPTIONS/X/",
+    )
     assert from_uri("az://acct123/$logs", SourceOptions()).prefix == ""
 
 
@@ -191,4 +201,4 @@ def test_guard_violation_is_scope_violation_type() -> None:
     from gva.errors import ScopeViolation
 
     assert issubclass(ReadOnlyViolation, ScopeViolation)
-    assert ReadOnlyGuard.HTTP_METHODS == frozenset({"GET", "HEAD"})
+    assert frozenset({"GET", "HEAD"}) == ReadOnlyGuard.HTTP_METHODS

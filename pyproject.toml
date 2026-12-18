@@ -118,7 +118,9 @@ select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
 known-first-party = ["gva"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+# Tests feed fake secrets, wildcard binds, look-alike Unicode and random data on purpose.
+"tests/**" = ["S101", "S104", "S105", "S106", "S107", "S108", "S311", "RUF001", "RUF003"]
+"evals/**" = ["S101", "S311", "RUF001", "RUF003"]
 
 [tool.mypy]
 python_version = "3.11"

@@ -77,7 +77,9 @@ async def test_port_53_not_allowed_means_no_direct_ns_contact_and_no_lame_claim(
 
 
 async def test_out_of_scope_name_server_is_not_called_lame():
-    _, report_ = await run(FakeDnsClient(zone()), make_guard(D, "*.example.com", cidrs=("192.0.2.0/24",)), check_mta_sts=False)
+    _, report_ = await run(
+        FakeDnsClient(zone()), make_guard(D, "*.example.com", cidrs=("192.0.2.0/24",)), check_mta_sts=False
+    )
     assert "GVA-DNS-DELEG-001" not in {f.rule_id for f in report_.findings}
     deleg = next(f for f in report_.facts if f.fact_id == "dns:delegation")
     assert deleg.value["not_contacted"] == ["ns2.example.net"]
@@ -107,14 +109,26 @@ def test_hostile_pct_values_never_crash(pct):
 @pytest.mark.parametrize("age", ["²", "9" * 5000, "١٠٠", "abc"])
 def test_hostile_max_age_is_malformed_not_a_crash(age):
     text = f"version: STSv1\nmode: enforce\nmx: mail.example.com\nmax_age: {age}\n"
-    obs = build(records={"MX": ["10 mail.example.com."]}, mta_sts_checked=True, mta_sts_txt=["v=STSv1; id=1"],
-                mta_sts_policy=MtaStsPolicy(status=200, content_type="text/plain", text=text))
+    obs = build(
+        records={"MX": ["10 mail.example.com."]},
+        mta_sts_checked=True,
+        mta_sts_txt=["v=STSv1; id=1"],
+        mta_sts_policy=MtaStsPolicy(status=200, content_type="text/plain", text=text),
+    )
     ids = rule_ids(obs)
     assert "GVA-DNS-MTASTS-006" in ids and "GVA-DNS-MTASTS-003" not in ids
 
 
 def test_hostile_dnssec_numbers_never_crash():
-    report(build(records={"DNSKEY": ["257 3 ² AAAA"], "DS": ["١ 13 2 AB", "9" * 5000 + " 13 2 AB"], "NSEC3PARAM": ["1 0 ² -"]}))
+    report(
+        build(
+            records={
+                "DNSKEY": ["257 3 ² AAAA"],
+                "DS": ["١ 13 2 AB", "9" * 5000 + " 13 2 AB"],
+                "NSEC3PARAM": ["1 0 ² -"],
+            }
+        )
+    )
 
 
 async def test_pacer_spaces_requests_by_the_scope_rate():

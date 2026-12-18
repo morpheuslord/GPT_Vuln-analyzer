@@ -64,7 +64,9 @@ def test_non_loopback_without_token_exit_2_clear_message(seen: dict[str, Any], h
     assert "GVA_API_TOKEN" in res.output
 
 
-def test_non_loopback_with_token_ok_and_token_not_printed(seen: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+def test_non_loopback_with_token_ok_and_token_not_printed(
+    seen: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("GVA_API_TOKEN", "tok-123456")
     res = invoke("serve", "--host", "0.0.0.0", "--port", "9000")
     assert res.exit_code == 0 and seen == {"host": "0.0.0.0", "port": 9000}

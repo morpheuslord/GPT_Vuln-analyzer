@@ -99,7 +99,9 @@ class GCSSource(LogSource):
         if isinstance(exc, GVAError):
             raise exc
         if isinstance(exc, DefaultCredentialsError):
-            message = "no Google credentials found: run `gcloud auth application-default login` or set a service account"
+            message = (
+                "no Google credentials found: run `gcloud auth application-default login` or set a service account"
+            )
         elif isinstance(exc, GoogleAuthError):
             message = f"Google credentials could not be used ({type(exc).__name__}); log in again"
         elif isinstance(exc, api_errors.NotFound):
@@ -130,7 +132,11 @@ class GCSSource(LogSource):
                         return
                     yielded += 1
                     yield ObjectRef(
-                        uri=f"gs://{self.bucket}/{name}", key=name, size=blob.size, modified=blob.updated, etag=blob.etag
+                        uri=f"gs://{self.bucket}/{name}",
+                        key=name,
+                        size=blob.size,
+                        modified=blob.updated,
+                        etag=blob.etag,
                     )
             except (GoogleAuthError, api_errors.GoogleAPIError) as exc:
                 self.raise_translated(exc)

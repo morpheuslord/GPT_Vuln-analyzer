@@ -70,7 +70,10 @@ class FalsePositiveList:
     def _load(self, text: str, name: str) -> list[_Rule]:
         try:
             raw = tomllib.loads(text)
-            rules = [_Rule(id=r["id"], reason=r.get("reason", ""), expires=r.get("expires"), **r["match"]) for r in raw.get("rule", [])]
+            rules = [
+                _Rule(id=r["id"], reason=r.get("reason", ""), expires=r.get("expires"), **r["match"])
+                for r in raw.get("rule", [])
+            ]
         except (ValueError, KeyError, TypeError) as exc:
             raise ConfigError(f"cannot read suppression rules {name}: {exc}") from exc
         for rule in rules:
@@ -82,7 +85,11 @@ class FalsePositiveList:
             raise ConfigError(f"suppression rule {rule.id!r} has no match criteria")
         pattern = rule.signature_regex
         if pattern is not None:
-            if pattern.strip() in self.BANNED_REGEX or len(pattern) > self.MAX_REGEX_LEN or self.NESTED_QUANTIFIER.search(pattern):
+            if (
+                pattern.strip() in self.BANNED_REGEX
+                or len(pattern) > self.MAX_REGEX_LEN
+                or self.NESTED_QUANTIFIER.search(pattern)
+            ):
                 raise ConfigError(f"suppression rule {rule.id!r} has a regex that is too broad or unsafe")
             try:
                 re.compile(pattern)

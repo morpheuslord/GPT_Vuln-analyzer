@@ -45,8 +45,11 @@ class TrafficReader:
         except OSError as exc:
             raise ConfigError(f"cannot read traffic file: {exc.__class__.__name__}") from exc
         try:
-            raw = self._har_entries(json.loads(text)) if text.lstrip().startswith('{"log"') or '"log"' in text[:200] \
+            raw = (
+                self._har_entries(json.loads(text))
+                if text.lstrip().startswith('{"log"') or '"log"' in text[:200]
                 else self._jsonl_entries(text)
+            )
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
             raise ConfigError("malformed traffic file") from exc
         entries = []
@@ -63,9 +66,15 @@ class TrafficReader:
             req, resp = e["request"], e["response"]
             content = resp.get("content") or {}
             headers = {h["name"].lower(): h["value"] for h in req.get("headers", [])}
-            out.append({"method": req["method"], "path": urlsplit(req["url"]).path, "status": resp["status"],
-                        "credential": next((headers[h] for h in AUTH_HEADERS if h in headers), None),
-                        "body": None if content.get("encoding") else content.get("text")})
+            out.append(
+                {
+                    "method": req["method"],
+                    "path": urlsplit(req["url"]).path,
+                    "status": resp["status"],
+                    "credential": next((headers[h] for h in AUTH_HEADERS if h in headers), None),
+                    "body": None if content.get("encoding") else content.get("text"),
+                }
+            )
         return out
 
     @staticmethod
@@ -113,8 +122,15 @@ class TrafficReader:
             parsed = None
         segments = [s for s in path.split("/") if s]
         ids = [f"{segments[i - 1] if i else ''}:{s}" for i, s in enumerate(segments) if ID_SEGMENT.match(s)]
-        return TrafficEntry(method=str(item.get("method", "GET")).upper()[:16], path=path[:2048], status=item["status"],
-                            identity=self._label(credential), object_ids=ids, body_json=parsed, body_text=text[:8192])
+        return TrafficEntry(
+            method=str(item.get("method", "GET")).upper()[:16],
+            path=path[:2048],
+            status=item["status"],
+            identity=self._label(credential),
+            object_ids=ids,
+            body_json=parsed,
+            body_text=text[:8192],
+        )
 
     @staticmethod
     def template(path: str) -> str:
@@ -152,12 +168,25 @@ class TrafficReader:
                     continue
                 seen.add(key)
                 tmpl = self.template(e.path)
-                hits.append(OracleHit(
-                    rule_id="GVA-API-TRAF-001", op_id=f"traffic {e.method} {tmpl}", subject=f"{e.method} {tmpl}",
-                    title="Traffic suggests an identity reached another identity's object", severity=Severity.MEDIUM,
-                    owasp="API1:2023", cwe="CWE-639", rule_confidence=0.35, ambiguous=True,
-                    detail={"identity": e.identity, "owner": sorted(holders)[0], "resource": resource,
-                            "note": "ownership was learned from traffic; this rule has a high false-positive rate"}))
+                hits.append(
+                    OracleHit(
+                        rule_id="GVA-API-TRAF-001",
+                        op_id=f"traffic {e.method} {tmpl}",
+                        subject=f"{e.method} {tmpl}",
+                        title="Traffic suggests an identity reached another identity's object",
+                        severity=Severity.MEDIUM,
+                        owasp="API1:2023",
+                        cwe="CWE-639",
+                        rule_confidence=0.35,
+                        ambiguous=True,
+                        detail={
+                            "identity": e.identity,
+                            "owner": sorted(holders)[0],
+                            "resource": resource,
+                            "note": "ownership was learned from traffic; this rule has a high false-positive rate",
+                        },
+                    )
+                )
         return hits
 
     @staticmethod
@@ -165,10 +194,19 @@ class TrafficReader:
         """View entries as records so the data-exposure and leakage oracles can read them."""
         return [
             ReplayRecord(
-                request=ReplayRequest(op_id=f"traffic {e.method} {TrafficReader.template(e.path)}", method=e.method,
-                                      path=e.path, identity=e.identity, oracle="traffic", purpose="baseline"),
-                status=e.status, body_json=e.body_json, body_text=e.body_text,
-                body_sha256=hashlib.sha256(e.body_text.encode()).hexdigest())
+                request=ReplayRequest(
+                    op_id=f"traffic {e.method} {TrafficReader.template(e.path)}",
+                    method=e.method,
+                    path=e.path,
+                    identity=e.identity,
+                    oracle="traffic",
+                    purpose="baseline",
+                ),
+                status=e.status,
+                body_json=e.body_json,
+                body_text=e.body_text,
+                body_sha256=hashlib.sha256(e.body_text.encode()).hexdigest(),
+            )
             for e in entries
         ]
 
@@ -176,5 +214,8 @@ class TrafficReader:
         from gva.tools.api.oracles import DataExposureOracle, LeakageOracle
 
         records = self.to_records(entries)
-        return [*self.candidates(entries), *LeakageOracle().evaluate(records, ctx),
-                *DataExposureOracle().evaluate(records, OracleContext(None, ctx.inputs))]
+        return [
+            *self.candidates(entries),
+            *LeakageOracle().evaluate(records, ctx),
+            *DataExposureOracle().evaluate(records, OracleContext(None, ctx.inputs)),
+        ]

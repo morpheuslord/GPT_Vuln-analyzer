@@ -27,7 +27,9 @@ class Emitter:
         self.facts: dict[str, Fact] = {}
         self.findings: list[DetFinding] = []
 
-    def fact(self, fact_id: str, kind: str, value: Any, source: str, subject: str | None = None, raw: bool = False) -> str:
+    def fact(
+        self, fact_id: str, kind: str, value: Any, source: str, subject: str | None = None, raw: bool = False
+    ) -> str:
         """Add a fact (first one wins) and return its ID. ``raw`` marks that attacker text backs it."""
         if fact_id not in self.facts:
             self.facts[fact_id] = Fact(
@@ -105,21 +107,46 @@ class SpfCheck(Check):
         ref = out.fact("dns:spf", "dns_spf", self._value(analysis), "dns", raw=analysis.present)
         mail_domain = bool(obs.of("MX"))
         if not analysis.present:
-            out.finding("GVA-DNS-SPF-001", self.SRC, "No SPF record", Severity.MEDIUM if mail_domain else Severity.LOW,
-                        [ref], remediation="Publish a v=spf1 record that ends in -all (or v=spf1 -all if the domain sends no mail).")
+            out.finding(
+                "GVA-DNS-SPF-001",
+                self.SRC,
+                "No SPF record",
+                Severity.MEDIUM if mail_domain else Severity.LOW,
+                [ref],
+                remediation="Publish a v=spf1 record that ends in -all (or v=spf1 -all if the domain sends no mail).",
+            )
             return
         if analysis.multiple_records:
-            out.finding("GVA-DNS-SPF-002", self.SRC, "Multiple SPF records", Severity.MEDIUM, [ref],
-                        "Several v=spf1 records make SPF evaluation fail with permerror.",
-                        "Merge them into one record.")
+            out.finding(
+                "GVA-DNS-SPF-002",
+                self.SRC,
+                "Multiple SPF records",
+                Severity.MEDIUM,
+                [ref],
+                "Several v=spf1 records make SPF evaluation fail with permerror.",
+                "Merge them into one record.",
+            )
             return
         if analysis.over_limit:
-            out.finding("GVA-DNS-SPF-003", self.SRC, "SPF needs more than 10 DNS lookups", Severity.MEDIUM, [ref],
-                        f"The include tree needs {analysis.lookups} lookups; receivers stop at 10 and return permerror.",
-                        "Flatten includes or remove unused senders.")
+            out.finding(
+                "GVA-DNS-SPF-003",
+                self.SRC,
+                "SPF needs more than 10 DNS lookups",
+                Severity.MEDIUM,
+                [ref],
+                f"The include tree needs {analysis.lookups} lookups; receivers stop at 10 and return permerror.",
+                "Flatten includes or remove unused senders.",
+            )
         if analysis.void_lookups > SpfParser.MAX_VOIDS:
-            out.finding("GVA-DNS-SPF-004", self.SRC, "SPF has more than 2 void lookups", Severity.LOW, [ref],
-                        f"{analysis.void_lookups} lookups returned nothing.", "Remove mechanisms that point at empty names.")
+            out.finding(
+                "GVA-DNS-SPF-004",
+                self.SRC,
+                "SPF has more than 2 void lookups",
+                Severity.LOW,
+                [ref],
+                f"{analysis.void_lookups} lookups returned nothing.",
+                "Remove mechanisms that point at empty names.",
+            )
         grades = {
             "+": ("GVA-DNS-SPF-005", "SPF ends in +all (allows anyone)", Severity.HIGH),
             "?": ("GVA-DNS-SPF-006", "SPF ends in ?all (neutral)", Severity.MEDIUM),
@@ -127,19 +154,50 @@ class SpfCheck(Check):
         }
         if analysis.all_qualifier in grades:
             rule, title, severity = grades[analysis.all_qualifier]
-            out.finding(rule, self.SRC, title, severity, [ref], remediation="End the record with -all once all senders are listed.")
+            out.finding(
+                rule,
+                self.SRC,
+                title,
+                severity,
+                [ref],
+                remediation="End the record with -all once all senders are listed.",
+            )
         elif analysis.all_qualifier is None and not analysis.truncated:
-            out.finding("GVA-DNS-SPF-012", self.SRC, "SPF has no terminating all or redirect", Severity.LOW, [ref],
-                        "Without all, unmatched senders get the default neutral result.")
+            out.finding(
+                "GVA-DNS-SPF-012",
+                self.SRC,
+                "SPF has no terminating all or redirect",
+                Severity.LOW,
+                [ref],
+                "Without all, unmatched senders get the default neutral result.",
+            )
         if analysis.uses_ptr:
-            out.finding("GVA-DNS-SPF-008", self.SRC, "SPF uses the deprecated ptr mechanism", Severity.LOW, [ref],
-                        remediation="Replace ptr with ip4/ip6 or include.")
+            out.finding(
+                "GVA-DNS-SPF-008",
+                self.SRC,
+                "SPF uses the deprecated ptr mechanism",
+                Severity.LOW,
+                [ref],
+                remediation="Replace ptr with ip4/ip6 or include.",
+            )
         if analysis.ip4_addresses >= 2**16 or analysis.ip6_addresses >= 2**64:
-            out.finding("GVA-DNS-SPF-009", self.SRC, "SPF authorises a very large address range", Severity.LOW, [ref],
-                        f"{analysis.ip4_addresses} IPv4 addresses are authorised.")
+            out.finding(
+                "GVA-DNS-SPF-009",
+                self.SRC,
+                "SPF authorises a very large address range",
+                Severity.LOW,
+                [ref],
+                f"{analysis.ip4_addresses} IPv4 addresses are authorised.",
+            )
         if analysis.errors:
-            out.finding("GVA-DNS-SPF-010", self.SRC, "SPF has syntax or reference errors", Severity.LOW, [ref],
-                        f"{len(analysis.errors)} problem(s) found by the parser.")
+            out.finding(
+                "GVA-DNS-SPF-010",
+                self.SRC,
+                "SPF has syntax or reference errors",
+                Severity.LOW,
+                [ref],
+                f"{len(analysis.errors)} problem(s) found by the parser.",
+            )
         if analysis.truncated:
             obs.warnings.append("SPF include tree was cut short (depth or fetch limit)")
 
@@ -167,11 +225,23 @@ class ZoneTransferCheck(Check):
     def run(self, obs: DnsObservation, out: Emitter) -> None:
         for attempt in obs.axfr:
             fid = f"dns:axfr:{attempt.get('ns', '?')}:{attempt.get('ip', '?')}"
-            ref = out.fact(fid, "dns_axfr", {k: attempt[k] for k in ("ns", "ip", "status", "record_count", "truncated") if k in attempt}, "axfr")
+            ref = out.fact(
+                fid,
+                "dns_axfr",
+                {k: attempt[k] for k in ("ns", "ip", "status", "record_count", "truncated") if k in attempt},
+                "axfr",
+            )
             if attempt.get("status") == "allowed":
-                out.finding("GVA-DNS-AXFR-001", "RFC 5936", "Zone transfer allowed", Severity.HIGH, [ref],
-                            f"{attempt.get('ns')} ({attempt.get('ip')}) handed over {attempt.get('record_count')} records to an unauthenticated client.",
-                            "Restrict AXFR to secondary servers by IP or TSIG.", subject=out.subject)
+                out.finding(
+                    "GVA-DNS-AXFR-001",
+                    "RFC 5936",
+                    "Zone transfer allowed",
+                    Severity.HIGH,
+                    [ref],
+                    f"{attempt.get('ns')} ({attempt.get('ip')}) handed over {attempt.get('record_count')} records to an unauthenticated client.",
+                    "Restrict AXFR to secondary servers by IP or TSIG.",
+                    subject=out.subject,
+                )
 
 
 class DelegationCheck(Check):
@@ -194,16 +264,35 @@ class DelegationCheck(Check):
         }, "dns")  # fmt: skip
         lame = [n for n in ns if n in resolved and (not resolved[n] or obs.ns_authoritative.get(n) is False)]
         if lame:
-            out.finding("GVA-DNS-DELEG-001", "RFC 1034", "Lame delegation", Severity.MEDIUM, [ref],
-                        f"{len(lame)} of {len(ns)} listed name servers have no address or do not answer authoritatively.",
-                        "Fix or remove the broken NS records.", confidence=0.9)
+            out.finding(
+                "GVA-DNS-DELEG-001",
+                "RFC 1034",
+                "Lame delegation",
+                Severity.MEDIUM,
+                [ref],
+                f"{len(lame)} of {len(ns)} listed name servers have no address or do not answer authoritatively.",
+                "Fix or remove the broken NS records.",
+                confidence=0.9,
+            )
         v4 = [ipaddress.ip_address(ip) for ips in resolved.values() for ip in ips if self._is_v4(ip)]
         if len(ns) == 1 or (len(v4) > 1 and len({int(ip) >> 8 for ip in v4}) == 1):
-            out.finding("GVA-DNS-DELEG-002", "RFC 2182", "Name servers are not diverse", Severity.LOW, [ref],
-                        "A single name server, or every server in one /24, is one failure away from an outage.")
+            out.finding(
+                "GVA-DNS-DELEG-002",
+                "RFC 2182",
+                "Name servers are not diverse",
+                Severity.LOW,
+                [ref],
+                "A single name server, or every server in one /24, is one failure away from an outage.",
+            )
         if obs.ns_cname:
-            out.finding("GVA-DNS-DELEG-003", "RFC 2181", "NS record points at a CNAME", Severity.LOW, [ref],
-                        f"{len(obs.ns_cname)} name server name(s) are aliases, which RFC 2181 forbids.")
+            out.finding(
+                "GVA-DNS-DELEG-003",
+                "RFC 2181",
+                "NS record points at a CNAME",
+                Severity.LOW,
+                [ref],
+                f"{len(obs.ns_cname)} name server name(s) are aliases, which RFC 2181 forbids.",
+            )
 
     @staticmethod
     def _is_v4(value: str) -> bool:
@@ -221,8 +310,15 @@ class CaaCheck(Check):
             return
         ref = out.fact("dns:caa", "dns_caa", {"records": obs.of("CAA")}, "dns")
         if not obs.of("CAA"):
-            out.finding("GVA-DNS-CAA-001", "RFC 8659", "No CAA record", Severity.INFO, [ref],
-                        "Any certificate authority may issue for this domain.", "Publish CAA records naming your CAs.")
+            out.finding(
+                "GVA-DNS-CAA-001",
+                "RFC 8659",
+                "No CAA record",
+                Severity.INFO,
+                [ref],
+                "Any certificate authority may issue for this domain.",
+                "Publish CAA records naming your CAs.",
+            )
 
 
 class CheckSuite:

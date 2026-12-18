@@ -45,12 +45,26 @@ class PcapChecks:
         return fact_id
 
     def _finding(
-        self, rule_id: str, title: str, severity: Severity, subject: str, refs: list[str], confidence: float, description: str = ""
+        self,
+        rule_id: str,
+        title: str,
+        severity: Severity,
+        subject: str,
+        refs: list[str],
+        confidence: float,
+        description: str = "",
     ) -> None:
         self.findings.append(
             DetFinding(
-                rule_id=rule_id, rule_source=self.RULE_SOURCE, rule_version=self.RULE_VERSION, title=title,
-                description=description, severity=severity, subject=subject, fact_refs=refs, rule_confidence=confidence,
+                rule_id=rule_id,
+                rule_source=self.RULE_SOURCE,
+                rule_version=self.RULE_VERSION,
+                title=title,
+                description=description,
+                severity=severity,
+                subject=subject,
+                fact_refs=refs,
+                rule_confidence=confidence,
             )  # fmt: skip
         )
 
@@ -74,7 +88,9 @@ class PcapChecks:
         self._fact("pcap-ports", "pcap.top_ports", "capture", [[p, n] for p, n in top_ports])
         if agg.eapol_packets:
             ref = self._fact("pcap-eapol", "pcap.eapol", "capture", {"packets": agg.eapol_packets})
-            self._finding("PCAP-EAPOL-001", "EAPOL (802.1X/WPA handshake) frames present", Severity.INFO, "capture", [ref], 0.9)
+            self._finding(
+                "PCAP-EAPOL-001", "EAPOL (802.1X/WPA handshake) frames present", Severity.INFO, "capture", [ref], 0.9
+            )
 
     def _arp(self) -> None:
         # Fact ids are numbered, never built from addresses: ids reach the model unpseudonymised.
@@ -86,7 +102,9 @@ class PcapChecks:
                 "Possible ARP spoofing or MAC cloning; a failover pair can also look like this.",
             )  # fmt: skip
         if self.agg.arp_gratuitous >= self.GRATUITOUS_ARP_FLOOD:
-            ref = self._fact("pcap-arp-gratuitous", "pcap.arp_gratuitous", "capture", {"count": self.agg.arp_gratuitous})
+            ref = self._fact(
+                "pcap-arp-gratuitous", "pcap.arp_gratuitous", "capture", {"count": self.agg.arp_gratuitous}
+            )
             self._finding("PCAP-ARP-002", "Burst of gratuitous ARP", Severity.MEDIUM, "capture", [ref], 0.6)
 
     def _credentials(self) -> None:
@@ -162,4 +180,6 @@ class PcapChecks:
         chosen = {c.conv_id for c in ranked[: self.MAX_CONVERSATION_FACTS]} | flagged
         for conv in self.agg.conversations:
             if conv.conv_id in chosen:
-                self._fact(f"pcap-conv-{conv.conv_id}", "pcap.conversation", self._describe(conv), conv.model_dump(mode="json"))
+                self._fact(
+                    f"pcap-conv-{conv.conv_id}", "pcap.conversation", self._describe(conv), conv.model_dump(mode="json")
+                )

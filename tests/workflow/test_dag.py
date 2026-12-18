@@ -31,7 +31,11 @@ def test_implicit_dependency_from_with_for_each_and_when() -> None:
             step("a"),
             step("b"),
             step("c"),
-            step("d", with_={"x": "${{ steps.a.output.v }}"}, **{"for_each": "${{ steps.b.output }}", "when": "steps.c.output"}),
+            step(
+                "d",
+                with_={"x": "${{ steps.a.output.v }}"},
+                **{"for_each": "${{ steps.b.output }}", "when": "steps.c.output"},
+            ),
         ]
     )
     assert p.dependencies()["d"] == {"a", "b", "c"}

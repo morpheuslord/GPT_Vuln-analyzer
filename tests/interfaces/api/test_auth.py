@@ -50,7 +50,13 @@ def test_token_enforced_on_loopback(rig_factory) -> None:  # type: ignore[no-unt
 
 def test_all_failures_look_the_same(rig_factory) -> None:  # type: ignore[no-untyped-def]
     rig = rig_factory(TOKEN)
-    attempts = [{}, {"Authorization": "Bearer nope"}, {"Authorization": "Basic " + TOKEN}, {"Authorization": TOKEN}, {"Authorization": "Bearer"}]
+    attempts = [
+        {},
+        {"Authorization": "Bearer nope"},
+        {"Authorization": "Basic " + TOKEN},
+        {"Authorization": TOKEN},
+        {"Authorization": "Bearer"},
+    ]
     bodies = []
     for headers in attempts:
         res = rig.client.get("/tools", headers=headers)

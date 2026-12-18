@@ -47,7 +47,9 @@ async def test_local_refusal_is_skipped_with_reason(server_factory: Factory, mon
     server = server_factory()
     original = BuiltinProber._context
 
-    def refuse(self: BuiltinProber, version: ssl.TLSVersion | None, ciphers: str, verify: bool = False) -> ssl.SSLContext:
+    def refuse(
+        self: BuiltinProber, version: ssl.TLSVersion | None, ciphers: str, verify: bool = False
+    ) -> ssl.SSLContext:
         if version == ssl.TLSVersion.TLSv1_1:
             raise LocalRefusal("local OpenSSL cannot speak TLS 1.1")
         return original(self, version, ciphers, verify)
@@ -82,7 +84,9 @@ async def test_weak_rsa_key_is_parsed(server_factory: Factory, tmp_path: Path) -
 
 async def test_connection_refused_gives_skipped_not_exception() -> None:
     obs = await prober(timeout=1).probe("localhost", 1, IPS)
-    assert all(v is None for v in obs.protocols.values()) and any("nothing could be negotiated" in s for s in obs.skipped)
+    assert all(v is None for v in obs.protocols.values()) and any(
+        "nothing could be negotiated" in s for s in obs.skipped
+    )
 
 
 @pytest.mark.parametrize("mode", ["silent", "garbage", "close", "reset"])

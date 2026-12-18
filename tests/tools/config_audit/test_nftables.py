@@ -19,9 +19,11 @@ def test_nft_basic():
 
 
 def test_nft_sets_and_ranges():
-    rules = parse("table ip t { chain c { tcp dport { 22, 80-90 } accept\n udp sport != 53 drop } }").chains[
-        ("ip-t", "c")
-    ].rules
+    rules = (
+        parse("table ip t { chain c { tcp dport { 22, 80-90 } accept\n udp sport != 53 drop } }")
+        .chains[("ip-t", "c")]
+        .rules
+    )
     assert rules[0].box.dim("dport") == IntervalSet.of((22, 22), (80, 90))
     assert rules[0].box.dim("proto") == IntervalSet.of((6, 6))
     assert not rules[1].box.dim("sport").subset_of(IntervalSet.of((53, 53)))

@@ -265,7 +265,9 @@ class LogCollector:
             if rule:
                 self.scan.templates.append(LabelledTemplate(template=t, category=rule, label_source="rule"))
             elif cached:
-                self.scan.templates.append(LabelledTemplate(template=t, category=cached.category, label_source=cached.source))
+                self.scan.templates.append(
+                    LabelledTemplate(template=t, category=cached.category, label_source=cached.source)
+                )
             else:
                 self.scan.templates.append(LabelledTemplate(template=t))
         self.scan.groups = [g.model_dump(mode="json") for g in self.grouper.groups()]

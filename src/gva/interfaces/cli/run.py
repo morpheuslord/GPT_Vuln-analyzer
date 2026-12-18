@@ -57,15 +57,21 @@ def register(app: typer.Typer) -> None:
         input_pairs: Annotated[
             list[str] | None, typer.Option("--input", "-i", help="Workflow input as KEY=VALUE; repeatable.")
         ] = None,
-        scope: Annotated[Path | None, typer.Option("--scope", help="Scope YAML file (overrides the workflow's).")] = None,
+        scope: Annotated[
+            Path | None, typer.Option("--scope", help="Scope YAML file (overrides the workflow's).")
+        ] = None,
         state: Annotated[Path | None, typer.Option("--state", help="State and findings database.")] = None,
         output: Annotated[
             list[str] | None,
             typer.Option("--output", "-o", help="Report format (json, sarif, markdown/md, html); repeatable."),
         ] = None,
         out_dir: Annotated[Path | None, typer.Option("--out-dir", help="Where reports are written.")] = None,
-        fail_on: Annotated[str | None, typer.Option("--fail-on", help="Exit 1 on new findings at or above this.")] = None,
-        fail_on_conflict: Annotated[bool, typer.Option("--fail-on-conflict", help="CONFLICT findings also gate.")] = False,
+        fail_on: Annotated[
+            str | None, typer.Option("--fail-on", help="Exit 1 on new findings at or above this.")
+        ] = None,
+        fail_on_conflict: Annotated[
+            bool, typer.Option("--fail-on-conflict", help="CONFLICT findings also gate.")
+        ] = False,
         llm_mode: Annotated[LLMMode | None, typer.Option("--llm-mode", help="blind-reveal, seeded or off.")] = None,
         providers: Annotated[str | None, typer.Option("--providers", help="Comma-separated providers.")] = None,
         allow_intrusive: Annotated[bool, typer.Option("--allow-intrusive", help="Permit intrusive tiers.")] = False,
@@ -138,7 +144,12 @@ def _apply_overrides(
         }
     )
     return wf.model_copy(
-        update={"report": report, "llm": llm, **({"scope": scope} if scope else {}), **({"state": state} if state else {})}
+        update={
+            "report": report,
+            "llm": llm,
+            **({"scope": scope} if scope else {}),
+            **({"state": state} if state else {}),
+        }
     )
 
 

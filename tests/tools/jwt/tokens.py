@@ -17,7 +17,7 @@ def b64(data: bytes | str | dict[str, Any] | list[Any]) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
 
-def make_token(  # noqa: S107
+def make_token(
     header: dict[str, Any], payload: dict[str, Any] | str, secret: str | None = "secret", sig: str | None = None
 ) -> str:
     """A compact JWS. HS* headers are really signed with ``secret``; ``sig`` overrides the signature segment."""

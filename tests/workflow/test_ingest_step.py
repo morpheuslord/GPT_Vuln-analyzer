@@ -16,7 +16,9 @@ URI = "s3://bucket/cloudtrail/"
 
 
 def executor(make_context: Any, state: StateStore) -> StepExecutor:
-    return StepExecutor(FakeRegistry(), make_context(FakeGuard(None)), ExpressionEvaluator(), ConcurrencyLimits(4), state=state)
+    return StepExecutor(
+        FakeRegistry(), make_context(FakeGuard(None)), ExpressionEvaluator(), ConcurrencyLimits(4), state=state
+    )
 
 
 def ingest(uri: str = URI, **extra: Any) -> Step:

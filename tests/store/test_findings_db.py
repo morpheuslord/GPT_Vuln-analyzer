@@ -214,7 +214,7 @@ def test_db_concurrent_writers(tmp_path: Path) -> None:
         try:
             for i in range(10):
                 store.record(make_result(f"{run_id}-{i}", [f"k{n}" for n in range(30)]))
-        except BaseException as exc:  # noqa: BLE001 - surfaced by the assert below
+        except BaseException as exc:
             errors.append(exc)
 
     threads = [threading.Thread(target=write, args=(rid,)) for rid in ("a", "b")]

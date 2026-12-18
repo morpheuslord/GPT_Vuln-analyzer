@@ -49,7 +49,9 @@ async def test_apex_only_scope_never_fetches_subdomains_but_still_checks_dns_fin
 @respx.mock(assert_all_called=False)
 async def test_max_hosts_caps_http_probes():
     respx.get("https://crt.sh/").mock(return_value=httpx.Response(200, json=CT))
-    route = respx.get(url__regex=r"https://(shop|pages)\.example\.com/").mock(return_value=httpx.Response(200, text="hello"))
+    route = respx.get(url__regex=r"https://(shop|pages)\.example\.com/").mock(
+        return_value=httpx.Response(200, text="hello")
+    )
     await run(make_guard(D, "*.example.com", max_hosts=1))
     assert route.call_count == 1
 
@@ -58,7 +60,9 @@ async def test_max_hosts_caps_http_probes():
 async def test_http_port_outside_scope_is_not_used():
     respx.get("https://crt.sh/").mock(return_value=httpx.Response(200, json=[{"name_value": "pages.example.com"}]))
     https = respx.get("https://pages.example.com/").mock(side_effect=httpx.ConnectError("tls"))
-    http = respx.get("http://pages.example.com/").mock(return_value=httpx.Response(404, text="There isn't a GitHub Pages site here."))
+    http = respx.get("http://pages.example.com/").mock(
+        return_value=httpx.Response(404, text="There isn't a GitHub Pages site here.")
+    )
     _, _, report = await run(make_guard(D, "*.example.com", ports=(443, 53)))
     assert https.called and not http.called
     assert "GVA-SUB-TAKEOVER-001" not in {f.rule_id for f in report.findings}
@@ -69,7 +73,9 @@ async def test_unresolvable_candidates_do_not_crash_the_run():
     # Real RunContext.resolve raises ToolUnavailable for a name with no address; that is just "not found".
     respx.get("https://crt.sh/").mock(return_value=httpx.Response(200, json=[{"name_value": "nothing.example.com"}]))
     tool = SubdomainsTool(client=FakeDnsClient({}))
-    raw = await tool.collect(SubdomainsInput(domain=D, use_wordlist=False), FakeContext(make_guard(D, "*.example.com"), {}))
+    raw = await tool.collect(
+        SubdomainsInput(domain=D, use_wordlist=False), FakeContext(make_guard(D, "*.example.com"), {})
+    )
     summary = next(f for f in tool.analyse(raw).facts if f.fact_id == "sub:summary").value
     assert summary["confirmed"] == 0 and summary["unconfirmed_guesses"] == 1
 
@@ -79,7 +85,9 @@ async def test_recheck_has_nothing_to_say_without_resolution():
     from gva.core.findings import Claim
 
     tool, raw, report = await run(make_guard(D, "*.example.com"), use_ct=False, resolve=False)
-    claim = Claim(reasoning="r", subject="www.example.com", title="host", evidence_refs=[], severity=Severity.LOW, confidence=0.5)
+    claim = Claim(
+        reasoning="r", subject="www.example.com", title="host", evidence_refs=[], severity=Severity.LOW, confidence=0.5
+    )
     assert tool.recheck(claim, report, raw) is None
 
 
@@ -93,7 +101,9 @@ async def test_crtsh_deeply_nested_json_is_a_warning():
 @respx.mock(assert_all_called=False)
 async def test_crtsh_garbage_idn_and_wildcard_names():
     rows = [
-        {"name_value": "*.*.example.com\n*.evil.test\nbücher.example.com\nxn--bcher-kva.example.com\nwww.example.com\n"},
+        {
+            "name_value": "*.*.example.com\n*.evil.test\nbücher.example.com\nxn--bcher-kva.example.com\nwww.example.com\n"
+        },
         {"name_value": "a\u202eb.example.com\nwww.example.com\u0000\n\ttab.example.com\nexample.com.evil.test"},
         {"name_value": "x" * 10_000 + ".example.com", "common_name": None},
     ]

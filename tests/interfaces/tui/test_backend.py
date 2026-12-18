@@ -5,18 +5,18 @@ import pytest
 
 pytest.importorskip("textual")
 
-from pydantic import BaseModel, Field, SecretStr  # noqa: E402
+from pydantic import BaseModel, Field, SecretStr
 
-from gva.core import tool as tool_module  # noqa: E402
-from gva.core.run import RunEvent  # noqa: E402
-from gva.core.tool import ToolRegistry, ToolSpec  # noqa: E402
-from gva.errors import ConfigError, ScopeViolation  # noqa: E402
-from gva.interfaces.tui.backend import LiveBackend, TuiBackend  # noqa: E402
-from gva.interfaces.tui.models import LaunchRequest, SnapshotAge  # noqa: E402
-from gva.interfaces.tui.state import RunState  # noqa: E402
-from gva.scope import SafetyTier, ScopeGuard  # noqa: E402
-from tests.fakes.tools import EchoTool  # noqa: E402
-from tests.interfaces.tui.fakes import FakeBackend, FakeBus, all_state_findings, make_result  # noqa: E402
+from gva.core import tool as tool_module
+from gva.core.run import RunEvent
+from gva.core.tool import ToolRegistry, ToolSpec
+from gva.errors import ConfigError, ScopeViolation
+from gva.interfaces.tui.backend import LiveBackend, TuiBackend
+from gva.interfaces.tui.models import LaunchRequest, SnapshotAge
+from gva.interfaces.tui.state import RunState
+from gva.scope import SafetyTier, ScopeGuard
+from tests.fakes.tools import EchoTool
+from tests.interfaces.tui.fakes import FakeBackend, FakeBus, all_state_findings, make_result
 
 
 def test_abstract_backend_cannot_be_built():

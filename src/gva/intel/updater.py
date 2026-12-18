@@ -16,7 +16,6 @@ from gva.intel.store import IntelStore, Snapshot
 from gva.settings import Settings
 
 
-
 class SourceResult(BaseModel):
     """Outcome of updating one source."""
 
@@ -86,7 +85,7 @@ class IntelUpdater:
                     results[name] = SourceResult(ok=True, snapshot=await loader.update(store))
                 except IntelUnavailable as exc:
                     results[name] = SourceResult(ok=False, error=str(exc))
-                except Exception as exc:  # noqa: BLE001 - one source must never stop the others
+                except Exception as exc:
                     results[name] = SourceResult(ok=False, error=f"{name}: unexpected {type(exc).__name__}")
         finally:
             store.close()

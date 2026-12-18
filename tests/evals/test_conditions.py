@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 """The condition runner drives GVA's real pipeline; only the model is a stand-in."""
 
 import pytest

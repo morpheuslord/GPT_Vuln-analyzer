@@ -31,7 +31,14 @@ def test_table_matches_by_label_boundary():
         {"service": "x", "cnames": ["a.b"], "verdict": "vulnerable", "source_url": "u"},
         {"service": "x", "cnames": ["a.b"], "verdict": "maybe", "source_url": "u", "http_body": "b"},
         {"service": "", "cnames": ["a.b"], "verdict": "vulnerable", "source_url": "u", "http_body": "b"},
-        {"service": "x", "cnames": ["a.b"], "verdict": "vulnerable", "source_url": "u", "http_body": "b", "http_status": 999},
+        {
+            "service": "x",
+            "cnames": ["a.b"],
+            "verdict": "vulnerable",
+            "source_url": "u",
+            "http_body": "b",
+            "http_status": 999,
+        },
         {"service": "x", "cnames": ["a.b"], "verdict": "vulnerable", "source_url": "u", "http_body": "b", "extra": 1},
     ],
 )

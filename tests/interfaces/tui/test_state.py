@@ -2,8 +2,8 @@ import pytest
 
 pytest.importorskip("textual")
 
-from gva.core.run import RunEvent  # noqa: E402
-from gva.interfaces.tui.state import CellStatus, RunState  # noqa: E402
+from gva.core.run import RunEvent
+from gva.interfaces.tui.state import CellStatus, RunState
 
 
 def ev(kind, run_id="r1", **kw):

@@ -47,7 +47,9 @@ async def test_step_batch_beats_workflow_beats_settings() -> None:
     await stage(pipe, LLMConfig(batch_hosts=10)).run(step(), ProbeTool(), observations(25), ctx())
     assert pipe.chunks == [10, 10, 5]
     pipe = FakePipeline()
-    await stage(pipe, LLMConfig(batch_hosts=10)).run(step(llm={"batch_hosts": 20}), ProbeTool(), observations(25), ctx())
+    await stage(pipe, LLMConfig(batch_hosts=10)).run(
+        step(llm={"batch_hosts": 20}), ProbeTool(), observations(25), ctx()
+    )
     assert pipe.chunks == [20, 5]
 
 
@@ -115,7 +117,9 @@ def test_mode_resolution(step_llm: Any, wf_llm: dict[str, Any], providers: list[
 
 async def test_pipeline_sees_resolved_mode_and_providers() -> None:
     pipe = FakePipeline()
-    await stage(pipe, LLMConfig(mode=LLMMode.SEEDED, providers=["claude"])).run(step(), ProbeTool(), observations(1), ctx())
+    await stage(pipe, LLMConfig(mode=LLMMode.SEEDED, providers=["claude"])).run(
+        step(), ProbeTool(), observations(1), ctx()
+    )
     assert pipe.modes == [LLMMode.SEEDED]
 
 

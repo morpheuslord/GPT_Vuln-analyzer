@@ -70,8 +70,14 @@ class DmarcCheck(Check):
         mail = bool(obs.of("MX"))
         if not records:
             ref = out.fact("dns:dmarc", "dns_dmarc", {"present": False}, "dns")
-            out.finding("GVA-DNS-DMARC-001", self.SRC, "No DMARC record", Severity.MEDIUM if mail else Severity.LOW, [ref],
-                        remediation="Publish _dmarc TXT with v=DMARC1; p=quarantine (or reject) and a rua address.")
+            out.finding(
+                "GVA-DNS-DMARC-001",
+                self.SRC,
+                "No DMARC record",
+                Severity.MEDIUM if mail else Severity.LOW,
+                [ref],
+                remediation="Publish _dmarc TXT with v=DMARC1; p=quarantine (or reject) and a rua address.",
+            )
             return
         tags = parse_tags(records[0])
         policy = tags.get("p", "").lower()
@@ -84,32 +90,76 @@ class DmarcCheck(Check):
         }  # fmt: skip
         ref = out.fact("dns:dmarc", "dns_dmarc", value, "dns", raw=True)
         if len(records) > 1:
-            out.finding("GVA-DNS-DMARC-007", self.SRC, "Multiple DMARC records", Severity.MEDIUM, [ref],
-                        "Receivers ignore DMARC when more than one record exists.", "Keep exactly one record.")
+            out.finding(
+                "GVA-DNS-DMARC-007",
+                self.SRC,
+                "Multiple DMARC records",
+                Severity.MEDIUM,
+                [ref],
+                "Receivers ignore DMARC when more than one record exists.",
+                "Keep exactly one record.",
+            )
         if policy not in _POLICY_RANK:
-            out.finding("GVA-DNS-DMARC-008", self.SRC, "DMARC policy tag missing or invalid", Severity.MEDIUM, [ref],
-                        "p must be none, quarantine or reject.")
+            out.finding(
+                "GVA-DNS-DMARC-008",
+                self.SRC,
+                "DMARC policy tag missing or invalid",
+                Severity.MEDIUM,
+                [ref],
+                "p must be none, quarantine or reject.",
+            )
             return
         if policy == "none":
-            out.finding("GVA-DNS-DMARC-002", self.SRC, "DMARC is in monitoring mode (p=none)", Severity.INFO, [ref],
-                        "Nothing is enforced yet. This is a monitoring state, not by itself a vulnerability.",
-                        "Move to quarantine then reject once reports look clean.")
+            out.finding(
+                "GVA-DNS-DMARC-002",
+                self.SRC,
+                "DMARC is in monitoring mode (p=none)",
+                Severity.INFO,
+                [ref],
+                "Nothing is enforced yet. This is a monitoring state, not by itself a vulnerability.",
+                "Move to quarantine then reject once reports look clean.",
+            )
         if policy != "none" and pct is not None and pct < 100:
-            out.finding("GVA-DNS-DMARC-003", self.SRC, "DMARC applies to only part of the mail", Severity.LOW, [ref],
-                        f"pct={pct}: the remaining mail is treated as p=none.")
+            out.finding(
+                "GVA-DNS-DMARC-003",
+                self.SRC,
+                "DMARC applies to only part of the mail",
+                Severity.LOW,
+                [ref],
+                f"pct={pct}: the remaining mail is treated as p=none.",
+            )
         if sub in _POLICY_RANK and _POLICY_RANK[sub] < _POLICY_RANK[policy]:
-            out.finding("GVA-DNS-DMARC-004", self.SRC, "Subdomain policy weaker than domain policy", Severity.LOW, [ref],
-                        f"sp={sub} is weaker than p={policy}.")
+            out.finding(
+                "GVA-DNS-DMARC-004",
+                self.SRC,
+                "Subdomain policy weaker than domain policy",
+                Severity.LOW,
+                [ref],
+                f"sp={sub} is weaker than p={policy}.",
+            )
         if "rua" not in tags:
-            out.finding("GVA-DNS-DMARC-005", self.SRC, "DMARC has no aggregate report address", Severity.LOW, [ref],
-                        remediation="Add rua=mailto:... so failures become visible.")
+            out.finding(
+                "GVA-DNS-DMARC-005",
+                self.SRC,
+                "DMARC has no aggregate report address",
+                Severity.LOW,
+                [ref],
+                remediation="Add rua=mailto:... so failures become visible.",
+            )
         # Only a lookup that answered counts; a failed one (None) proves nothing either way.
         external = self.external_domains(records[0], obs.domain)
         unauthorised = [d for d in external if obs.dmarc_external.get(d, False) is False]
         if unauthorised:
-            out.finding("GVA-DNS-DMARC-006", self.SRC, "External DMARC report destination is not authorised", Severity.MEDIUM, [ref],
-                        f"{len(unauthorised)} outside domain(s) lack a <domain>._report._dmarc record, so reports will be dropped "
-                        "or are being sent without the receiver's consent.", confidence=0.9)
+            out.finding(
+                "GVA-DNS-DMARC-006",
+                self.SRC,
+                "External DMARC report destination is not authorised",
+                Severity.MEDIUM,
+                [ref],
+                f"{len(unauthorised)} outside domain(s) lack a <domain>._report._dmarc record, so reports will be dropped "
+                "or are being sent without the receiver's consent.",
+                confidence=0.9,
+            )
 
 
 class DkimKey:
@@ -171,8 +221,14 @@ class DkimCheck(Check):
     def run(self, obs: DnsObservation, out: Emitter) -> None:
         if obs.dkim_probed and not obs.dkim:
             ref = out.fact("dns:dkim", "dns_dkim", {"found": [], "probed": len(obs.dkim_probed)}, "dns")
-            out.finding("GVA-DNS-DKIM-006", self.SRC, "No DKIM selector found among those probed", Severity.INFO, [ref],
-                        "Selectors cannot be listed in DNS, so this only means the probed names are unused.")
+            out.finding(
+                "GVA-DNS-DKIM-006",
+                self.SRC,
+                "No DKIM selector found among those probed",
+                Severity.INFO,
+                [ref],
+                "Selectors cannot be listed in DNS, so this only means the probed names are unused.",
+            )
         for selector, texts in obs.dkim.items():
             self._one(selector, texts, obs.domain, out)
 
@@ -198,23 +254,57 @@ class DkimCheck(Check):
             "invalid": problem or None,
         }, "dns", subject=subject, raw=True)  # fmt: skip
         if not p:
-            out.finding("GVA-DNS-DKIM-005", self.SRC, "DKIM key revoked (empty p=)", Severity.INFO, [ref], subject=subject)
+            out.finding(
+                "GVA-DNS-DKIM-005", self.SRC, "DKIM key revoked (empty p=)", Severity.INFO, [ref], subject=subject
+            )
             return
         if problem:
-            out.finding("GVA-DNS-DKIM-007", self.SRC, "DKIM key cannot be parsed", Severity.LOW, [ref], problem, subject=subject)
+            out.finding(
+                "GVA-DNS-DKIM-007", self.SRC, "DKIM key cannot be parsed", Severity.LOW, [ref], problem, subject=subject
+            )
             return
         if bits is not None and bits < 1024:
-            out.finding("GVA-DNS-DKIM-001", self.SRC, f"DKIM key is only {bits} bits", Severity.HIGH, [ref],
-                        "Keys under 1024 bits can be factored.", "Rotate to a 2048-bit key.", subject=subject)
+            out.finding(
+                "GVA-DNS-DKIM-001",
+                self.SRC,
+                f"DKIM key is only {bits} bits",
+                Severity.HIGH,
+                [ref],
+                "Keys under 1024 bits can be factored.",
+                "Rotate to a 2048-bit key.",
+                subject=subject,
+            )
         elif bits is not None and bits < 2048:
-            out.finding("GVA-DNS-DKIM-002", self.SRC, f"DKIM key is {bits} bits (below 2048)", Severity.LOW, [ref],
-                        remediation="Rotate to a 2048-bit key.", subject=subject)
+            out.finding(
+                "GVA-DNS-DKIM-002",
+                self.SRC,
+                f"DKIM key is {bits} bits (below 2048)",
+                Severity.LOW,
+                [ref],
+                remediation="Rotate to a 2048-bit key.",
+                subject=subject,
+            )
         if "sha1" in tags.get("h", "").lower().split(":"):
-            out.finding("GVA-DNS-DKIM-003", self.SRC, "DKIM key allows rsa-sha1", Severity.MEDIUM, [ref],
-                        "RFC 8301 forbids signing or verifying with SHA-1.", "Remove h=sha1.", subject=subject)
+            out.finding(
+                "GVA-DNS-DKIM-003",
+                self.SRC,
+                "DKIM key allows rsa-sha1",
+                Severity.MEDIUM,
+                [ref],
+                "RFC 8301 forbids signing or verifying with SHA-1.",
+                "Remove h=sha1.",
+                subject=subject,
+            )
         if "y" in tags.get("t", "").lower().split(":"):
-            out.finding("GVA-DNS-DKIM-004", self.SRC, "DKIM key is in testing mode (t=y)", Severity.LOW, [ref],
-                        "Verifiers may ignore failures while t=y is set.", subject=subject)
+            out.finding(
+                "GVA-DNS-DKIM-004",
+                self.SRC,
+                "DKIM key is in testing mode (t=y)",
+                Severity.LOW,
+                [ref],
+                "Verifiers may ignore failures while t=y is set.",
+                subject=subject,
+            )
 
 
 class MtaStsCheck(Check):
@@ -230,8 +320,14 @@ class MtaStsCheck(Check):
         if not txt:
             if mx:
                 ref = out.fact("dns:mtasts", "dns_mtasts", {"present": False}, "dns")
-                out.finding("GVA-DNS-MTASTS-005", self.SRC, "MTA-STS is not configured", Severity.INFO, [ref],
-                            "Inbound SMTP can be downgraded to cleartext by an active attacker.")
+                out.finding(
+                    "GVA-DNS-MTASTS-005",
+                    self.SRC,
+                    "MTA-STS is not configured",
+                    Severity.INFO,
+                    [ref],
+                    "Inbound SMTP can be downgraded to cleartext by an active attacker.",
+                )
             return
         policy = obs.mta_sts_policy or MtaStsPolicy(error="not fetched")
         if policy.skipped:
@@ -245,25 +341,55 @@ class MtaStsCheck(Check):
         if policy.text:
             out.fact("dns:mtasts:policy", "dns_mtasts_policy", {"bytes": len(policy.text)}, "https", raw=True)
         if policy.error or policy.status != 200 or not policy.text:
-            out.finding("GVA-DNS-MTASTS-001", self.SRC, "MTA-STS policy cannot be fetched", Severity.MEDIUM, [ref],
-                        f"The TXT record exists but the policy file failed ({policy.error or policy.status}).")
+            out.finding(
+                "GVA-DNS-MTASTS-001",
+                self.SRC,
+                "MTA-STS policy cannot be fetched",
+                Severity.MEDIUM,
+                [ref],
+                f"The TXT record exists but the policy file failed ({policy.error or policy.status}).",
+            )
             return
         content_type = (policy.content_type or "").split(";")[0].strip().lower()
-        if parsed.get("version") != "STSv1" or "mode" not in parsed or "max_age" not in parsed or content_type != "text/plain":
-            out.finding("GVA-DNS-MTASTS-006", self.SRC, "MTA-STS policy is malformed", Severity.LOW, [ref],
-                        "version, mode and max_age are required and the content type must be text/plain.")
+        if (
+            parsed.get("version") != "STSv1"
+            or "mode" not in parsed
+            or "max_age" not in parsed
+            or content_type != "text/plain"
+        ):
+            out.finding(
+                "GVA-DNS-MTASTS-006",
+                self.SRC,
+                "MTA-STS policy is malformed",
+                Severity.LOW,
+                [ref],
+                "version, mode and max_age are required and the content type must be text/plain.",
+            )
         mode = parsed.get("mode")
         if mode in {"testing", "none"}:
-            out.finding("GVA-DNS-MTASTS-002", self.SRC, f"MTA-STS mode is {mode}", Severity.LOW, [ref],
-                        "Senders do not enforce TLS in this mode.", "Use mode: enforce once verified.")
+            out.finding(
+                "GVA-DNS-MTASTS-002",
+                self.SRC,
+                f"MTA-STS mode is {mode}",
+                Severity.LOW,
+                [ref],
+                "Senders do not enforce TLS in this mode.",
+                "Use mode: enforce once verified.",
+            )
         max_age = parsed.get("max_age")
         if isinstance(max_age, int) and max_age < 86400:
             out.finding("GVA-DNS-MTASTS-003", self.SRC, "MTA-STS max_age under one day", Severity.LOW, [ref])
         patterns = parsed.get("mx", [])
         mismatched = [m for m in mx if not any(self._matches(p, self._host(m)) for p in patterns)]
         if patterns and mismatched:
-            out.finding("GVA-DNS-MTASTS-004", self.SRC, "MX host not covered by the MTA-STS policy", Severity.MEDIUM, [ref],
-                        f"{len(mismatched)} MX host(s) do not match any mx: line, so enforcing senders would fail to deliver.")
+            out.finding(
+                "GVA-DNS-MTASTS-004",
+                self.SRC,
+                "MX host not covered by the MTA-STS policy",
+                Severity.MEDIUM,
+                [ref],
+                f"{len(mismatched)} MX host(s) do not match any mx: line, so enforcing senders would fail to deliver.",
+            )
 
     @staticmethod
     def _host(mx_record: str) -> str:

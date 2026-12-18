@@ -20,8 +20,8 @@ from typing import Annotated, Any
 import typer
 from pydantic import SecretStr, ValidationError
 
-from gva.core.run import EventBus, RunEvent
 from gva.core.results import RunResult
+from gva.core.run import EventBus, RunEvent
 from gva.errors import ConfigError
 from gva.interfaces.cli.app import ScanRun, _parse_severity, _split_providers, build_runner
 from gva.interfaces.cli.console import Console
@@ -114,7 +114,9 @@ def policy_text(cloud: str) -> str:
 def ingest_command(
     uri: Annotated[
         str | None,
-        typer.Argument(help="Folder or file, file://, s3://bucket/prefix, gs://bucket/prefix or az://account/container/prefix."),
+        typer.Argument(
+            help="Folder or file, file://, s3://bucket/prefix, gs://bucket/prefix or az://account/container/prefix."
+        ),
     ] = None,
     since: Annotated[str | None, typer.Option("--since", help="Only newer than this: 24h, 7d or an ISO time.")] = None,
     until: Annotated[str | None, typer.Option("--until", help="Only older than this: 24h, 7d or an ISO time.")] = None,

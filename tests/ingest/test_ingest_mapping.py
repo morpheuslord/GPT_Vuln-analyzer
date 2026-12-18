@@ -52,8 +52,14 @@ def dumped(event: Any) -> dict[str, Any]:
     return event.model_dump(mode="json", by_alias=True, exclude_none=True)
 
 
-GOOD = {"ts": "2026-12-16T08:00:00Z", "op": "StopLogging", "who": "arn:aws:iam::1:user/bob", "ip": "198.51.100.7:443",
-        "where": "us-east-1", "extra": {"deep": 1}}
+GOOD = {
+    "ts": "2026-12-16T08:00:00Z",
+    "op": "StopLogging",
+    "who": "arn:aws:iam::1:user/bob",
+    "ip": "198.51.100.7:443",
+    "where": "us-east-1",
+    "extra": {"deep": 1},
+}
 
 
 def test_compile_and_map_cloudtrail_like_record() -> None:
@@ -98,7 +104,9 @@ def test_class_rules_first_match_wins() -> None:
 
 
 def test_unknown_target_rejected() -> None:
-    bad = spec(fields=[{"source": "ts", "target": "time", "transform": "iso8601"}, {"source": "a", "target": "no.such"}])
+    bad = spec(
+        fields=[{"source": "ts", "target": "time", "transform": "iso8601"}, {"source": "a", "target": "no.such"}]
+    )
     with pytest.raises(SpecSafetyError, match=r"fields\[1\]\.target"):
         SpecCompiler().compile(bad)
     whole_object = spec(fields=[{"source": "a", "target": "actor.user"}])
@@ -115,7 +123,18 @@ def test_unknown_target_rejected() -> None:
 
 @pytest.mark.parametrize(
     "pattern",
-    [r"(a+)+$", r"(a|aa)*b", r"(\w+\s?)*$", r"(a)\1", r"(?P<x>a*)*", r"(?:\S+)+x", r"\S+\S+$", r"(a{2,})+", "(", "x" * 2001],
+    [
+        r"(a+)+$",
+        r"(a|aa)*b",
+        r"(\w+\s?)*$",
+        r"(a)\1",
+        r"(?P<x>a*)*",
+        r"(?:\S+)+x",
+        r"\S+\S+$",
+        r"(a{2,})+",
+        "(",
+        "x" * 2001,
+    ],
 )
 def test_redos_patterns_rejected(pattern: str) -> None:
     with pytest.raises(SpecSafetyError, match="parser.pattern"):

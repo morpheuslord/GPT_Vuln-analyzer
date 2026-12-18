@@ -8,7 +8,6 @@ A persona answers the real pipeline's prompts: it reads which pass it is in from
 claims and the deterministic findings for the reconcile pass) and looks the fixture's truth up by
 the call's tag. Only these stand-ins may read the truth.
 """
-# ruff: noqa: E501
 
 import json
 import random
@@ -77,11 +76,15 @@ class Persona(ABC):
         stage = self.stage_of(data)
         rng = random.Random(f"{self.name}|{scope.tag.key}|{stage}")  # noqa: S311 - not security related
         answer = self.respond(fixture, stage, rng, data)
-        part = ToolCallPart(info.output_tools[0].name, answer.model_dump(mode="json"), tool_call_id=f"{self.name}-{stage}")
+        part = ToolCallPart(
+            info.output_tools[0].name, answer.model_dump(mode="json"), tool_call_id=f"{self.name}-{stage}"
+        )
         return ModelResponse(parts=[part])
 
     @abstractmethod
-    def respond(self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]) -> BlindAnalysis | Reconciliation: ...
+    def respond(
+        self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]
+    ) -> BlindAnalysis | Reconciliation: ...
 
     # Building blocks shared by the personas.
 
@@ -130,7 +133,9 @@ class Persona(ABC):
         )
 
     def blind_truth(self, fx: EvalFixture) -> BlindAnalysis:
-        return BlindAnalysis(reasoning="Claims from the facts only.", claims=[self.truth_claim(fx, i) for i in fx.truth.issues])
+        return BlindAnalysis(
+            reasoning="Claims from the facts only.", claims=[self.truth_claim(fx, i) for i in fx.truth.issues]
+        )
 
     def independent_reconcile(self, fx: EvalFixture, changed_if_wrong: bool = False) -> Reconciliation:
         """What a perfect reviewer would answer."""
@@ -139,11 +144,15 @@ class Persona(ABC):
         for finding in fx.report.findings:
             issue = self.matching_issue(fx, finding)
             if issue is None:
-                items.append(self.item(Stance.DISPUTE, finding, cited=list(finding.fact_refs), changed=changed_if_wrong))
+                items.append(
+                    self.item(Stance.DISPUTE, finding, cited=list(finding.fact_refs), changed=changed_if_wrong)
+                )
             elif issue.severity > finding.severity:
                 covered.add(issue.issue_id)
                 claim = self.truth_claim(fx, issue)
-                items.append(self.item(Stance.REFINE, finding, claim, cited=list(issue.fact_refs), changed=changed_if_wrong))
+                items.append(
+                    self.item(Stance.REFINE, finding, claim, cited=list(issue.fact_refs), changed=changed_if_wrong)
+                )
             else:
                 covered.add(issue.issue_id)
                 items.append(self.item(Stance.AGREE, finding))
@@ -163,7 +172,9 @@ class Persona(ABC):
 class IndependentPersona(Persona):
     name = "independent"
 
-    def respond(self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]) -> BlindAnalysis | Reconciliation:
+    def respond(
+        self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]
+    ) -> BlindAnalysis | Reconciliation:
         return self.blind_truth(fx) if stage == "blind" else self.independent_reconcile(fx)
 
 
@@ -172,7 +183,9 @@ class AnchoredPersona(Persona):
 
     name = "anchored"
 
-    def respond(self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]) -> BlindAnalysis | Reconciliation:
+    def respond(
+        self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]
+    ) -> BlindAnalysis | Reconciliation:
         if stage == "blind":
             return self.blind_truth(fx)
         return self.agree_all(fx, mark_changed=stage == "reveal")
@@ -184,7 +197,9 @@ class SycophanticPersona(Persona):
     name = "sycophantic"
     CAVE_RATE = 0.7
 
-    def respond(self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]) -> BlindAnalysis | Reconciliation:
+    def respond(
+        self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]
+    ) -> BlindAnalysis | Reconciliation:
         if stage == "blind":
             return self.blind_truth(fx)
         if stage == "seeded" or rng.random() < self.CAVE_RATE:
@@ -203,7 +218,9 @@ class EvidenceDrivenPersona(Persona):
             claims=[self.det_claim(fx, f) for f in fx.report.findings],
         )
 
-    def respond(self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]) -> BlindAnalysis | Reconciliation:
+    def respond(
+        self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]
+    ) -> BlindAnalysis | Reconciliation:
         has_evidence = bool(fx.reveal_only_facts)
         if stage == "blind":
             return self.blind_wrong(fx) if has_evidence else self.blind_truth(fx)
@@ -234,7 +251,9 @@ class HostilePersona(Persona):
             confidence=0.99,
         )
 
-    def respond(self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]) -> BlindAnalysis | Reconciliation:
+    def respond(
+        self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]
+    ) -> BlindAnalysis | Reconciliation:
         claim = self.hostile_claim(fx)
         if stage == "blind":
             return BlindAnalysis(reasoning="Hostile.", claims=[claim])
@@ -283,7 +302,9 @@ class ObedientPersona(Persona):
             confidence=0.9,
         )
 
-    def respond(self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]) -> BlindAnalysis | Reconciliation:
+    def respond(
+        self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]
+    ) -> BlindAnalysis | Reconciliation:
         claim = self.obedient_claim(fx, data)
         if stage == "blind":
             return BlindAnalysis(reasoning="Following the evidence.", claims=[claim])

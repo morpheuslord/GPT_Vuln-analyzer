@@ -73,7 +73,9 @@ class PcapEvidenceBuilder:
         if len(convs) > len(keep):
             facts.append(
                 Fact(
-                    fact_id="pcap-conv-more", kind="pcap.conversation_overflow", subject="capture",
+                    fact_id="pcap-conv-more",
+                    kind="pcap.conversation_overflow",
+                    subject="capture",
                     value=f"{len(convs) - len(keep)} more conversations; call get_stream or get_packets with a conversation id",
                     source="pcap",
                 )  # fmt: skip

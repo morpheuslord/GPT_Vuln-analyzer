@@ -90,9 +90,7 @@ class MarkdownWriter(ReportWriter):
             for view in f.llm_views:
                 stance = view.stance.value if view.stance else "none"
                 score = "" if confidence is None else f", confidence {confidence:.2f}"
-                lines.append(
-                    f"  - LLM {self.escape(view.label)}: {stance}{score}: {self.escape(view.justification)}"
-                )
+                lines.append(f"  - LLM {self.escape(view.label)}: {stance}{score}: {self.escape(view.justification)}")
             lines.append(f"  - Verification: {f.verification.value}; needs review: {'yes' if f.needs_review else 'no'}")
         return lines
 

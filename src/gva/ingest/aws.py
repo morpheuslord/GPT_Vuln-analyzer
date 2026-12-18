@@ -100,7 +100,9 @@ class AwsSessionFactory:
             raise exc
         profile = self.options.profile or "default"
         if isinstance(exc, (SSOError, UnauthorizedSSOTokenError, TokenRetrievalError)):
-            message = f"the SSO login for profile {profile!r} is missing or expired: run `aws sso login --profile {profile}`"
+            message = (
+                f"the SSO login for profile {profile!r} is missing or expired: run `aws sso login --profile {profile}`"
+            )
         elif isinstance(exc, ProfileNotFound):
             message = f"AWS profile {profile!r} was not found in the AWS config files"
         elif isinstance(exc, (NoCredentialsError, PartialCredentialsError)):

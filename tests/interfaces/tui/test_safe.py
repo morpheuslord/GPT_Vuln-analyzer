@@ -4,9 +4,9 @@ import pytest
 
 pytest.importorskip("textual")
 
-from rich.text import Text  # noqa: E402
+from rich.text import Text
 
-from gva.interfaces.tui.safe import Safe  # noqa: E402
+from gva.interfaces.tui.safe import Safe
 
 
 def test_plain_text_unchanged():

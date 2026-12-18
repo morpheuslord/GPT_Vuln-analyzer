@@ -33,8 +33,11 @@ class DependencyGraph:
         return None
 
     def producers(self, resource: str) -> list[Operation]:
-        return [o for o in self.spec.operations
-                if o.method == "POST" and o.object_param is None and self.resource_of(o) == resource]
+        return [
+            o
+            for o in self.spec.operations
+            if o.method == "POST" and o.object_param is None and self.resource_of(o) == resource
+        ]
 
     def consumers(self, resource: str) -> list[Operation]:
         return [o for o in self.spec.operations if o.object_param and self.resource_of(o) == resource]

@@ -14,8 +14,14 @@ from tests.tools.api.conftest import BASE, FakeGuard, make_executor, make_inputs
 
 
 def req(path="/v2/orders/1", method="GET", identity="alice", **kw):
-    return ReplayRequest(op_id=kw.pop("op_id", "getOrder"), method=method, path=path, identity=identity,
-                         oracle=kw.pop("oracle", "t"), **kw)
+    return ReplayRequest(
+        op_id=kw.pop("op_id", "getOrder"),
+        method=method,
+        path=path,
+        identity=identity,
+        oracle=kw.pop("oracle", "t"),
+        **kw,
+    )
 
 
 async def test_get_in_scope_is_sent():
@@ -53,23 +59,28 @@ async def test_hostname_resolving_out_of_scope_refused():
 )
 async def test_post_refused_unless_every_gate_is_open(allow, intrusive, state_changing):
     app = VulnApp()
-    ex = make_executor(app, inputs=make_inputs(owned=True, allow_state_changing=allow),
-                       guard=FakeGuard(intrusive=intrusive, state_changing=state_changing))
+    ex = make_executor(
+        app,
+        inputs=make_inputs(owned=True, allow_state_changing=allow),
+        guard=FakeGuard(intrusive=intrusive, state_changing=state_changing),
+    )
     with pytest.raises(ReplayRefused):
         await ex.execute(req("/v2/orders", "POST", json_body={"item": "x"}))
     assert app.requests == []
 
 
 async def test_state_changing_needs_owned_identity():
-    ex = make_executor(inputs=make_inputs(owned=False, allow_state_changing=True),
-                       guard=FakeGuard(intrusive=True, state_changing=True))
+    ex = make_executor(
+        inputs=make_inputs(owned=False, allow_state_changing=True), guard=FakeGuard(intrusive=True, state_changing=True)
+    )
     with pytest.raises(ReplayRefused, match="owned"):
         await ex.execute(req("/v2/orders", "POST", json_body={"item": "x"}))
 
 
 async def test_state_changing_allowed_when_all_gates_open():
-    ex = make_executor(inputs=make_inputs(owned=True, allow_state_changing=True),
-                       guard=FakeGuard(intrusive=True, state_changing=True))
+    ex = make_executor(
+        inputs=make_inputs(owned=True, allow_state_changing=True), guard=FakeGuard(intrusive=True, state_changing=True)
+    )
     rec = await ex.execute(req("/v2/orders", "POST", json_body={"item": "x"}))
     assert rec.status == 201
 
@@ -77,8 +88,11 @@ async def test_state_changing_allowed_when_all_gates_open():
 @pytest.mark.parametrize("path", ["/v2/auth/login", "/oauth/token", "/v2/users/1/password-reset"])
 async def test_credential_endpoints_refused_even_when_all_gates_open(path):
     app = VulnApp()
-    ex = make_executor(app, inputs=make_inputs(owned=True, allow_state_changing=True),
-                       guard=FakeGuard(intrusive=True, state_changing=True))
+    ex = make_executor(
+        app,
+        inputs=make_inputs(owned=True, allow_state_changing=True),
+        guard=FakeGuard(intrusive=True, state_changing=True),
+    )
     with pytest.raises(ReplayRefused, match="credential"):
         await ex.execute(req(path, "POST"))
     assert app.login_hits == 0
@@ -102,7 +116,7 @@ async def test_extra_deny_paths():
     [
         ('query { node(id: "x") { id } }', True),
         ("{ orders { id } }", True),
-        ('mutation { deleteOrder(id: 1) }', False),
+        ("mutation { deleteOrder(id: 1) }", False),
         ("# hi\nmutation { x }", False),
         ('query Q { a(s: "mutation { b }") }', True),
         ("subscription { a }", False),
@@ -135,7 +149,8 @@ async def test_graphql_get_method_with_query_refused():
 @respx.mock
 async def test_redirect_not_followed_and_offsite_location_noted():
     route = respx.get(f"{BASE}/v2/orders/1").mock(
-        return_value=httpx.Response(302, headers={"location": "http://evil.example/x"}))
+        return_value=httpx.Response(302, headers={"location": "http://evil.example/x"})
+    )
     evil = respx.get("http://evil.example/x").mock(return_value=httpx.Response(200))
     ex = make_executor(transport="default")
     rec = await ex.execute(req())
@@ -176,8 +191,11 @@ async def test_id_walk_cap():
 
 async def test_token_scrubbed_from_body_and_headers():
     def echo(request):
-        return httpx.Response(200, json={"you_sent": request.headers["authorization"]},
-                              headers={"x-powered-by": request.headers["authorization"]})
+        return httpx.Response(
+            200,
+            json={"you_sent": request.headers["authorization"]},
+            headers={"x-powered-by": request.headers["authorization"]},
+        )
 
     ex = make_executor(transport=httpx.MockTransport(echo))
     rec = await ex.execute(req())
@@ -220,8 +238,18 @@ async def test_connect_error_recorded_not_raised():
 
 @pytest.mark.parametrize(
     "path",
-    ["/v2/../etc", "/a\r\nHost: x", "//evil.com/x", "http://evil/", "/x@evil.com", "/a\x00b", "/a%2e%2e/b",
-     "/a/{id}", "v2/orders", "/a b"],
+    [
+        "/v2/../etc",
+        "/a\r\nHost: x",
+        "//evil.com/x",
+        "http://evil/",
+        "/x@evil.com",
+        "/a\x00b",
+        "/a%2e%2e/b",
+        "/a/{id}",
+        "v2/orders",
+        "/a b",
+    ],
 )
 async def test_hostile_path_inputs_refused(path):
     app = VulnApp()
@@ -244,8 +272,11 @@ async def test_unknown_identity_refused():
 
 
 async def test_only_allowlisted_headers_recorded():
-    ex = make_executor(transport=httpx.MockTransport(
-        lambda r: httpx.Response(200, json={}, headers={"set-cookie": "s=1", "x-secret": "z", "server": "nginx"})))
+    ex = make_executor(
+        transport=httpx.MockTransport(
+            lambda r: httpx.Response(200, json={}, headers={"set-cookie": "s=1", "x-secret": "z", "server": "nginx"})
+        )
+    )
     rec = await ex.execute(req())
     assert set(rec.headers) <= {"content-type", "server", "content-length"} and "set-cookie" not in rec.headers
 
@@ -292,8 +323,11 @@ async def test_graphql_mutation_over_get_refused():
 @pytest.mark.parametrize("method", ["TRACE", "CONNECT", "PROPFIND", "GET\r\nX: y", ""])
 async def test_unknown_methods_never_sent_even_with_every_gate_open(method):
     app = VulnApp()
-    ex = make_executor(app, inputs=make_inputs(owned=True, allow_state_changing=True),
-                       guard=FakeGuard(intrusive=True, state_changing=True))
+    ex = make_executor(
+        app,
+        inputs=make_inputs(owned=True, allow_state_changing=True),
+        guard=FakeGuard(intrusive=True, state_changing=True),
+    )
     with pytest.raises(ReplayRefused, match="never sent"):
         await ex.execute(req(method=method))
     assert app.requests == []
@@ -307,9 +341,13 @@ async def test_hostile_location_header_does_not_crash(location):
 
 
 async def test_redirect_notes_say_whether_target_is_in_scope():
-    ex = make_executor(transport=httpx.MockTransport(
-        lambda r: httpx.Response(301, headers={"location": "/v2/orders/2" if r.url.path.endswith("1") else
-                                               "http://evil.example/"})))
+    ex = make_executor(
+        transport=httpx.MockTransport(
+            lambda r: httpx.Response(
+                301, headers={"location": "/v2/orders/2" if r.url.path.endswith("1") else "http://evil.example/"}
+            )
+        )
+    )
     await ex.execute(req("/v2/orders/1"))
     await ex.execute(req("/v2/orders/9"))
     assert any("(in scope)" in r for r in ex.refusals) and any("(out of scope)" in r for r in ex.refusals)
@@ -319,8 +357,9 @@ async def test_token_hidden_by_json_unicode_escapes_is_scrubbed():
     def echo(request):
         token = request.headers["authorization"].split(" ", 1)[1]
         escaped = "".join(f"\\u{ord(c):04x}" for c in token)
-        return httpx.Response(200, content=('{"seen": "' + escaped + '", "id": 1}').encode(),
-                              headers={"content-type": "application/json"})
+        return httpx.Response(
+            200, content=('{"seen": "' + escaped + '", "id": 1}').encode(), headers={"content-type": "application/json"}
+        )
 
     ex = make_executor(transport=httpx.MockTransport(echo))
     rec = await ex.execute(req())
@@ -329,8 +368,11 @@ async def test_token_hidden_by_json_unicode_escapes_is_scrubbed():
 
 
 async def test_url_encoded_token_echo_is_scrubbed():
-    ex = make_executor(transport=httpx.MockTransport(
-        lambda r: httpx.Response(200, text="next=" + r.headers["authorization"].replace(" ", "%20"))))
+    ex = make_executor(
+        transport=httpx.MockTransport(
+            lambda r: httpx.Response(200, text="next=" + r.headers["authorization"].replace(" ", "%20"))
+        )
+    )
     rec = await ex.execute(req())
     assert "tok-alice-secret" not in rec.body_text
 

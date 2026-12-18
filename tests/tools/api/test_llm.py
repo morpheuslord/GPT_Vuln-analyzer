@@ -17,8 +17,14 @@ class FakeQuarantine:
     """Stands in for Task 6's Quarantine: passes facts and spans through unchanged."""
 
     def build(self, report, untrusted, instructions):
-        pack = EvidencePack(tool=report.tool, subject=report.subject, facts=report.facts, spans=dict(untrusted),
-                            pseudonyms={}, instructions=instructions)
+        pack = EvidencePack(
+            tool=report.tool,
+            subject=report.subject,
+            facts=report.facts,
+            spans=dict(untrusted),
+            pseudonyms={},
+            instructions=instructions,
+        )
         return pack, []
 
 
@@ -157,8 +163,9 @@ def test_llm_mode_off_needs_no_broker():
 
     from gva.core.tool import RawObservation
 
-    raw = RawObservation(tool="api", subject="http://api.test", data={"base_url": "http://api.test"},
-                         collected_at=datetime.now(UTC))
+    raw = RawObservation(
+        tool="api", subject="http://api.test", data={"base_url": "http://api.test"}, collected_at=datetime.now(UTC)
+    )
     assert fresh.llm_tools(fresh.analyse(raw), raw) == []
     assert fresh.recheck(claim(), fresh.analyse(raw), raw) is None
 
@@ -176,6 +183,12 @@ async def test_recheck_needs_the_exact_subject_and_an_access_claim():
     assert tool.recheck(claim(subject="getOrder"), report, raw) is VerificationStatus.VERIFIED
     # Naming the operation inside another subject, or claiming a different kind of bug, settles nothing.
     assert tool.recheck(claim(subject="POST /v2/orders and GET /v2/orders/{id}"), report, raw) is None
-    unrelated = Claim(reasoning="the server is slow", subject="GET /v2/orders/{id}", title="Missing rate limit",
-                      evidence_refs=[], severity=Severity.MEDIUM, confidence=0.5)
+    unrelated = Claim(
+        reasoning="the server is slow",
+        subject="GET /v2/orders/{id}",
+        title="Missing rate limit",
+        evidence_refs=[],
+        severity=Severity.MEDIUM,
+        confidence=0.5,
+    )
     assert tool.recheck(unrelated, report, raw) is None

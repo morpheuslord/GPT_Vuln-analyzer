@@ -98,8 +98,12 @@ class GateTable:
                 status = "pass" if value <= gate.threshold else "fail"
             results.append(
                 GateResult(
-                    key=gate.key, name=gate.name, value=value, comparator=gate.comparator,
-                    threshold=gate.threshold, status=status,
+                    key=gate.key,
+                    name=gate.name,
+                    value=value,
+                    comparator=gate.comparator,
+                    threshold=gate.threshold,
+                    status=status,
                 )
             )
         return results

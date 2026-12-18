@@ -211,7 +211,11 @@ class NvdLoader(FeedLoader):
                     raise IntelUnavailable("nvd: feed held no usable records; keeping previous data")
                 count = store.conn.execute("SELECT COUNT(*) FROM cve").fetchone()[0]
                 snap = Snapshot(
-                    source="nvd", fetched_at=started, sha256=digest.hexdigest(), records=count, url=self.url,
+                    source="nvd",
+                    fetched_at=started,
+                    sha256=digest.hexdigest(),
+                    records=count,
+                    url=self.url,
                     skipped=self.skipped,
                 )
                 store.record_snapshot("nvd", snap)
@@ -226,7 +230,7 @@ class NvdLoader(FeedLoader):
             return self.parse(payload)
         except IntelUnavailable:
             raise
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             raise IntelUnavailable(f"nvd: could not parse page ({type(exc).__name__})") from exc
 
     def _store_page(self, store: IntelStore, rows: Rows, upsert: bool) -> int:

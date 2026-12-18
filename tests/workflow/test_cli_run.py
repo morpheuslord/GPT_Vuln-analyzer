@@ -88,7 +88,9 @@ def test_dry_run_prints_layers_and_runs_nothing(rig: Rig, cli: Any) -> None:
 
 
 @pytest.mark.parametrize("args,error", [(["-i", "novalue"], ConfigError), (["--fail-on", "bogus"], ConfigError)])
-def test_bad_flags_raise_config_error_for_main_to_map(rig: Rig, cli: Any, args: list[str], error: type[Exception]) -> None:
+def test_bad_flags_raise_config_error_for_main_to_map(
+    rig: Rig, cli: Any, args: list[str], error: type[Exception]
+) -> None:
     result = cli(str(write(rig)), *args)
     assert isinstance(result.exception, error) and result.exit_code != 0
 
@@ -115,7 +117,9 @@ def test_cycle_and_scope_problems_surface_before_running(rig: Rig, cli: Any) -> 
 
 def test_tool_crash_exits_three(rig: Rig, cli: Any) -> None:
     flaky = rig.tmp / "f.yaml"
-    flaky.write_text("version: 1\nname: f\nstate: s.db\nsteps:\n  - {id: a, tool: flaky, with: {domain: example.com}}\n")
+    flaky.write_text(
+        "version: 1\nname: f\nstate: s.db\nsteps:\n  - {id: a, tool: flaky, with: {domain: example.com}}\n"
+    )
     result = cli(str(flaky), "--out-dir", str(rig.tmp / "o"))
     assert result.exit_code == 3 and any("boom" in line for line in FakeConsole.errors)
 
@@ -134,7 +138,9 @@ def test_mfa_token_from_environment_reaches_the_engine(rig: Rig, cli: Any, monke
 
     monkeypatch.setenv("GVA_MFA_TOKEN", "778899")
     path = rig.tmp / "i.yaml"
-    path.write_text("version: 1\nname: i\nstate: s.db\nreport: {out_dir: o}\nsteps: [{id: i, tool: ingest, with: {uri: 's3://b/'}}]\n")
+    path.write_text(
+        "version: 1\nname: i\nstate: s.db\nreport: {out_dir: o}\nsteps: [{id: i, tool: ingest, with: {uri: 's3://b/'}}]\n"
+    )
     assert cli(str(path)).exit_code == 0
     assert IngestTool.tracker.calls[0].mfa_token.get_secret_value() == "778899"
     assert all("778899" not in line for line in FakeConsole.lines + FakeConsole.errors)
@@ -152,7 +158,9 @@ def test_ctrl_c_is_a_runtime_failure_not_exit_one(rig: Rig, cli: Any, monkeypatc
 
 def test_absolute_paths_in_the_file_need_flags(rig: Rig, cli: Any) -> None:
     path = rig.tmp / "abs.yaml"
-    path.write_text(f"version: 1\nname: a\nstate: {rig.tmp / 'x.db'}\nsteps: [{{id: a, tool: lister, with: {{domain: example.com}}}}]\n")
+    path.write_text(
+        f"version: 1\nname: a\nstate: {rig.tmp / 'x.db'}\nsteps: [{{id: a, tool: lister, with: {{domain: example.com}}}}]\n"
+    )
     assert isinstance(cli(str(path)).exception, ConfigError)
     ok = rig.tmp / "rel.yaml"
     ok.write_text("version: 1\nname: a\nsteps: [{id: a, tool: lister, with: {domain: example.com}}]\n")
@@ -177,6 +185,8 @@ def test_without_output_flag_the_file_formats_are_used(rig: Rig, cli: Any) -> No
     assert [p.suffix for p in out.iterdir()] == [".json"]
 
 
-@pytest.mark.parametrize("names,expected", [(["JSON", "md", "html"], ["json", "markdown", "html"]), (["md", "markdown"], ["markdown"])])
+@pytest.mark.parametrize(
+    "names,expected", [(["JSON", "md", "html"], ["json", "markdown", "html"]), (["md", "markdown"], ["markdown"])]
+)
 def test_normalise_formats(names: list[str], expected: list[str]) -> None:
     assert normalise_formats(names) == expected

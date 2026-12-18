@@ -45,33 +45,82 @@ class DnssecCheck(Check):
         }  # fmt: skip
         ref = out.fact("dns:dnssec", "dns_dnssec", value, "dns")
         if not keys and not ds_records:
-            out.finding("GVA-DNS-DNSSEC-001", self.SRC, "Domain is not DNSSEC signed", Severity.LOW, [ref],
-                        remediation="Sign the zone and publish a DS record at the registrar.")
+            out.finding(
+                "GVA-DNS-DNSSEC-001",
+                self.SRC,
+                "Domain is not DNSSEC signed",
+                Severity.LOW,
+                [ref],
+                remediation="Sign the zone and publish a DS record at the registrar.",
+            )
             return
         if ds_records and not keys:
-            out.finding("GVA-DNS-DNSSEC-002", self.SRC, "DS record published but zone has no DNSKEY", Severity.HIGH, [ref],
-                        "Validating resolvers will treat the domain as bogus and fail to resolve it.", confidence=0.95)
+            out.finding(
+                "GVA-DNS-DNSSEC-002",
+                self.SRC,
+                "DS record published but zone has no DNSKEY",
+                Severity.HIGH,
+                [ref],
+                "Validating resolvers will treat the domain as bogus and fail to resolve it.",
+                confidence=0.95,
+            )
         elif ds_records and keys and not self._chain_matches(obs.domain, keys, ds_records):
-            out.finding("GVA-DNS-DNSSEC-002", self.SRC, "No DS record matches a zone DNSKEY", Severity.HIGH, [ref],
-                        "Key tag, algorithm or digest of every DS differs from the zone keys, so the chain of trust is broken.",
-                        confidence=0.95)
+            out.finding(
+                "GVA-DNS-DNSSEC-002",
+                self.SRC,
+                "No DS record matches a zone DNSKEY",
+                Severity.HIGH,
+                [ref],
+                "Key tag, algorithm or digest of every DS differs from the zone keys, so the chain of trust is broken.",
+                confidence=0.95,
+            )
         for alg in algorithms:
             if alg in FORBIDDEN_ALGORITHMS:
-                out.finding("GVA-DNS-DNSSEC-003", "RFC 8624", f"Forbidden DNSSEC algorithm {FORBIDDEN_ALGORITHMS[alg]}", Severity.MEDIUM, [ref])
+                out.finding(
+                    "GVA-DNS-DNSSEC-003",
+                    "RFC 8624",
+                    f"Forbidden DNSSEC algorithm {FORBIDDEN_ALGORITHMS[alg]}",
+                    Severity.MEDIUM,
+                    [ref],
+                )
             elif alg in DISCOURAGED_ALGORITHMS:
-                out.finding("GVA-DNS-DNSSEC-003", "RFC 8624", f"Discouraged DNSSEC algorithm {DISCOURAGED_ALGORITHMS[alg]}", Severity.LOW, [ref])
+                out.finding(
+                    "GVA-DNS-DNSSEC-003",
+                    "RFC 8624",
+                    f"Discouraged DNSSEC algorithm {DISCOURAGED_ALGORITHMS[alg]}",
+                    Severity.LOW,
+                    [ref],
+                )
         for item in (n for n in nsec3 if n):
             if item["iterations"] > 0:
                 severity = Severity.MEDIUM if item["iterations"] > 100 else Severity.LOW
-                out.finding("GVA-DNS-DNSSEC-004", "RFC 9276", f"NSEC3 uses {item['iterations']} extra iterations", severity, [ref],
-                            "RFC 9276 says iterations must be 0; extra work only helps attackers exhaust resolvers.")
+                out.finding(
+                    "GVA-DNS-DNSSEC-004",
+                    "RFC 9276",
+                    f"NSEC3 uses {item['iterations']} extra iterations",
+                    severity,
+                    [ref],
+                    "RFC 9276 says iterations must be 0; extra work only helps attackers exhaust resolvers.",
+                )
             if item["salt"]:
-                out.finding("GVA-DNS-DNSSEC-005", "RFC 9276", "NSEC3 uses a salt", Severity.INFO, [ref],
-                            "RFC 9276 recommends an empty salt.")
+                out.finding(
+                    "GVA-DNS-DNSSEC-005",
+                    "RFC 9276",
+                    "NSEC3 uses a salt",
+                    Severity.INFO,
+                    [ref],
+                    "RFC 9276 recommends an empty salt.",
+                )
         digests = {self._int(d.split()[2]) for d in ds_records if len(d.split()) >= 4}
         if digests == {1}:
-            out.finding("GVA-DNS-DNSSEC-006", "RFC 8624", "DS uses only a SHA-1 digest", Severity.LOW, [ref],
-                        remediation="Publish a SHA-256 DS as well.")
+            out.finding(
+                "GVA-DNS-DNSSEC-006",
+                "RFC 8624",
+                "DS uses only a SHA-1 digest",
+                Severity.LOW,
+                [ref],
+                remediation="Publish a SHA-256 DS as well.",
+            )
 
     @staticmethod
     def _int(text: str) -> int | None:

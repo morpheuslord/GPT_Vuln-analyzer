@@ -33,7 +33,8 @@ class ApiEvidenceBuilder:
     ) -> tuple[EvidencePack, list[DetFinding]]:
         """Facts without findings (so the blind pass sees no verdicts), plus a bounded set of body spans."""
         ambiguous = sorted(
-            f.fact_id for f in report.facts
+            f.fact_id
+            for f in report.facts
             if f.kind == "api.replay" and isinstance(f.value, dict) and f.value.get("ambiguous")
         )
         rest = [key for key in raw.untrusted_strings if key not in ambiguous]

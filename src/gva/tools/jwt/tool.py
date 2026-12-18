@@ -66,7 +66,11 @@ class JwtTool(Tool[JwtInput]):
             fid = out.fact("jwt.decode_error", "jwt.structure", raw.data["error"])
             out.warn(f"the token could not be decoded: {raw.data['error']}")
             out.finding(
-                "JWT-DECODE-ERROR", "RFC 7519 7.2", "Input is not a well-formed JWT", Severity.INFO, [fid],
+                "JWT-DECODE-ERROR",
+                "RFC 7519 7.2",
+                "Input is not a well-formed JWT",
+                Severity.INFO,
+                [fid],
                 remediation="Check that the whole compact token was copied, without quotes or line breaks.",
             )
             return out.build()

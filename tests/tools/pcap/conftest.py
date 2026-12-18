@@ -17,7 +17,9 @@ if TYPE_CHECKING:  # the builder needs Scapy; test modules that use it skip when
     from tests.fixtures.pcap.builder import PcapBuilder
 
 
-def analyse(builder: PcapBuilder, tmp_path: Path) -> tuple[CaptureAggregates, list[PayloadSample], list[CredentialHit], DeterministicReport]:
+def analyse(
+    builder: PcapBuilder, tmp_path: Path
+) -> tuple[CaptureAggregates, list[PayloadSample], list[CredentialHit], DeterministicReport]:
     agg, samples = CaptureReader(PcapInput(path=builder.write(tmp_path / "t.pcap"))).read()
     services = {c.conv_id: c.service for c in agg.conversations}
     hits = CredentialDetector().scan(samples, services)

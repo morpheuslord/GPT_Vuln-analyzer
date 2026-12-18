@@ -340,9 +340,7 @@ class BaselineStore:
         _private_dir(path.parent)
         self._conn = _duckdb().connect(str(path))
         _private_files(path)
-        self._conn.execute(
-            "CREATE TABLE IF NOT EXISTS sources (source_key VARCHAR PRIMARY KEY, created TIMESTAMP)"
-        )
+        self._conn.execute("CREATE TABLE IF NOT EXISTS sources (source_key VARCHAR PRIMARY KEY, created TIMESTAMP)")
         self._conn.execute(
             "CREATE TABLE IF NOT EXISTS baseline (source_key VARCHAR, kind VARCHAR, value VARCHAR, "
             "first_seen TIMESTAMP, last_seen TIMESTAMP, PRIMARY KEY (source_key, kind, value))"
@@ -382,7 +380,9 @@ class BaselineStore:
     def record(self, source_key: str, kind: str, values: set[str], at: datetime) -> None:
         self._kind(kind)
         moment = utc_naive(at)
-        self._conn.execute("INSERT INTO sources VALUES (?, ?) ON CONFLICT (source_key) DO NOTHING", [source_key, moment])
+        self._conn.execute(
+            "INSERT INTO sources VALUES (?, ?) ON CONFLICT (source_key) DO NOTHING", [source_key, moment]
+        )
         rows = [(source_key, kind, value[:512], moment, moment) for value in sorted(values)[: self.MAX_VALUES]]
         if rows:
             self._conn.executemany(

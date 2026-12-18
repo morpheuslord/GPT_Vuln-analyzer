@@ -77,7 +77,10 @@ class PcapTool(Tool[PcapInput]):
             data={
                 "aggregates": agg.model_dump(mode="json"),
                 "hits": [h.model_dump(mode="json") for h in hits],
-                "samples": [{"conv_id": s.conv_id, "frame": s.frame, "direction": s.direction, "hex": s.data.hex()} for s in masked],
+                "samples": [
+                    {"conv_id": s.conv_id, "frame": s.frame, "direction": s.direction, "hex": s.data.hex()}
+                    for s in masked
+                ],
             },
             untrusted_strings=untrusted,
             collected_at=datetime.now(UTC),
@@ -89,7 +92,12 @@ class PcapTool(Tool[PcapInput]):
         facts, findings = PcapChecks(agg, hits).run()
         skipped = ["whole-capture aggregates (read stopped at a safety cap or damaged data)"] if agg.truncated else []
         return DeterministicReport(
-            tool="pcap", subject=raw.subject, facts=facts, findings=findings, warnings=list(agg.warnings), checks_skipped=skipped
+            tool="pcap",
+            subject=raw.subject,
+            facts=facts,
+            findings=findings,
+            warnings=list(agg.warnings),
+            checks_skipped=skipped,
         )
 
     def evidence_pack(
@@ -150,6 +158,8 @@ class PcapTool(Tool[PcapInput]):
         out: dict[str, list[PayloadSample]] = {}
         for s in raw.data["samples"]:
             out.setdefault(s["conv_id"], []).append(
-                PayloadSample(conv_id=s["conv_id"], frame=s["frame"], direction=s["direction"], data=bytes.fromhex(s["hex"]))
+                PayloadSample(
+                    conv_id=s["conv_id"], frame=s["frame"], direction=s["direction"], data=bytes.fromhex(s["hex"])
+                )
             )
         return out

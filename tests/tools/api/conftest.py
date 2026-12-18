@@ -17,7 +17,7 @@ from gva.tools.api.models import ApiInputs, Identity
 
 sys.path.insert(0, str(Path(__file__).parents[2] / "fixtures" / "api"))
 
-from vuln_app import VulnApp  # noqa: E402
+from vuln_app import VulnApp
 
 BASE = "http://api.test"
 
@@ -75,8 +75,14 @@ def make_executor(app=None, inputs=None, spec=None, guard=None, transport=None, 
     elif transport == "default":
         transport = None  # real httpx transport, so respx can intercept it
     return ReplayExecutor(
-        guard or FakeGuard(), inputs or make_inputs(), spec, fake_resolve,
-        transport=transport, env=ENV, rps=1000.0, **kw,
+        guard or FakeGuard(),
+        inputs or make_inputs(),
+        spec,
+        fake_resolve,
+        transport=transport,
+        env=ENV,
+        rps=1000.0,
+        **kw,
     )
 
 
@@ -137,8 +143,15 @@ def gql_identities(owned=False, extra_alice_ids=()):
     from gva.tools.api.oracles import GlobalIdCodec
 
     ids = identities(owned)
-    ids[1] = ids[1].model_copy(update={"owns": {**ids[1].owns, "orders": ["1", "2", *extra_alice_ids],
-                                                "graphql": [GlobalIdCodec.encode("Order", "1")]}})
+    ids[1] = ids[1].model_copy(
+        update={
+            "owns": {
+                **ids[1].owns,
+                "orders": ["1", "2", *extra_alice_ids],
+                "graphql": [GlobalIdCodec.encode("Order", "1")],
+            }
+        }
+    )
     ids[2] = ids[2].model_copy(update={"owns": {**ids[2].owns, "graphql": [GlobalIdCodec.encode("Order", "3")]}})
     return ids
 
@@ -146,5 +159,11 @@ def gql_identities(owned=False, extra_alice_ids=()):
 def full_inputs(**kw):
     owned = kw.pop("owned", False)
     extra = kw.pop("extra_alice_ids", ())
-    return ApiInputs(base_url=BASE, spec_path=FIXTURES / "vuln_spec.yaml", graphql_path="/graphql",
-                     version_prefixes=["/v1", "/v2"], identities=gql_identities(owned, extra), **kw)
+    return ApiInputs(
+        base_url=BASE,
+        spec_path=FIXTURES / "vuln_spec.yaml",
+        graphql_path="/graphql",
+        version_prefixes=["/v1", "/v2"],
+        identities=gql_identities(owned, extra),
+        **kw,
+    )

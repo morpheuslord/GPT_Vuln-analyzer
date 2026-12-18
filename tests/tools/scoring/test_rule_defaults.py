@@ -85,7 +85,7 @@ def test_defaults_file_valid() -> None:
     [
         "this is = not toml [",
         '[generic]\nexploitation = "rumoured"\n',
-        '[generic]\nsurprise = 1\n',
+        "[generic]\nsurprise = 1\n",
         '[cwe."79"]\nautomatable = "yes"\n',
         '[cwe."CWE-79"]\ncvss4_vector = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"\n',
         '[cwe."CWE-79"]\ncvss4_vector = "CVSS:4.0/AV:Q"\n',

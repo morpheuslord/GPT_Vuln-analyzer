@@ -29,7 +29,11 @@ class LogsEvidenceBuilder:
         by_kind: dict[str, list[Fact]] = {}
         for fact in report.facts:
             by_kind.setdefault(fact.kind, []).append(fact)
-        caps = {"logs.group": self.MAX_GROUPS, "logs.template": self.MAX_TEMPLATES, "logs.suppressed_group": self.MAX_SUPPRESSED}
+        caps = {
+            "logs.group": self.MAX_GROUPS,
+            "logs.template": self.MAX_TEMPLATES,
+            "logs.suppressed_group": self.MAX_SUPPRESSED,
+        }
         facts: list[Fact] = list(by_kind.get("logs.totals", []))
         omitted = 0
         for kind, cap in caps.items():
@@ -37,13 +41,18 @@ class LogsEvidenceBuilder:
             omitted += len(by_kind.get(kind, [])) - len(chosen)
             for fact in chosen:
                 if kind == "logs.group" and isinstance(fact.value, dict):
-                    fact = fact.model_copy(update={"value": {k: v for k, v in fact.value.items() if k not in self.HIDDEN_KEYS}})
+                    fact = fact.model_copy(
+                        update={"value": {k: v for k, v in fact.value.items() if k not in self.HIDDEN_KEYS}}
+                    )
                 facts.append(fact)
         if omitted:
             facts.append(
                 Fact(
-                    fact_id="logs-more", kind="logs.overflow", subject="input",
-                    value=f"{omitted} more groups or templates; call get_group or get_template_examples", source="logs",
+                    fact_id="logs-more",
+                    kind="logs.overflow",
+                    subject="input",
+                    value=f"{omitted} more groups or templates; call get_group or get_template_examples",
+                    source="logs",
                 )  # fmt: skip
             )
         facts = [fact.model_copy(update={"subject": "input"}) for fact in facts]

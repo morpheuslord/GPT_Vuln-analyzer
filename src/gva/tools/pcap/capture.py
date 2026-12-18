@@ -284,7 +284,15 @@ class CaptureReader:
         return sport < 1024 <= dport
 
     def _conversation(
-        self, proto: str, src: str, sport: int | None, dst: str, dport: int | None, frame: int, ts: float, size: int,
+        self,
+        proto: str,
+        src: str,
+        sport: int | None,
+        dst: str,
+        dport: int | None,
+        frame: int,
+        ts: float,
+        size: int,
         flags: str = "",
     ) -> Conversation:
         ends = sorted([(src, sport or 0), (dst, dport or 0)])

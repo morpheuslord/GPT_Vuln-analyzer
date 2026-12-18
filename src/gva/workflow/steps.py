@@ -298,7 +298,6 @@ class StepExecutor:
             )
             raise ConfigError(f"bad inputs for tool {tool.spec.name!r}: {problems}") from None
 
-
     async def _collect_with_retries(
         self, step: Step, tool: Tool[Any], model: BaseModel, ctx: RunContext, result: ItemResult
     ) -> tuple[RawObservation, DeterministicReport]:

@@ -18,7 +18,9 @@ tree = SsvcTree.load()
 
 def inputs(e: str, a: str, t: str, m: str) -> SsvcInputs:
     return SsvcInputs(
-        exploitation=Exploitation(e), automatable=Automatable(a), technical_impact=TechnicalImpact(t),
+        exploitation=Exploitation(e),
+        automatable=Automatable(a),
+        technical_impact=TechnicalImpact(t),
         mission_wellbeing=MissionWellbeing(m),
     )
 

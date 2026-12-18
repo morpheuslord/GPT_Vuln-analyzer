@@ -86,8 +86,15 @@ def worst_jwt() -> list[DeterministicReport]:
     far, past = int((NOW + timedelta(days=4000)).timestamp()), int((NOW - timedelta(days=1)).timestamp())
     tokens = [
         make_token(
-            {"alg": "none", "kid": "../../etc/passwd", "jku": "http://keys.test/j", "x5u": "http://x.test/c",
-             "jwk": {"kty": "RSA"}, "crit": ["alg"], "zip": "DEF"},
+            {
+                "alg": "none",
+                "kid": "../../etc/passwd",
+                "jku": "http://keys.test/j",
+                "x5u": "http://x.test/c",
+                "jwk": {"kty": "RSA"},
+                "crit": ["alg"],
+                "zip": "DEF",
+            },
             {"password": "x", "exp": "never", "nbf": far, "iat": far},
             sig="AAAA",
         ),  # fmt: skip

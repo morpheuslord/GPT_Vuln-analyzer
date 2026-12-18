@@ -157,7 +157,6 @@ async def test_nvd_empty_first_load_is_an_error(client, store) -> None:  # type:
         await NvdLoader(client, api_key="", sleep=Sleeper()).update(store)
 
 
-
 @respx.mock
 async def test_nvd_page_cap_stops_endless_paging(client, store, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setattr(nvd_module, "MAX_PAGES", 1)

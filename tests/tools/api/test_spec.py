@@ -30,12 +30,19 @@ def test_parses_openapi3_operations_and_params():
 
 def test_parses_swagger2():
     doc = {
-        "swagger": "2.0", "host": "x.test", "basePath": "/v1", "schemes": ["https"],
+        "swagger": "2.0",
+        "host": "x.test",
+        "basePath": "/v1",
+        "schemes": ["https"],
         "securityDefinitions": {"k": {"type": "apiKey"}},
-        "paths": {"/a/{id}": {"get": {
-            "parameters": [{"name": "id", "in": "path"}],
-            "responses": {"200": {"schema": {"type": "object"}}},
-        }}},
+        "paths": {
+            "/a/{id}": {
+                "get": {
+                    "parameters": [{"name": "id", "in": "path"}],
+                    "responses": {"200": {"schema": {"type": "object"}}},
+                }
+            }
+        },
     }
     spec = parse(json.dumps(doc))
     assert spec.servers == ["https://x.test/v1"]
@@ -62,8 +69,11 @@ def _json_content(ref):
 def test_circular_ref_terminates():
     node = {"type": "object", "properties": {"next": {"$ref": "#/components/schemas/N"}}}
     responses = {"200": _json_content("#/components/schemas/N")}
-    doc = {"openapi": "3.0.0", "paths": {"/a": {"get": {"responses": responses}}},
-           "components": {"schemas": {"N": node}}}
+    doc = {
+        "openapi": "3.0.0",
+        "paths": {"/a": {"get": {"responses": responses}}},
+        "components": {"schemas": {"N": node}},
+    }
     spec = parse(json.dumps(doc))
     assert "x-circular" in json.dumps(spec.operations[0].response_schemas)
 
@@ -108,13 +118,19 @@ def test_credential_op_flagged_in_spec():
 
 
 def test_graphql_introspection_types_and_queries():
-    data = {"data": {"__schema": {
-        "queryType": {"name": "Query"}, "mutationType": {"name": "Mutation"},
-        "types": [
-            {"name": "Query", "kind": "OBJECT", "fields": [{"name": "node"}, {"name": "orders"}]},
-            {"name": "Mutation", "kind": "OBJECT", "fields": [{"name": "login"}]},
-            {"name": "Order", "kind": "OBJECT", "fields": [{"name": "id"}, {"name": "item"}]},
-        ]}}}
+    data = {
+        "data": {
+            "__schema": {
+                "queryType": {"name": "Query"},
+                "mutationType": {"name": "Mutation"},
+                "types": [
+                    {"name": "Query", "kind": "OBJECT", "fields": [{"name": "node"}, {"name": "orders"}]},
+                    {"name": "Mutation", "kind": "OBJECT", "fields": [{"name": "login"}]},
+                    {"name": "Order", "kind": "OBJECT", "fields": [{"name": "id"}, {"name": "item"}]},
+                ],
+            }
+        }
+    }
     spec = SpecParser().from_introspection(data)
     assert spec.kind == "graphql"
     assert {o.op_id for o in spec.operations} == {"query.node", "query.orders", "mutation.login"}
@@ -134,8 +150,9 @@ def test_hostile_descriptions_do_not_break_parse():
 
 
 LEAVES = st.none() | st.booleans() | st.integers() | st.text(max_size=8)
-TREES = st.recursive(LEAVES, lambda c: st.lists(c, max_size=3) | st.dictionaries(st.text(max_size=8), c, max_size=3),
-                     max_leaves=10)
+TREES = st.recursive(
+    LEAVES, lambda c: st.lists(c, max_size=3) | st.dictionaries(st.text(max_size=8), c, max_size=3), max_leaves=10
+)
 
 
 @given(st.dictionaries(st.text(max_size=8), TREES, max_size=6))
@@ -149,12 +166,20 @@ def test_property_parse_never_crashes(data):
 def test_ref_expansion_bomb_rejected():
     # Ten schemas, each pointing at the next one twenty times: far beyond any budget if expanded naively,
     # and still millions of nodes inside the $ref depth cap.
-    schemas = {f"S{i}": {"type": "object", "properties": {f"p{j}": {"$ref": f"#/components/schemas/S{i + 1}"}
-                                                          for j in range(20)}} for i in range(10)}
+    schemas = {
+        f"S{i}": {
+            "type": "object",
+            "properties": {f"p{j}": {"$ref": f"#/components/schemas/S{i + 1}"} for j in range(20)},
+        }
+        for i in range(10)
+    }
     schemas["S10"] = {"type": "string"}
     content = {"application/json": {"schema": {"$ref": "#/components/schemas/S0"}}}
-    doc = {"openapi": "3.0.0", "components": {"schemas": schemas},
-           "paths": {"/a": {"get": {"responses": {"200": {"content": content}}}}}}
+    doc = {
+        "openapi": "3.0.0",
+        "components": {"schemas": schemas},
+        "paths": {"/a": {"get": {"responses": {"200": {"content": content}}}}},
+    }
     with pytest.raises(ConfigError, match="expansion"):
         parse(json.dumps(doc))
 

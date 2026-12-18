@@ -11,10 +11,15 @@ from gva.workflow.schema import Step
 from gva.workflow.steps import ConcurrencyLimits, StepExecutor
 from tests.workflow.fakes import FakeGuard, FakeRegistry, ListerTool, ProbeTool, SlowTool
 
-CTX = {"inputs": {"domain": "example.com", "on": "false"}, "steps": {"subs": {"output": {"hosts": ["a.example.com", "b.example.com"]}}}}
+CTX = {
+    "inputs": {"domain": "example.com", "on": "false"},
+    "steps": {"subs": {"output": {"hosts": ["a.example.com", "b.example.com"]}}},
+}
 
 
-def make_executor(make_context: Any, limits: ConcurrencyLimits | None = None, guard: FakeGuard | None = None, **kw: Any) -> StepExecutor:
+def make_executor(
+    make_context: Any, limits: ConcurrencyLimits | None = None, guard: FakeGuard | None = None, **kw: Any
+) -> StepExecutor:
     sleeps: list[float] = []
 
     async def no_sleep(seconds: float) -> None:
@@ -45,7 +50,12 @@ async def test_single_invocation(make_context: Any) -> None:
 
 @pytest.mark.parametrize(
     "when,runs",
-    [("${{ inputs.domain }}", True), ("${{ inputs.on }}", False), ("${{ steps.ghost.output }}", False), ("inputs.domain", True)],
+    [
+        ("${{ inputs.domain }}", True),
+        ("${{ inputs.on }}", False),
+        ("${{ steps.ghost.output }}", False),
+        ("inputs.domain", True),
+    ],
 )
 async def test_when(make_context: Any, when: str, runs: bool) -> None:
     res = await make_executor(make_context).execute(step(when=when), CTX)
@@ -62,7 +72,9 @@ async def test_fan_out_keeps_order(make_context: Any) -> None:
 
 @pytest.mark.parametrize("value", [None, []])
 async def test_empty_or_null_list_is_ok_and_empty(make_context: Any, value: Any) -> None:
-    res = await make_executor(make_context).execute(step(for_each=value if value is not None else "${{ steps.ghost.output }}"), CTX)
+    res = await make_executor(make_context).execute(
+        step(for_each=value if value is not None else "${{ steps.ghost.output }}"), CTX
+    )
     assert res.status == "ok" and res.output == [] and ProbeTool.tracker.calls == []
 
 
@@ -75,7 +87,11 @@ async def test_non_list_for_each_is_config_error(make_context: Any, expr: str) -
 async def test_out_of_scope_item_is_refused_others_run(make_context: Any) -> None:
     guard = FakeGuard(None, allowed={"a.example.com"})
     res = await make_executor(make_context, guard=guard).execute(
-        step(for_each=["a.example.com", "evil.org", "a.example.com"], continue_on_error=True, **{"with": {"host": "${{ item }}"}}),
+        step(
+            for_each=["a.example.com", "evil.org", "a.example.com"],
+            continue_on_error=True,
+            **{"with": {"host": "${{ item }}"}},
+        ),
         CTX,
     )
     assert res.status == "ok"
@@ -118,7 +134,9 @@ async def test_retry_succeeds_on_third_attempt_with_backoff(make_context: Any) -
 
 
 async def test_retries_exhausted_fails(make_context: Any) -> None:
-    res = await make_executor(make_context).execute(step(tool="flaky", retries=1, **{"with": {"domain": "example.com"}}), CTX)
+    res = await make_executor(make_context).execute(
+        step(tool="flaky", retries=1, **{"with": {"domain": "example.com"}}), CTX
+    )
     assert res.status == "failed" and "boom" in str(res.errors[0]) and res.items[0].attempts == 2
 
 
@@ -163,7 +181,8 @@ async def test_five_thousand_passive_items_complete(make_context: Any) -> None:
     ListerTool.hosts = ["x"]
     ex = make_executor(make_context, limits=ConcurrencyLimits(50))
     res = await ex.execute(
-        step(tool="lister", for_each=[f"d{i}.example.com" for i in range(5000)], **{"with": {"domain": "${{ item }}"}}), CTX
+        step(tool="lister", for_each=[f"d{i}.example.com" for i in range(5000)], **{"with": {"domain": "${{ item }}"}}),
+        CTX,
     )
     assert res.status == "ok" and len(res.output) == 5000
 
@@ -256,9 +275,7 @@ def test_host_budget_counts_distinct_targets_across_steps() -> None:
 
 async def test_run_level_budget_applies_inside_a_fan_out(make_context: Any) -> None:
     ex = make_executor(make_context, max_items=2, guard=FakeGuard(None))
-    res = await ex.execute(
-        step(for_each=["a.example.com", "b.example.com"], **{"with": {"host": "${{ item }}"}}), CTX
-    )
+    res = await ex.execute(step(for_each=["a.example.com", "b.example.com"], **{"with": {"host": "${{ item }}"}}), CTX)
     assert res.status == "ok"
     more = await ex.execute(step(for_each=["c.example.com"], **{"with": {"host": "${{ item }}"}}), CTX)
     assert more.status == "failed" and isinstance(more.errors[0], ScopeViolation)

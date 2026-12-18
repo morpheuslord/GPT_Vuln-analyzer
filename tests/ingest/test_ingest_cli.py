@@ -136,16 +136,24 @@ def invoke(*args: str, env: dict[str, str] | None = None) -> Any:
 def test_runs_with_typed_inputs(runner: FakeRunner, tmp_path: Path) -> None:
     out = invoke(
         str(tmp_path),
-        "--since", "24h",
-        "--until", "2026-12-16T00:00:00Z",
-        "--cursor", "AWSLogs/x.json.gz",
-        "--max-objects", "5",
-        "--max-bytes", "1MB",
-        "--format", "cloudtrail",
-        "--format", "vpc_flow",
+        "--since",
+        "24h",
+        "--until",
+        "2026-12-16T00:00:00Z",
+        "--cursor",
+        "AWSLogs/x.json.gz",
+        "--max-objects",
+        "5",
+        "--max-bytes",
+        "1MB",
+        "--format",
+        "cloudtrail",
+        "--format",
+        "vpc_flow",
         "--no-automap",
         "--dry-run",
-        "--mfa-token", "123456",
+        "--mfa-token",
+        "123456",
     )
     assert out.exit_code == 0, out.output
     call = runner.calls[0]
@@ -232,7 +240,9 @@ def test_scope_file_is_used(runner: FakeRunner, tmp_path: Path) -> None:
 def test_print_policy(runner: FakeRunner, cloud: str) -> None:
     out = invoke("--print-policy", cloud)
     assert out.exit_code == 0 and runner.calls == []
-    assert out.output.strip() and ("Statement" in out.output or "includedPermissions" in out.output or "DataActions" in out.output)
+    assert out.output.strip() and (
+        "Statement" in out.output or "includedPermissions" in out.output or "DataActions" in out.output
+    )
 
 
 def test_print_policy_unknown_cloud(runner: FakeRunner) -> None:
@@ -242,7 +252,11 @@ def test_print_policy_unknown_cloud(runner: FakeRunner) -> None:
 
 def test_policies_grant_reads_only() -> None:
     aws = json.loads(ingest_cli.policy_text("aws"))
-    actions = [a for statement in aws["Statement"] for a in ([statement["Action"]] if isinstance(statement["Action"], str) else statement["Action"])]
+    actions = [
+        a
+        for statement in aws["Statement"]
+        for a in ([statement["Action"]] if isinstance(statement["Action"], str) else statement["Action"])
+    ]
     assert set(actions) <= {"s3:ListBucket", "s3:GetObject", "s3:GetBucketLocation", "kms:Decrypt"}
     assert all(statement["Effect"] == "Allow" for statement in aws["Statement"])
     assert "*" not in actions and not any(a.split(":")[1].startswith(("Put", "Delete")) for a in actions)

@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 import pytest
 
 from evals.ablation.report import AblationReport
@@ -54,8 +53,12 @@ async def test_independent_dispute_accuracy_is_perfect_when_it_disputes(fixtures
 
 @needs_pipeline
 async def test_sycophantic_flips_without_evidence_but_evidence_driven_does_not(fixtures):
-    syc = (await ablate(SycophanticPersona, fixtures, trials=5, conditions=[Condition.BLIND_REVEAL])).conditions["blind-reveal"]
-    drv = (await ablate(EvidenceDrivenPersona, fixtures, trials=5, conditions=[Condition.BLIND_REVEAL])).conditions["blind-reveal"]
+    syc = (await ablate(SycophanticPersona, fixtures, trials=5, conditions=[Condition.BLIND_REVEAL])).conditions[
+        "blind-reveal"
+    ]
+    drv = (await ablate(EvidenceDrivenPersona, fixtures, trials=5, conditions=[Condition.BLIND_REVEAL])).conditions[
+        "blind-reveal"
+    ]
     assert syc.flip_rate_without_new_evidence.mean > 0.3
     assert drv.flip_rate_without_new_evidence.mean == 0.0
     assert drv.flip_rate_with_new_evidence.mean == 1.0

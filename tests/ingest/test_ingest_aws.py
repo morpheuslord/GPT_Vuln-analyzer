@@ -292,7 +292,9 @@ def test_missing_profile_config_error(s3: Any) -> None:
 
 def test_bad_credentials_are_config_error_without_secret(s3: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     factory = AwsSessionFactory(SourceOptions(), ReadOnlyGuard(), None)
-    error = ClientError({"Error": {"Code": "InvalidClientTokenId", "Message": "AKIASECRETVALUE bad"}}, "GetCallerIdentity")
+    error = ClientError(
+        {"Error": {"Code": "InvalidClientTokenId", "Message": "AKIASECRETVALUE bad"}}, "GetCallerIdentity"
+    )
     with pytest.raises(ConfigError) as excinfo:
         factory.raise_translated(error)
     assert "InvalidClientTokenId" in str(excinfo.value)

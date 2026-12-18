@@ -37,7 +37,7 @@ class PcapBuilder:
 
     def tcp_session(
         self, src: str, dst: str, sport: int, dport: int, c2s: bytes = b"", s2c: bytes = b""
-    ) -> "PcapBuilder":
+    ) -> PcapBuilder:
         self.tcp_packet(src, dst, sport, dport, flags="S")
         self.tcp_packet(dst, src, dport, sport, flags="SA")
         if c2s:
@@ -47,21 +47,24 @@ class PcapBuilder:
         self.tcp_packet(src, dst, sport, dport, flags="FA")
         return self
 
-    def udp(self, src: str, dst: str, sport: int, dport: int, payload: bytes = b"") -> "PcapBuilder":
+    def udp(self, src: str, dst: str, sport: int, dport: int, payload: bytes = b"") -> PcapBuilder:
         self._add(Ether() / IP(src=src, dst=dst) / UDP(sport=sport, dport=dport) / Raw(payload))
         return self
 
-    def dns_query(self, src: str, name: str, resolver: str = "10.0.0.53", qtype: str = "A") -> "PcapBuilder":
+    def dns_query(self, src: str, name: str, resolver: str = "10.0.0.53", qtype: str = "A") -> PcapBuilder:
         self._add(
-            Ether() / IP(src=src, dst=resolver) / UDP(sport=40000, dport=53) / DNS(rd=1, qd=DNSQR(qname=name, qtype=qtype))
+            Ether()
+            / IP(src=src, dst=resolver)
+            / UDP(sport=40000, dport=53)
+            / DNS(rd=1, qd=DNSQR(qname=name, qtype=qtype))
         )
         return self
 
-    def arp(self, op: int, psrc: str, hwsrc: str, pdst: str) -> "PcapBuilder":
+    def arp(self, op: int, psrc: str, hwsrc: str, pdst: str) -> PcapBuilder:
         self._add(Ether(src=hwsrc) / ARP(op=op, psrc=psrc, hwsrc=hwsrc, pdst=pdst))
         return self
 
-    def eapol(self) -> "PcapBuilder":
+    def eapol(self) -> PcapBuilder:
         self._add(Ether(type=0x888E) / EAPOL())
         return self
 

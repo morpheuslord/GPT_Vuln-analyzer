@@ -50,7 +50,9 @@ async def test_independent_steps_overlap(rig: Rig) -> None:
 
 
 async def test_concurrency_setting_limits_overlap(rig: Rig) -> None:
-    wf = rig.workflow([{"id": f"s{i}", "tool": "lister", "with": {"domain": "example.com"}} for i in range(5)], concurrency=2)
+    wf = rig.workflow(
+        [{"id": f"s{i}", "tool": "lister", "with": {"domain": "example.com"}} for i in range(5)], concurrency=2
+    )
     await rig.engine().run(wf)
     assert ListerTool.tracker.peak == 2
 
@@ -132,7 +134,9 @@ async def test_active_tool_without_primary_field_is_refused(rig: Rig) -> None:
 
 async def test_scope_violation_mid_fan_out_stops_run_with_usage(rig: Rig) -> None:
     rig.allowed = {"ok.example.com"}
-    wf = rig.workflow([{"id": "a", "tool": "probe", "for_each": ["ok.example.com", "evil.org"], "with": {"host": "${{ item }}"}}])
+    wf = rig.workflow(
+        [{"id": "a", "tool": "probe", "for_each": ["ok.example.com", "evil.org"], "with": {"host": "${{ item }}"}}]
+    )
     outcome = await rig.engine().run_detailed(wf)
     assert outcome.exit_code == ExitCode.USAGE
 
@@ -185,16 +189,23 @@ async def test_diff_against_none_gates_on_everything_and_has_no_diff(rig: Rig) -
 
 
 async def test_reports_written_and_empty_run_is_ok(rig: Rig) -> None:
-    wf = rig.workflow([{"id": "a", "tool": "lister", "with": {"domain": "example.com"}}], report={"formats": ["json", "sarif", "json"]})
+    wf = rig.workflow(
+        [{"id": "a", "tool": "lister", "with": {"domain": "example.com"}}],
+        report={"formats": ["json", "sarif", "json"]},
+    )
     outcome = await rig.engine().run_detailed(wf)
-    assert [p.suffix for p in outcome.report_paths] == [".json", ".sarif"] and all(p.exists() for p in outcome.report_paths)
+    assert [p.suffix for p in outcome.report_paths] == [".json", ".sarif"] and all(
+        p.exists() for p in outcome.report_paths
+    )
     assert outcome.exit_code == ExitCode.OK
 
 
 async def test_unwritable_report_dir_raises_config_error_and_records_nothing(rig: Rig, tmp_path: Path) -> None:
     blocker = tmp_path / "file"
     blocker.write_text("x")
-    wf = rig.workflow([{"id": "a", "tool": "lister", "with": {"domain": "example.com"}}], report={"out_dir": str(blocker / "out")})
+    wf = rig.workflow(
+        [{"id": "a", "tool": "lister", "with": {"domain": "example.com"}}], report={"out_dir": str(blocker / "out")}
+    )
     with pytest.raises(ConfigError):
         await rig.engine().run(wf)
     assert not any(db.runs for db in rig.dbs.values())
@@ -322,7 +333,13 @@ async def test_expressions_only_see_steps_they_depend_on(rig: Rig) -> None:
         [
             {"id": "a", "tool": "lister", "with": {"domain": "example.com"}},
             {"id": "x", "tool": "lister", "with": {"domain": "example.com"}},
-            {"id": "c", "tool": "lister", "needs": ["x"], "when": "${{ values(@)[?a] }}", "with": {"domain": "example.com"}},
+            {
+                "id": "c",
+                "tool": "lister",
+                "needs": ["x"],
+                "when": "${{ values(@)[?a] }}",
+                "with": {"domain": "example.com"},
+            },
         ],
         concurrency=1,
     )

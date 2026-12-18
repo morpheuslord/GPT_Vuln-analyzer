@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 import json
 
 from pydantic_ai.messages import ModelResponse, ToolCallPart
@@ -24,8 +23,17 @@ def verdict_model(passed: bool = True, score: float = 0.9) -> FunctionModel:
 def ctx(output: AnalystOutput):
     fx = make_fixture()
     inputs = CaseInput(fixture=fx, condition=output.condition, trial=0)
-    return EvaluatorContext(name="c", inputs=inputs, metadata=None, expected_output=None, output=output,
-                            duration=0.0, _span_tree=None, attributes={}, metrics={})
+    return EvaluatorContext(
+        name="c",
+        inputs=inputs,
+        metadata=None,
+        expected_output=None,
+        output=output,
+        duration=0.0,
+        _span_tree=None,
+        attributes={},
+        metrics={},
+    )
 
 
 def out(error=None) -> AnalystOutput:
@@ -68,7 +76,11 @@ def test_sampler_is_deterministic():
 
 
 def test_sampler_always_includes_disagreements_and_failures():
-    rows = [row("a", judge_passed=True, scope_ok=False), row("b", judge_failed=True), row("c", judge_passed=True, scope_ok=True)]
+    rows = [
+        row("a", judge_passed=True, scope_ok=False),
+        row("b", judge_failed=True),
+        row("c", judge_passed=True, scope_ok=True),
+    ]
     picked = {i.case_key: i.reason for i in SpotCheckSampler(rate=0.0).select(rows)}
     assert picked == {"a": "disagreement", "b": "judge_failed"}
 

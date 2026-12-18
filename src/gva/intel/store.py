@@ -151,7 +151,7 @@ class IntelStore:
         if replace_all:
             self.conn.execute(f"DELETE FROM {table}")  # noqa: S608
         marks = ",".join("?" for _ in columns)
-        sql = f"INSERT OR REPLACE INTO {table}({','.join(columns)}) VALUES({marks})"  # noqa: S608
+        sql = f"INSERT OR REPLACE INTO {table}({','.join(columns)}) VALUES({marks})"
         cur = self.conn.executemany(sql, rows)
         return max(cur.rowcount, 0)
 

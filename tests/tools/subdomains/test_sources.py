@@ -98,7 +98,13 @@ async def test_permutations_deterministic_valid_and_capped():
     seeds = ["api.example.com", "web2.example.com", "x.eu.example.com", "bad..example.com"]
     first = names(await PermutationSource(seeds).names(D))
     assert first == names(await PermutationSource(seeds).names(D))
-    assert {"api-dev.example.com", "dev-api.example.com", "web1.example.com", "web3.example.com", "x-qa.eu.example.com"} <= set(first)
+    assert {
+        "api-dev.example.com",
+        "dev-api.example.com",
+        "web1.example.com",
+        "web3.example.com",
+        "x-qa.eu.example.com",
+    } <= set(first)
     assert "api.example.com" not in first
     assert len(names(await PermutationSource(seeds, limit=5).names(D))) <= 5
     assert (await PermutationSource([]).names(D)).candidates == []

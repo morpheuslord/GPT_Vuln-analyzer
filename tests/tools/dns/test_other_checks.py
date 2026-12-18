@@ -58,28 +58,60 @@ class TestDnssec:
 
     def test_sha1_only_ds(self):
         k = dnskey()
-        assert "GVA-DNS-DNSSEC-006" in rule_ids(build(records={"DNSKEY": [k], "DS": [ds_for("example.com", k, "SHA1")]}))
+        assert "GVA-DNS-DNSSEC-006" in rule_ids(
+            build(records={"DNSKEY": [k], "DS": [ds_for("example.com", k, "SHA1")]})
+        )
 
     def test_failed_queries_warn_instead_of_claiming_unsigned(self):
         r = report(build(statuses={"DNSKEY": "timeout"}))
         assert "GVA-DNS-DNSSEC-001" not in [f.rule_id for f in r.findings] and r.warnings
 
     def test_garbage_records_never_crash(self):
-        report(build(records={"DNSKEY": ["", "x", "257 3 13", "a b c d"], "DS": ["", "q", "1 2 3"], "NSEC3PARAM": ["", "x y z"]}))
+        report(
+            build(
+                records={
+                    "DNSKEY": ["", "x", "257 3 13", "a b c d"],
+                    "DS": ["", "q", "1 2 3"],
+                    "NSEC3PARAM": ["", "x y z"],
+                }
+            )
+        )
 
 
 class TestZoneTransfer:
     def test_allowed_is_high_and_count_comes_from_code(self):
-        r = report(build(axfr_attempted=True, axfr=[
-            {"ns": "ns1.example.com", "ip": "192.0.2.1", "status": "allowed", "record_count": 42, "truncated": False},
-            {"ns": "ns2.example.com", "ip": "192.0.2.2", "status": "refused", "record_count": 0, "truncated": False},
-        ]))
+        r = report(
+            build(
+                axfr_attempted=True,
+                axfr=[
+                    {
+                        "ns": "ns1.example.com",
+                        "ip": "192.0.2.1",
+                        "status": "allowed",
+                        "record_count": 42,
+                        "truncated": False,
+                    },
+                    {
+                        "ns": "ns2.example.com",
+                        "ip": "192.0.2.2",
+                        "status": "refused",
+                        "record_count": 0,
+                        "truncated": False,
+                    },
+                ],
+            )
+        )
         hits = [f for f in r.findings if f.rule_id == "GVA-DNS-AXFR-001"]
         assert len(hits) == 1 and hits[0].severity == Severity.HIGH and "42" in hits[0].description
         assert len([f for f in r.facts if f.kind == "dns_axfr"]) == 2
 
     def test_refused_timeout_and_error_are_not_findings(self):
-        r = report(build(axfr_attempted=True, axfr=[{"ns": "n", "ip": "1.1.1.1", "status": s} for s in ("refused", "timeout", "error")]))
+        r = report(
+            build(
+                axfr_attempted=True,
+                axfr=[{"ns": "n", "ip": "1.1.1.1", "status": s} for s in ("refused", "timeout", "error")],
+            )
+        )
         assert not [f for f in r.findings if "AXFR" in f.rule_id]
 
     def test_not_attempted_is_skipped(self):
@@ -88,28 +120,49 @@ class TestZoneTransfer:
 
 class TestDelegation:
     def test_lame_and_unresolvable(self):
-        obs = build(records={"NS": ["ns1.example.com", "ns2.example.com"]},
-                    ns_addresses={"ns1.example.com": ["192.0.2.1"], "ns2.example.com": []},
-                    ns_authoritative={"ns1.example.com": True})
+        obs = build(
+            records={"NS": ["ns1.example.com", "ns2.example.com"]},
+            ns_addresses={"ns1.example.com": ["192.0.2.1"], "ns2.example.com": []},
+            ns_authoritative={"ns1.example.com": True},
+        )
         assert "GVA-DNS-DELEG-001" in rule_ids(obs)
-        lame = build(records={"NS": ["ns1.example.com"]}, ns_addresses={"ns1.example.com": ["192.0.2.1"]}, ns_authoritative={"ns1.example.com": False})
+        lame = build(
+            records={"NS": ["ns1.example.com"]},
+            ns_addresses={"ns1.example.com": ["192.0.2.1"]},
+            ns_authoritative={"ns1.example.com": False},
+        )
         assert "GVA-DNS-DELEG-001" in rule_ids(lame)
 
     def test_healthy_diverse_set(self):
-        obs = build(records={"NS": ["a.example.com", "b.example.com"]},
-                    ns_addresses={"a.example.com": ["192.0.2.1"], "b.example.com": ["198.51.100.1"]},
-                    ns_authoritative={"a.example.com": True, "b.example.com": True})
+        obs = build(
+            records={"NS": ["a.example.com", "b.example.com"]},
+            ns_addresses={"a.example.com": ["192.0.2.1"], "b.example.com": ["198.51.100.1"]},
+            ns_authoritative={"a.example.com": True, "b.example.com": True},
+        )
         assert not [i for i in rule_ids(obs) if "DELEG" in i]
 
     def test_single_ns_and_same_slash24(self):
-        assert "GVA-DNS-DELEG-002" in rule_ids(build(records={"NS": ["a.example.com"]}, ns_addresses={"a.example.com": ["192.0.2.1"]}, ns_authoritative={"a.example.com": True}))
-        same = build(records={"NS": ["a.example.com", "b.example.com"]},
-                     ns_addresses={"a.example.com": ["192.0.2.1"], "b.example.com": ["192.0.2.9"]},
-                     ns_authoritative={"a.example.com": True, "b.example.com": True})
+        assert "GVA-DNS-DELEG-002" in rule_ids(
+            build(
+                records={"NS": ["a.example.com"]},
+                ns_addresses={"a.example.com": ["192.0.2.1"]},
+                ns_authoritative={"a.example.com": True},
+            )
+        )
+        same = build(
+            records={"NS": ["a.example.com", "b.example.com"]},
+            ns_addresses={"a.example.com": ["192.0.2.1"], "b.example.com": ["192.0.2.9"]},
+            ns_authoritative={"a.example.com": True, "b.example.com": True},
+        )
         assert "GVA-DNS-DELEG-002" in rule_ids(same)
 
     def test_ns_cname_and_ipv6_only(self):
-        obs = build(records={"NS": ["a.example.com"]}, ns_addresses={"a.example.com": ["2001:db8::1"]}, ns_authoritative={"a.example.com": True}, ns_cname=["a.example.com"])
+        obs = build(
+            records={"NS": ["a.example.com"]},
+            ns_addresses={"a.example.com": ["2001:db8::1"]},
+            ns_authoritative={"a.example.com": True},
+            ns_cname=["a.example.com"],
+        )
         assert "GVA-DNS-DELEG-003" in rule_ids(obs)
 
     def test_no_ns_no_findings(self):
@@ -149,7 +202,10 @@ class TestSpfCheck:
         assert next(x for x in r.facts if x.fact_id == "dns:spf").value["lookups"] == 11
 
     def test_multiple_records_stops_further_grading(self):
-        obs = build(records={"TXT": ["v=spf1 -all", "v=spf1 +all"]}, spf={"txt": {"example.com": ["v=spf1 -all", "v=spf1 +all"]}})
+        obs = build(
+            records={"TXT": ["v=spf1 -all", "v=spf1 +all"]},
+            spf={"txt": {"example.com": ["v=spf1 -all", "v=spf1 +all"]}},
+        )
         ids = rule_ids(obs)
         assert "GVA-DNS-SPF-002" in ids and "GVA-DNS-SPF-005" not in ids
 

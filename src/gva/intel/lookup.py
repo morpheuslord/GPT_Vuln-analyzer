@@ -149,7 +149,9 @@ class LocalIntel:
 
     def snapshot_age_days(self) -> float | None:
         rows = self._run(
-            lambda c: c.execute("SELECT value FROM meta WHERE key LIKE ? ESCAPE '\\'", (f"%\\{self.FETCHED_SUFFIX}",)).fetchall()
+            lambda c: c.execute(
+                "SELECT value FROM meta WHERE key LIKE ? ESCAPE '\\'", (f"%\\{self.FETCHED_SUFFIX}",)
+            ).fetchall()
         )
         stamps: list[float] = []
         for (value,) in rows:

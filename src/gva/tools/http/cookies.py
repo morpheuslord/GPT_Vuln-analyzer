@@ -66,53 +66,96 @@ class CookieAuditor:
         refs = [fid]
         if not name:
             self.out.finding(
-                "HTTP-COOKIE-MALFORMED", "RFC 6265bis 5.2", "Set-Cookie has no name", Severity.LOW, refs,
+                "HTTP-COOKIE-MALFORMED",
+                "RFC 6265bis 5.2",
+                "Set-Cookie has no name",
+                Severity.LOW,
+                refs,
                 remediation="Send cookies as name=value pairs with a non-empty name.",
             )
         if https and not secure:
             self.out.finding(
-                "HTTP-COOKIE-SECURE", "RFC 6265bis 4.1.2.5", f"{label} lacks the Secure flag".capitalize(), high, refs,
-                remediation="Add the Secure attribute so the cookie is only sent over HTTPS.", cwe="CWE-614",
+                "HTTP-COOKIE-SECURE",
+                "RFC 6265bis 4.1.2.5",
+                f"{label} lacks the Secure flag".capitalize(),
+                high,
+                refs,
+                remediation="Add the Secure attribute so the cookie is only sent over HTTPS.",
+                cwe="CWE-614",
             )
         if not httponly:
             self.out.finding(
-                "HTTP-COOKIE-HTTPONLY", "RFC 6265bis 4.1.2.6", f"{label} lacks the HttpOnly flag".capitalize(), high,
-                refs, remediation="Add the HttpOnly attribute so scripts cannot read the cookie.", cwe="CWE-1004",
+                "HTTP-COOKIE-HTTPONLY",
+                "RFC 6265bis 4.1.2.6",
+                f"{label} lacks the HttpOnly flag".capitalize(),
+                high,
+                refs,
+                remediation="Add the HttpOnly attribute so scripts cannot read the cookie.",
+                cwe="CWE-1004",
             )
         if samesite is None:
             self.out.finding(
-                "HTTP-COOKIE-SAMESITE", "RFC 6265bis 4.1.2.7", f"{label} has no SameSite attribute".capitalize(),
-                Severity.LOW, refs, remediation="Add SameSite=Lax, or Strict where the flow allows it.", cwe="CWE-1275",
+                "HTTP-COOKIE-SAMESITE",
+                "RFC 6265bis 4.1.2.7",
+                f"{label} has no SameSite attribute".capitalize(),
+                Severity.LOW,
+                refs,
+                remediation="Add SameSite=Lax, or Strict where the flow allows it.",
+                cwe="CWE-1275",
             )
         elif samesite == "none" and not secure:
             self.out.finding(
-                "HTTP-COOKIE-SAMESITE-NONE", "RFC 6265bis 4.1.2.7", "SameSite=None without Secure",
-                Severity.MEDIUM, refs, remediation="Add Secure to SameSite=None cookies, or use SameSite=Lax.",
+                "HTTP-COOKIE-SAMESITE-NONE",
+                "RFC 6265bis 4.1.2.7",
+                "SameSite=None without Secure",
+                Severity.MEDIUM,
+                refs,
+                remediation="Add Secure to SameSite=None cookies, or use SameSite=Lax.",
             )
         if prefix == "__secure-" and not secure:
             self.out.finding(
-                "HTTP-COOKIE-PREFIX", "RFC 6265bis 4.1.3", "__Secure- cookie without the Secure flag", Severity.MEDIUM,
-                refs, remediation="Add Secure, or drop the __Secure- prefix.",
+                "HTTP-COOKIE-PREFIX",
+                "RFC 6265bis 4.1.3",
+                "__Secure- cookie without the Secure flag",
+                Severity.MEDIUM,
+                refs,
+                remediation="Add Secure, or drop the __Secure- prefix.",
             )
         if prefix == "__host-" and not (secure and "domain" not in attrs and attrs.get("path") == "/"):
             self.out.finding(
-                "HTTP-COOKIE-PREFIX", "RFC 6265bis 4.1.3", "__Host- cookie breaks the prefix rules", Severity.MEDIUM,
-                refs, remediation="__Host- cookies need Secure, Path=/ and no Domain attribute.",
+                "HTTP-COOKIE-PREFIX",
+                "RFC 6265bis 4.1.3",
+                "__Host- cookie breaks the prefix rules",
+                Severity.MEDIUM,
+                refs,
+                remediation="__Host- cookies need Secure, Path=/ and no Domain attribute.",
             )
         if session and self._long_lived(attrs):
             self.out.finding(
-                "HTTP-COOKIE-LONGLIVED", "OWASP Session Management", "Session-like cookie lives longer than 30 days",
-                Severity.LOW, refs, remediation="Give session cookies a short lifetime and renew them on use.",
+                "HTTP-COOKIE-LONGLIVED",
+                "OWASP Session Management",
+                "Session-like cookie lives longer than 30 days",
+                Severity.LOW,
+                refs,
+                remediation="Give session cookies a short lifetime and renew them on use.",
             )
         if session and "domain" in attrs:
             self.out.finding(
-                "HTTP-COOKIE-DOMAIN", "RFC 6265bis 4.1.2.3", "Session-like cookie is shared with all subdomains",
-                Severity.LOW, refs, remediation="Leave out Domain so the cookie stays on the exact host.",
+                "HTTP-COOKIE-DOMAIN",
+                "RFC 6265bis 4.1.2.3",
+                "Session-like cookie is shared with all subdomains",
+                Severity.LOW,
+                refs,
+                remediation="Leave out Domain so the cookie stays on the exact host.",
             )
         if JWT_SHAPE.match(value):
             self.out.finding(
-                "HTTP-COOKIE-JWT", "RFC 7519", "Cookie value is a JWT; analyse it with the jwt tool", Severity.INFO,
-                refs, remediation="Check the token with gva scan jwt, using your own copy of it.",
+                "HTTP-COOKIE-JWT",
+                "RFC 7519",
+                "Cookie value is a JWT; analyse it with the jwt tool",
+                Severity.INFO,
+                refs,
+                remediation="Check the token with gva scan jwt, using your own copy of it.",
             )
 
     def _long_lived(self, attrs: dict[str, str | None]) -> bool:

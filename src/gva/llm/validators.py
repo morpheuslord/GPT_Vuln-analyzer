@@ -123,9 +123,7 @@ class ModelText:
     # Last labels that mean "file name", not "host" (index.html, app.min.js, web.config).
     # Only suffixes that are not real top-level domains, so "evil.sh" still counts as a host.
     FILE_SUFFIXES: ClassVar[frozenset[str]] = frozenset(
-        "html htm xhtml php asp aspx jsp js mjs cjs ts tsx jsx css scss json jsonl ndjson xml yaml yml toml ini conf "
-        "cfg config properties txt log bak old tmp swp pem crt cer csr der exe dll jar war gz tgz bz2 xz sql csv "
-        "env lock htaccess pcap pcapng evtx tf tfstate tfvars hcl rules yar yara java cpp hpp rb ps1 bat".split()
+        ["html", "htm", "xhtml", "php", "asp", "aspx", "jsp", "js", "mjs", "cjs", "ts", "tsx", "jsx", "css", "scss", "json", "jsonl", "ndjson", "xml", "yaml", "yml", "toml", "ini", "conf", "cfg", "config", "properties", "txt", "log", "bak", "old", "tmp", "swp", "pem", "crt", "cer", "csr", "der", "exe", "dll", "jar", "war", "gz", "tgz", "bz2", "xz", "sql", "csv", "env", "lock", "htaccess", "pcap", "pcapng", "evtx", "tf", "tfstate", "tfvars", "hcl", "rules", "yar", "yara", "java", "cpp", "hpp", "rb", "ps1", "bat"]
     )
 
     # Product names that look like hosts but are not meant as targets.
@@ -192,10 +190,7 @@ class ModelText:
     _CONFUSABLES: ClassVar[dict[int, str]] = str.maketrans(
         {
             pair[0]: pair[1]
-            for pair in (
-                "аa еe оo рp сc уy хx іi јj ѕs ԁd ӏl һh ԛq ԝw ѵv АA ВB ЕE КK МM НH ОO РP СC ТT ХX УY ЅS ІI ЈJ "
-                "ԌG αa εe ιi κk νv οo ρp τt υu χx ΑA ΒB ΕE ΖZ ΗH ΙI ΚK ΜM ΝN ΟO ΡP ΤT ΥY ΧX"
-            ).split()
+            for pair in ["аa", "еe", "оo", "рp", "сc", "уy", "хx", "іi", "јj", "ѕs", "ԁd", "ӏl", "һh", "ԛq", "ԝw", "ѵv", "АA", "ВB", "ЕE", "КK", "МM", "НH", "ОO", "РP", "СC", "ТT", "ХX", "УY", "ЅS", "ІI", "ЈJ", "ԌG", "αa", "εe", "ιi", "κk", "νv", "οo", "ρp", "τt", "υu", "χx", "ΑA", "ΒB", "ΕE", "ΖZ", "ΗH", "ΙI", "ΚK", "ΜM", "ΝN", "ΟO", "ΡP", "ΤT", "ΥY", "ΧX"]
         }
     )
 
@@ -571,7 +566,9 @@ class ClaimValidator:
                 )
         for match in ModelText.CVSS_VECTOR.finditer(plain):
             if match.group(0).upper() not in known.cvss_vectors:
-                problems.append(f"{field}: gives CVSS vector {self._quote(match.group(0))}, which is not in the evidence")
+                problems.append(
+                    f"{field}: gives CVSS vector {self._quote(match.group(0))}, which is not in the evidence"
+                )
         return list(dict.fromkeys(problems))
 
     def _known_to_intel(self, kind: str, value: str) -> bool:

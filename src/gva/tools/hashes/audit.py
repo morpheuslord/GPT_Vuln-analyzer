@@ -274,9 +274,7 @@ class WordlistAuditor:
         if wave:
             yield wave
 
-    def _build_matchers(
-        self, items: Sequence[tuple[HashEntry, HashCandidate]], report: AuditReport
-    ) -> list[_Matcher]:
+    def _build_matchers(self, items: Sequence[tuple[HashEntry, HashCandidate]], report: AuditReport) -> list[_Matcher]:
         matchers: list[_Matcher] = []
         sets: dict[str, dict[str, list[int]]] = {}
         for index, (entry, cand) in enumerate(items):

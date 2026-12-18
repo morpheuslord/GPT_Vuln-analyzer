@@ -53,8 +53,9 @@ class ReplayOutcome(BaseModel):
 class ReplayBroker:
     """Validates the model's typed slots, runs the replay, and remembers which oracle results back a claim."""
 
-    def __init__(self, session: ReplaySession, obs: ApiObservation, transport: HttpTransport | None,
-                 env: Mapping[str, str]) -> None:
+    def __init__(
+        self, session: ReplaySession, obs: ApiObservation, transport: HttpTransport | None, env: Mapping[str, str]
+    ) -> None:
         self.session = session
         self.transport = transport
         self.env = env
@@ -64,10 +65,16 @@ class ReplayBroker:
         self.results: list[tuple[str, str, str]] = []  # (op_id, subject, oracle_result)
 
     def tools(self) -> list[AgentTool[Any]]:
-        return [AgentTool(
-            self.request_replay, name="request_replay",
-            description=("Replay one read-only object request as the victim and as the actor, then compare. "
-                         "Slots: op_id from the facts, actor and victim identity labels, object label like obj-1."))]
+        return [
+            AgentTool(
+                self.request_replay,
+                name="request_replay",
+                description=(
+                    "Replay one read-only object request as the victim and as the actor, then compare. "
+                    "Slots: op_id from the facts, actor and victim identity labels, object label like obj-1."
+                ),
+            )
+        ]
 
     def _validate(self, op_id: str, actor: str, victim: str, object_label: str) -> tuple[Any, str, str]:
         if self.spec is None:
@@ -102,8 +109,16 @@ class ReplayBroker:
             return ReplayOutcome(error=exc.reason, replays_left=self.remaining)
         self.remaining -= 1
         s = self.session
-        executor = ReplayExecutor(s.guard, s.inputs, s.spec, s.resolve, transport=self.transport, env=self.env,
-                                  limiter=s.limiter, policy=s.policy)
+        executor = ReplayExecutor(
+            s.guard,
+            s.inputs,
+            s.spec,
+            s.resolve,
+            transport=self.transport,
+            env=self.env,
+            limiter=s.limiter,
+            policy=s.policy,
+        )
         try:
             owner = await executor.execute(self._request(op_id, path, victim, Role.OWNER, ref))
             other = await executor.execute(self._request(op_id, path, actor, Role.OTHER, ref))
@@ -114,16 +129,22 @@ class ReplayBroker:
         hits = OwnerVsOtherOracle().evaluate([owner, other], OracleContext(s.spec, s.inputs))
         confirmed = any(h.severity >= 3 for h in hits)
         result: Literal["confirmed", "not_confirmed", "inconclusive"] = (
-            "confirmed" if confirmed else "not_confirmed" if not other.ok else "inconclusive")
+            "confirmed" if confirmed else "not_confirmed" if not other.ok else "inconclusive"
+        )
         self.results.append((op_id, f"{op.method} {op.path}", result))
-        return ReplayOutcome(status_victim=owner.status, status_actor=other.status, replays_left=self.remaining,
-                             oracle_result=result,
-                             equal_fields=sorted({p for h in hits if h.field_diff for p in h.field_diff.shared_equal}))
+        return ReplayOutcome(
+            status_victim=owner.status,
+            status_actor=other.status,
+            replays_left=self.remaining,
+            oracle_result=result,
+            equal_fields=sorted({p for h in hits if h.field_diff for p in h.field_diff.shared_equal}),
+        )
 
     @staticmethod
     def _request(op_id: str, path: str, identity: str, role: Role, ref: str) -> ReplayRequest:
-        return ReplayRequest(op_id=op_id, method="GET", path=path, identity=identity, oracle="llm",
-                             object_ref=ref, purpose=role.value)
+        return ReplayRequest(
+            op_id=op_id, method="GET", path=path, identity=identity, oracle="llm", object_ref=ref, purpose=role.value
+        )
 
     # A replay only tests object-level access, so it can only settle a claim about object-level access.
     ACCESS_WORDS = re.compile(r"bola|idor|object[- ]level|access|authori[sz]|owner|another (user|identity)", re.I)

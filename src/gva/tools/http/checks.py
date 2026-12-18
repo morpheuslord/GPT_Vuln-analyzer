@@ -40,15 +40,19 @@ class HttpChecker:
         CookieAuditor(out, self.now).audit(primary.set_cookies, https)
         if primary.blocked_redirect:
             out.finding(
-                "HTTP-REDIRECT-OUT-OF-SCOPE", "GVA", "A redirect leaves the allowed scope and was not followed",
-                Severity.INFO, [out.fact("http.redirect.blocked", "http.redirect", primary.blocked_redirect[:300])],
+                "HTTP-REDIRECT-OUT-OF-SCOPE",
+                "GVA",
+                "A redirect leaves the allowed scope and was not followed",
+                Severity.INFO,
+                [out.fact("http.redirect.blocked", "http.redirect", primary.blocked_redirect[:300])],
                 remediation="Add the redirect target to the scope file if it should be audited too.",
             )
         if primary.status >= 400:
             out.warn(f"the page answered with status {primary.status}; headers were still audited")
         if primary.body_excerpt:
-            out.fact("http.body", "http.body", {"length": len(primary.body_excerpt),
-                "truncated": primary.body_truncated})
+            out.fact(
+                "http.body", "http.body", {"length": len(primary.body_excerpt), "truncated": primary.body_truncated}
+            )
         if cors is not None:
             CorsEvaluator(out).evaluate(cors)
         else:

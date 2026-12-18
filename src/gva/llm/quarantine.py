@@ -281,8 +281,7 @@ class Pseudonymiser:
     # Last labels that mean "file name", not "host" (index.html, nginx.conf). Only suffixes
     # that are not real top-level domains, so "evil.sh" is still treated as a host.
     FILE_SUFFIXES: ClassVar[frozenset[str]] = frozenset(
-        "html htm xhtml php asp aspx jsp js mjs cjs ts tsx jsx css scss json xml yaml yml toml ini conf cfg "
-        "config txt log bak old tmp swp pem crt cer csr der exe dll jar war gz tgz sql csv env lock htaccess".split()
+        ["html", "htm", "xhtml", "php", "asp", "aspx", "jsp", "js", "mjs", "cjs", "ts", "tsx", "jsx", "css", "scss", "json", "xml", "yaml", "yml", "toml", "ini", "conf", "cfg", "config", "txt", "log", "bak", "old", "tmp", "swp", "pem", "crt", "cer", "csr", "der", "exe", "dll", "jar", "war", "gz", "tgz", "sql", "csv", "env", "lock", "htaccess"]
     )
 
     # (label, pattern), applied in order. The ``secret`` group is what gets replaced; an

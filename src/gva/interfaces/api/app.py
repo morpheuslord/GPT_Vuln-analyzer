@@ -65,7 +65,9 @@ class RequestGuard:
 
     BODY_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
-    def __init__(self, app: Callable[..., Awaitable[None]], max_body: int = MAX_BODY_BYTES, require_json: bool = False) -> None:
+    def __init__(
+        self, app: Callable[..., Awaitable[None]], max_body: int = MAX_BODY_BYTES, require_json: bool = False
+    ) -> None:
         self.app = app
         self.max_body = max_body
         self.require_json = require_json
@@ -80,7 +82,9 @@ class RequestGuard:
             await self._reject(scope, receive, send, 413, "payload_too_large", "request body too large")
             return
         if self.require_json and scope["method"] in self.BODY_METHODS and not self._is_json(headers):
-            await self._reject(scope, receive, send, 415, "unsupported_media_type", "send Content-Type: application/json")
+            await self._reject(
+                scope, receive, send, 415, "unsupported_media_type", "send Content-Type: application/json"
+            )
             return
         body = bytearray()
         more = True

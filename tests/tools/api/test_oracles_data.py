@@ -8,11 +8,13 @@ from tests.tools.api.conftest import FakeGuard, load_spec, make_inputs, probe
 
 
 def record(body, status=200, headers=None, op="getOrder", text=None):
-    req = ReplayRequest(op_id=op, method="GET", path="/v2/orders/1", identity="alice", oracle="bola",
-                        object_ref="1", purpose="owner")
+    req = ReplayRequest(
+        op_id=op, method="GET", path="/v2/orders/1", identity="alice", oracle="bola", object_ref="1", purpose="owner"
+    )
     raw = text if text is not None else json.dumps(body)
-    return ReplayRecord(request=req, status=status, headers=headers or {}, body_json=body, body_text=raw,
-                        body_sha256="x")
+    return ReplayRecord(
+        request=req, status=status, headers=headers or {}, body_json=body, body_text=raw, body_sha256="x"
+    )
 
 
 def ctx():
@@ -59,12 +61,14 @@ def test_no_banner_without_version_digits():
 
 
 async def test_stack_trace_from_vulnerable_app():
-    from tests.tools.api.conftest import make_executor
     from vuln_app import VulnApp
 
+    from tests.tools.api.conftest import make_executor
+
     ex = make_executor(VulnApp({"stack_trace"}))
-    rec = await ex.execute(ReplayRequest(op_id="getOrder", method="GET", path="/v2/orders/abc", identity="alice",
-                                         oracle="x"))
+    rec = await ex.execute(
+        ReplayRequest(op_id="getOrder", method="GET", path="/v2/orders/abc", identity="alice", oracle="x")
+    )
     assert LeakageOracle().evaluate([rec], ctx())
 
 
@@ -73,8 +77,12 @@ def mass_inputs(**kw):
 
 
 async def run_mass(flaws):
-    return await probe(flaws, inputs=mass_inputs(), planner_method="plan_mass_assignment",
-                       guard=FakeGuard(intrusive=True, state_changing=True))
+    return await probe(
+        flaws,
+        inputs=mass_inputs(),
+        planner_method="plan_mass_assignment",
+        guard=FakeGuard(intrusive=True, state_changing=True),
+    )
 
 
 async def test_mass_assignment_detected_on_flawed_app():
@@ -97,14 +105,19 @@ def test_mass_assignment_not_planned_without_state_changing_gate():
 
 def test_mass_assignment_needs_owned_identity():
     spec = load_spec()
-    reqs, skips = ProbePlanner(spec, DependencyGraph(spec),
-                               make_inputs(owned=False, allow_state_changing=True)).plan_mass_assignment()
+    reqs, skips = ProbePlanner(
+        spec, DependencyGraph(spec), make_inputs(owned=False, allow_state_changing=True)
+    ).plan_mass_assignment()
     assert reqs == [] and "operator-owned" in skips[0]
 
 
 async def test_mass_assignment_refused_by_executor_when_scope_closed():
-    records, *_ = await probe({"mass_assign"}, inputs=mass_inputs(), planner_method="plan_mass_assignment",
-                              guard=FakeGuard(intrusive=True, state_changing=False))
+    records, *_ = await probe(
+        {"mass_assign"},
+        inputs=mass_inputs(),
+        planner_method="plan_mass_assignment",
+        guard=FakeGuard(intrusive=True, state_changing=False),
+    )
     assert not any(r.request.method == "PATCH" for r in records)
 
 
@@ -118,12 +131,22 @@ def test_mass_oracle_ignores_records_from_other_probes():
     from gva.tools.api.oracles import Role
 
     def rec(role, body, oracle):
-        req = ReplayRequest(op_id="patchOrder", method="PATCH" if role is Role.MARKER else "GET", path="/v2/orders/9",
-                            identity="alice", oracle=oracle, object_ref="9", purpose=role.value,
-                            json_body={"owner_id": 0} if role is Role.MARKER else None)
+        req = ReplayRequest(
+            op_id="patchOrder",
+            method="PATCH" if role is Role.MARKER else "GET",
+            path="/v2/orders/9",
+            identity="alice",
+            oracle=oracle,
+            object_ref="9",
+            purpose=role.value,
+            json_body={"owner_id": 0} if role is Role.MARKER else None,
+        )
         return ReplayRecord(request=req, status=200, body_json=body, body_text="x")
 
     # Lifecycle and traffic records reuse the baseline and reread roles; they must not pass as a mass probe.
-    records = [rec(Role.BASELINE, {"owner_id": 1}, "life"), rec(Role.MARKER, {}, "life"),
-               rec(Role.REREAD, {"owner_id": 0}, "life")]
+    records = [
+        rec(Role.BASELINE, {"owner_id": 1}, "life"),
+        rec(Role.MARKER, {}, "life"),
+        rec(Role.REREAD, {"owner_id": 0}, "life"),
+    ]
     assert MassAssignmentOracle().evaluate(records, ctx()) == []

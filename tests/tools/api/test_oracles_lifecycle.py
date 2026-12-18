@@ -77,8 +77,10 @@ async def test_hierarchy_ok_on_fixed_app():
 
 
 async def test_hierarchy_skips_without_parent_ids():
-    ids = [Identity(label="alice", token_env="ALICE_TOKEN", owns={"orders": ["1"]}),
-           Identity(label="bob", token_env="BOB_TOKEN", owns={"orders": ["3"]})]
+    ids = [
+        Identity(label="alice", token_env="ALICE_TOKEN", owns={"orders": ["1"]}),
+        Identity(label="bob", token_env="BOB_TOKEN", owns={"orders": ["3"]}),
+    ]
     inputs = make_inputs().model_copy(update={"identities": ids})
     records, skips, *_ = await probe(inputs=inputs, planner_method="plan_hierarchy")
     assert records == [] and any("need owned" in s for s in skips)

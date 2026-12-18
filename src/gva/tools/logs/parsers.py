@@ -51,7 +51,9 @@ class LogParser(ABC):
         while stack and len(out) < cls.MAX_FIELDS:
             prefix, value, depth = stack.pop()
             if isinstance(value, dict) and depth < cls.MAX_DEPTH:
-                stack.extend((f"{prefix}.{k}" if prefix else str(k), v, depth + 1) for k, v in reversed(list(value.items())))
+                stack.extend(
+                    (f"{prefix}.{k}" if prefix else str(k), v, depth + 1) for k, v in reversed(list(value.items()))
+                )
             elif isinstance(value, list) and depth < cls.MAX_DEPTH:
                 stack.extend((f"{prefix}.{i}", v, depth + 1) for i, v in reversed(list(enumerate(value[:20]))))
             elif prefix:
@@ -138,7 +140,19 @@ class ZeekParser(LogParser):
 
     def sniff(self, line: str) -> bool:
         if line.startswith("#"):
-            return line.startswith(("#separator", "#fields", "#types", "#path", "#open", "#close", "#set_separator", "#empty_field", "#unset_field"))
+            return line.startswith(
+                (
+                    "#separator",
+                    "#fields",
+                    "#types",
+                    "#path",
+                    "#open",
+                    "#close",
+                    "#set_separator",
+                    "#empty_field",
+                    "#unset_field",
+                )
+            )
         if self.columns and "\t" in line:
             return True
         if line.startswith("{"):
@@ -158,7 +172,10 @@ class ZeekParser(LogParser):
             raw = self.flatten(obj)  # nested {"id": {"orig_h": ...}} becomes "id.orig_h"
         else:
             parts = line.split("\t")
-            raw = {col: self.clean_value(None if val in self.UNSET else val) for col, val in zip(self.columns, parts, strict=False)}
+            raw = {
+                col: self.clean_value(None if val in self.UNSET else val)
+                for col, val in zip(self.columns, parts, strict=False)
+            }
         get = lambda k: raw.get(k) if raw.get(k) not in (None, "") else None  # noqa: E731
         ts = raw.get("ts")
         try:

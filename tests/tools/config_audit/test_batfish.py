@@ -32,7 +32,7 @@ class FakeSession:
         self.snapshots.append(path)
         self.files = sorted(os.listdir(Path(path) / "configs"))
 
-    def filterLineReachability(self):  # noqa: N802 - mirrors the Batfish API
+    def filterLineReachability(self):
         return self
 
     def answer(self):

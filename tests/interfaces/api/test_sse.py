@@ -91,7 +91,9 @@ def test_final_run_finished_carries_settled_counts(rig: Rig) -> None:
 
 def test_events_with_valid_token_stream(rig_factory) -> None:  # type: ignore[no-untyped-def]
     rig = rig_factory(TOKEN)
-    rid = rig.client.post("/scans", json={"tool": "echo", "target": "example.com", "scope": {}}, headers=rig.headers).json()["run_id"]
+    rid = rig.client.post(
+        "/scans", json={"tool": "echo", "target": "example.com", "scope": {}}, headers=rig.headers
+    ).json()["run_id"]
     rig.finish(rid)
     assert rig.client.get(f"/runs/{rid}/events", headers=rig.headers).status_code == 200
 

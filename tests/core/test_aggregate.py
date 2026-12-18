@@ -236,9 +236,7 @@ def test_refine_never_goes_past_critical() -> None:
 
 
 def test_two_verified_refines_still_raise_one_band() -> None:
-    views = {
-        p: outcome(p, item(Stance.REFINE, the_claim=claim(severity=Severity.CRITICAL))) for p in ("a", "b")
-    }
+    views = {p: outcome(p, item(Stance.REFINE, the_claim=claim(severity=Severity.CRITICAL))) for p in ("a", "b")}
     verification = {Aggregator.claim_key(p, 0): VerificationStatus.VERIFIED for p in ("a", "b")}
     ledger = Aggregator("s").aggregate(TOOL, [report(severity=Severity.INFO)], views, verification)
     finding = only_finding(ledger.findings)
@@ -463,9 +461,13 @@ def test_every_provider_failed_gives_det_only() -> None:
 
 def test_fingerprints_ignore_llm_wording() -> None:
     plain = Aggregator("s").aggregate(TOOL, [report()], {}, {}).findings[0]
-    worded = Aggregator("t").aggregate(
-        TOOL, [report()], {"a": outcome("a", item(Stance.REFINE, the_claim=claim("Totally different words")))}, {}
-    ).findings[0]
+    worded = (
+        Aggregator("t")
+        .aggregate(
+            TOOL, [report()], {"a": outcome("a", item(Stance.REFINE, the_claim=claim("Totally different words")))}, {}
+        )
+        .findings[0]
+    )
     assert plain.fingerprint == worded.fingerprint == plain.make_fingerprint(TOOL, "10.0.0.1", "ECHO-001")
 
 

@@ -85,9 +85,7 @@ class CorsProber:
             result.probes.append(probe)
         reflect = self.origins(url, [])["reflect"]
         try:
-            resp = await self.fetcher.fetch(
-                "OPTIONS", url, {"Origin": reflect, "Access-Control-Request-Method": "GET"}
-            )
+            resp = await self.fetcher.fetch("OPTIONS", url, {"Origin": reflect, "Access-Control-Request-Method": "GET"})
             result.probes.append(
                 CorsProbe(
                     name="preflight", origin=reflect, status=resp.status, preflight=True,
@@ -134,10 +132,13 @@ class CorsEvaluator:
         verdict = self.out.fact("cors.exploitable_by_probe", "cors.verdict", exploitable)
         if reflect and reflect.reflected:
             self.out.finding(
-                "CORS-REFLECT-CREDS" if creds["reflect"] else "CORS-REFLECT", "Chen et al. 2018",
+                "CORS-REFLECT-CREDS" if creds["reflect"] else "CORS-REFLECT",
+                "Chen et al. 2018",
                 "Any origin is reflected with credentials allowed (exploitable, shown by probe)"
-                if creds["reflect"] else "Any origin is reflected without credentials",
-                Severity.HIGH if creds["reflect"] else Severity.MEDIUM, [facts.get("reflect"), verdict],
+                if creds["reflect"]
+                else "Any origin is reflected without credentials",
+                Severity.HIGH if creds["reflect"] else Severity.MEDIUM,
+                [facts.get("reflect"), verdict],
                 description="The server echoed an arbitrary origin back in Access-Control-Allow-Origin.",
                 remediation="Compare Origin against an exact allow-list and never echo it back unchecked.",
                 cwe="CWE-942",
@@ -145,17 +146,24 @@ class CorsEvaluator:
         null = by_name.get("null")
         if null and null.reflected:
             self.out.finding(
-                "CORS-NULL", "Chen et al. 2018", "The null origin is allowed",
+                "CORS-NULL",
+                "Chen et al. 2018",
+                "The null origin is allowed",
                 Severity.HIGH if creds["null"] else Severity.LOW,
-                [facts.get("null"), verdict], description="Sandboxed frames and local files send Origin: null.",
-                remediation="Remove null from the allow-list.", cwe="CWE-942",
+                [facts.get("null"), verdict],
+                description="Sandboxed frames and local files send Origin: null.",
+                remediation="Remove null from the allow-list.",
+                cwe="CWE-942",
             )
         hit = [n for n in self.PATTERN_PROBES if n in by_name and by_name[n].reflected]
         if hit and not (reflect and reflect.reflected):
             with_creds = any(creds[n] for n in hit)
             self.out.finding(
-                "CORS-PREFIX-SUFFIX", "Chen et al. 2018", f"Origin check accepts look-alike origins ({', '.join(hit)})",
-                Severity.HIGH if with_creds else Severity.MEDIUM, [*(facts.get(n) for n in hit), verdict],
+                "CORS-PREFIX-SUFFIX",
+                "Chen et al. 2018",
+                f"Origin check accepts look-alike origins ({', '.join(hit)})",
+                Severity.HIGH if with_creds else Severity.MEDIUM,
+                [*(facts.get(n) for n in hit), verdict],
                 description="The allow-list matches on a prefix, suffix or unescaped pattern.",
                 remediation="Match the whole origin exactly, with dots escaped if a pattern is unavoidable.",
                 cwe="CWE-942",
@@ -163,41 +171,55 @@ class CorsEvaluator:
         sub = by_name.get("subdomain")
         if sub and sub.reflected and not (reflect and reflect.reflected):
             self.out.finding(
-                "CORS-SUBDOMAIN-TRUST", "Chen et al. 2018", "Every subdomain is trusted",
-                Severity.MEDIUM if creds["subdomain"] else Severity.LOW, [facts.get("subdomain")],
+                "CORS-SUBDOMAIN-TRUST",
+                "Chen et al. 2018",
+                "Every subdomain is trusted",
+                Severity.MEDIUM if creds["subdomain"] else Severity.LOW,
+                [facts.get("subdomain")],
                 description="A takeover or XSS on any subdomain becomes access to this origin's data.",
                 remediation="List the exact subdomains that need access.",
             )
         http = by_name.get("http")
         if http and http.reflected and not (reflect and reflect.reflected):
             self.out.finding(
-                "CORS-HTTP-ORIGIN", "Chen et al. 2018", "A plain http origin is trusted by an https site",
-                Severity.MEDIUM if creds["http"] else Severity.LOW, [facts.get("http")],
+                "CORS-HTTP-ORIGIN",
+                "Chen et al. 2018",
+                "A plain http origin is trusted by an https site",
+                Severity.MEDIUM if creds["http"] else Severity.LOW,
+                [facts.get("http")],
                 remediation="Allow only https origins.",
             )
         for probe in ran:
             if probe.acao == "*":
                 self.out.finding(
-                    "CORS-WILDCARD-CREDS" if creds[probe.name] else "CORS-WILDCARD", "Fetch Standard",
+                    "CORS-WILDCARD-CREDS" if creds[probe.name] else "CORS-WILDCARD",
+                    "Fetch Standard",
                     "Wildcard origin with credentials flag (browsers reject it)"
                     if creds[probe.name]
                     else "Any origin may read this response",
                     Severity.LOW if creds[probe.name] or result.response_kind == "json" else Severity.INFO,
-                    [facts.get(probe.name)], remediation="Use an exact origin list if the response is not public.",
+                    [facts.get(probe.name)],
+                    remediation="Use an exact origin list if the response is not public.",
                 )
                 break
         reflected = [p for p in ran if p.reflected]
         if reflected and not all(p.vary_origin for p in reflected):
             self.out.finding(
-                "CORS-NO-VARY", "Fetch Standard", "Dynamic Access-Control-Allow-Origin without Vary: Origin",
+                "CORS-NO-VARY",
+                "Fetch Standard",
+                "Dynamic Access-Control-Allow-Origin without Vary: Origin",
                 Severity.LOW,
-                [facts.get(p.name) for p in reflected], description="Caches can serve one origin's answer to another.",
+                [facts.get(p.name) for p in reflected],
+                description="Caches can serve one origin's answer to another.",
                 remediation="Send Vary: Origin whenever the allowed origin depends on the request.",
             )
         pre = by_name.get("preflight")
         if pre and pre.error is None and pre.acam and ("*" in pre.acam or (pre.reflected and creds["preflight"])):
             self.out.finding(
-                "CORS-PREFLIGHT-WILD-METHODS", "Fetch Standard", "Preflight answer is overly broad", Severity.LOW,
+                "CORS-PREFLIGHT-WILD-METHODS",
+                "Fetch Standard",
+                "Preflight answer is overly broad",
+                Severity.LOW,
                 [facts.get("preflight")],
                 remediation="Answer preflights with only the methods and headers that are needed.",
             )

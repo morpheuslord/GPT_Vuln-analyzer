@@ -78,7 +78,12 @@ class ActionGrouper:
         """
         kind, key = self.key_for(record)
         group = self._open.get((kind, key))
-        if group is not None and record.ts is not None and group.end_ts is not None and record.ts - group.end_ts > self.window:
+        if (
+            group is not None
+            and record.ts is not None
+            and group.end_ts is not None
+            and record.ts - group.end_ts > self.window
+        ):
             self._done.append(self._open.pop((kind, key)))
             group = None
         if group is None:

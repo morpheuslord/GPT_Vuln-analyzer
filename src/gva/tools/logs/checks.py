@@ -58,7 +58,9 @@ class LogChecks:
                            {**value, "rule_id": decision.rule_id, "reason": decision.reason})  # fmt: skip
                 continue
             if decision:
-                self.warnings.append(f"suppression rule {decision.rule_id} ignored for {group.group_id}: it carries a critical signal")
+                self.warnings.append(
+                    f"suppression rule {decision.rule_id} ignored for {group.group_id}: it carries a critical signal"
+                )
             if verdict.severity == Severity.INFO and not verdict.borderline:
                 continue
             if shown >= self.MAX_GROUP_FACTS:
@@ -71,9 +73,14 @@ class LogChecks:
                 strong = group.key_kind in ("community_id", "signature") or group.top_sev_hint is not None
                 self.findings.append(
                     DetFinding(
-                        rule_id="LOG-GRP-001", rule_source=self.RULE_SOURCE, rule_version=self.RULE_VERSION,
-                        title=f"Log activity: {verdict.reason}", severity=verdict.severity, subject=subject,
-                        fact_refs=[ref], rule_confidence=0.9 if strong else 0.7,
+                        rule_id="LOG-GRP-001",
+                        rule_source=self.RULE_SOURCE,
+                        rule_version=self.RULE_VERSION,
+                        title=f"Log activity: {verdict.reason}",
+                        severity=verdict.severity,
+                        subject=subject,
+                        fact_refs=[ref],
+                        rule_confidence=0.9 if strong else 0.7,
                     )  # fmt: skip
                 )
         return suppressed
@@ -93,9 +100,14 @@ class LogChecks:
         if unseen:
             self.findings.append(
                 DetFinding(
-                    rule_id="LOG-UNSEEN-001", rule_source=self.RULE_SOURCE, rule_version=self.RULE_VERSION,
-                    title="Log message shapes with no known classification", severity=Severity.INFO, subject="input",
-                    fact_refs=[ref], rule_confidence=0.5,
+                    rule_id="LOG-UNSEEN-001",
+                    rule_source=self.RULE_SOURCE,
+                    rule_version=self.RULE_VERSION,
+                    title="Log message shapes with no known classification",
+                    severity=Severity.INFO,
+                    subject="input",
+                    fact_refs=[ref],
+                    rule_confidence=0.5,
                 )  # fmt: skip
             )
 

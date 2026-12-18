@@ -68,8 +68,7 @@ class Standards:
                 raw = path.read_bytes()
             data: dict[str, Any] = tomllib.loads(raw.decode("utf-8"))
             rules = [
-                DenyRule(r["id"], re.compile(r["pattern"], re.IGNORECASE), r["explain"])
-                for r in data.get("deny", [])
+                DenyRule(r["id"], re.compile(r["pattern"], re.IGNORECASE), r["explain"]) for r in data.get("deny", [])
             ]
             return cls(
                 version=str(data["version"]),

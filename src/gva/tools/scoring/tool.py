@@ -657,4 +657,3 @@ class ScoreTool(Tool[ScoreInput]):
             "side by side, never combine them. Values listed as assumed are not evidence; say so. You may explain "
             "why an item matters and suggest what to check, and you may draft a detection rule with draft_rule."
         )
-

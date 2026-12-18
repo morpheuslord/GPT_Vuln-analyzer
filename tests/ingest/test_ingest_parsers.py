@@ -14,7 +14,9 @@ from gva.errors import ToolUnavailable
 from gva.ingest.parsers import ParsedRecord, ParserSpec, RecordParser
 
 
-def parse(kind: str, data: str | bytes, pattern: str | None = None, **spec: Any) -> tuple[list[ParsedRecord], RecordParser]:
+def parse(
+    kind: str, data: str | bytes, pattern: str | None = None, **spec: Any
+) -> tuple[list[ParsedRecord], RecordParser]:
     parser_spec = ParserSpec(kind=kind, pattern=pattern, **spec)  # type: ignore[arg-type]
     compiled = re.compile(pattern) if pattern else None
     parser = RecordParser.for_spec(parser_spec, compiled)
@@ -155,7 +157,13 @@ def test_zeek_unset_and_empty() -> None:
         "1765872000.1\tC1\t-\t(empty)\n1765872001.2\tC2\tdns\t10\n"
     )
     records, parser = parse("zeek_tsv", text)
-    assert records[0].fields == {"ts": "1765872000.1", "uid": "C1", "service": None, "orig_bytes": None, "_path": "conn"}
+    assert records[0].fields == {
+        "ts": "1765872000.1",
+        "uid": "C1",
+        "service": None,
+        "orig_bytes": None,
+        "_path": "conn",
+    }
     assert records[1].fields["service"] == "dns"
     assert parser.errors == 0
 
@@ -210,7 +218,9 @@ def test_azure_flow_tuples_exploded_nsg_and_vnet() -> None:
                 "resourceId": "/NSG1",
                 "properties": {
                     "Version": 2,
-                    "flows": [{"rule": "R1", "flows": [{"mac": "M", "flowTuples": ["1,1.1.1.1,2.2.2.2,1,22,T,I,D,B,,,,"]}]}],
+                    "flows": [
+                        {"rule": "R1", "flows": [{"mac": "M", "flowTuples": ["1,1.1.1.1,2.2.2.2,1,22,T,I,D,B,,,,"]}]}
+                    ],
                 },
             }
         ]
@@ -223,7 +233,9 @@ def test_azure_flow_tuples_exploded_nsg_and_vnet() -> None:
                     "flows": [
                         {
                             "aclID": "acl",
-                            "flowGroups": [{"rule": "R2", "flowTuples": ["1000,3.3.3.3,4.4.4.4,5,443,6,O,B,NX,1,2,3,4"]}],
+                            "flowGroups": [
+                                {"rule": "R2", "flowTuples": ["1000,3.3.3.3,4.4.4.4,5,443,6,O,B,NX,1,2,3,4"]}
+                            ],
                         }
                     ]
                 },
@@ -244,7 +256,9 @@ def test_azure_flow_bad_shapes_counted() -> None:
     bad = {"records": [{"properties": {"flows": "nope"}}, {"neither": 1}, 5, {"flowRecords": {"flows": [{"x": 1}]}}]}
     records, parser = parse("azure_flow_tuples", json.dumps(bad))
     assert records == [] and parser.errors == 4
-    records, parser = parse("azure_flow_tuples", '{"records": [{"properties": {"flows": [{"flows": [{"flowTuples": ["1,2"]}]}]}}]}')
+    records, parser = parse(
+        "azure_flow_tuples", '{"records": [{"properties": {"flows": [{"flows": [{"flowTuples": ["1,2"]}]}]}}]}'
+    )
     assert records == [] and parser.errors == 1
 
 

@@ -20,9 +20,7 @@ __all__ = ["BUILTIN_SPECS", "builtin_spec"]
 
 
 def _f(source: str, target: str, transform: str = "none", value_map: dict[str, Any] | None = None) -> FieldMap:
-    return FieldMap.model_validate(
-        {"source": source, "target": target, "transform": transform, "value_map": value_map}
-    )
+    return FieldMap.model_validate({"source": source, "target": target, "transform": transform, "value_map": value_map})
 
 
 def _spec(**data: Any) -> MappingSpec:
@@ -147,9 +145,21 @@ ELB_CLASSIC = _spec(
     parser=ParserSpec(
         kind="quoted_delimited",
         fields=[
-            "time", "elb", "client:port", "backend:port", "request_processing_time", "backend_processing_time",
-            "response_processing_time", "elb_status_code", "backend_status_code", "received_bytes", "sent_bytes",
-            "request", "user_agent", "ssl_cipher", "ssl_protocol",
+            "time",
+            "elb",
+            "client:port",
+            "backend:port",
+            "request_processing_time",
+            "backend_processing_time",
+            "response_processing_time",
+            "elb_status_code",
+            "backend_status_code",
+            "received_bytes",
+            "sent_bytes",
+            "request",
+            "user_agent",
+            "ssl_cipher",
+            "ssl_protocol",
         ],  # fmt: skip
     ),
     default_class_uid=4002,
@@ -192,9 +202,9 @@ CLOUDFRONT = _spec(
 )
 
 _S3_ACCESS = (
-    r'^(?P<owner>\S+) (?P<bucket>\S+) \[(?P<time>[^\]]+)\] (?P<remote_ip>\S+) (?P<requester>\S+) '
+    r"^(?P<owner>\S+) (?P<bucket>\S+) \[(?P<time>[^\]]+)\] (?P<remote_ip>\S+) (?P<requester>\S+) "
     r'(?P<request_id>\S+) (?P<operation>\S+) (?P<key>\S+) "(?P<request_uri>[^"]*)" (?P<http_status>\S+) '
-    r'(?P<error_code>\S+) (?P<bytes_sent>\S+) (?P<object_size>\S+) (?P<total_time>\S+) (?P<turn_around_time>\S+) '
+    r"(?P<error_code>\S+) (?P<bytes_sent>\S+) (?P<object_size>\S+) (?P<total_time>\S+) (?P<turn_around_time>\S+) "
     r'"(?P<referer>[^"]*)" "(?P<user_agent>[^"]*)" (?P<version_id>\S+)(?: (?P<rest>.*))?$'
 )
 
@@ -574,7 +584,7 @@ SYSLOG = _spec(
 )
 
 _WEB_ACCESS = (
-    r'^(?P<client>\S+) (?P<ident>\S+) (?P<user>\S+) \[(?P<time>[^\]]{1,64})\] '
+    r"^(?P<client>\S+) (?P<ident>\S+) (?P<user>\S+) \[(?P<time>[^\]]{1,64})\] "
     r'"(?P<method>[A-Z]{1,16}) (?P<path>[^"\s]*)(?: (?P<protocol>[^"]{0,32}))?" '
     r'(?P<status>\d{3}) (?P<size>\S+)(?: "(?P<referrer>[^"]*)" "(?P<user_agent>[^"]*)")?\s*$'
 )

@@ -84,9 +84,12 @@ def test_entry_cap_enforced(tmp_path):
 
 
 def test_binary_and_huge_entries_skipped(tmp_path):
-    rows = [{"method": "GET", "path": "/a", "status": 200, "body": "x" * 300_000},
-            {"method": "GET", "path": "/b", "status": 200, "body": "\x00bin"},
-            {"method": "GET", "path": 5, "status": 200}, {"path": "/c", "status": "ok"}]
+    rows = [
+        {"method": "GET", "path": "/a", "status": 200, "body": "x" * 300_000},
+        {"method": "GET", "path": "/b", "status": 200, "body": "\x00bin"},
+        {"method": "GET", "path": 5, "status": 200},
+        {"path": "/c", "status": "ok"},
+    ]
     f = tmp_path / "t.jsonl"
     f.write_text("\n".join(json.dumps(r) for r in rows))
     entries = TrafficReader().read(f)
@@ -115,8 +118,10 @@ def test_nested_body_is_kept_as_text_only(tmp_path):
 
 
 def test_credential_endpoint_bodies_are_dropped(tmp_path):
-    rows = [{"method": "POST", "path": "/v2/auth/login", "status": 200, "body": '{"access_token": "eyJhbGciOi.x.y"}'},
-            {"method": "POST", "path": "/oauth/token", "status": 200, "body": '{"refresh_token": "r-123456789"}'}]
+    rows = [
+        {"method": "POST", "path": "/v2/auth/login", "status": 200, "body": '{"access_token": "eyJhbGciOi.x.y"}'},
+        {"method": "POST", "path": "/oauth/token", "status": 200, "body": '{"refresh_token": "r-123456789"}'},
+    ]
     f = tmp_path / "t.jsonl"
     f.write_text("\n".join(json.dumps(r) for r in rows))
     entries = TrafficReader().read(f)
@@ -125,8 +130,13 @@ def test_credential_endpoint_bodies_are_dropped(tmp_path):
 
 
 def test_echoed_credential_is_scrubbed_from_bodies(tmp_path):
-    row = {"method": "GET", "path": "/v2/me", "status": 200, "credential": "Bearer tok-very-secret-1",
-           "body": '{"you": "Bearer tok-very-secret-1", "raw": "tok-very-secret-1"}'}
+    row = {
+        "method": "GET",
+        "path": "/v2/me",
+        "status": 200,
+        "credential": "Bearer tok-very-secret-1",
+        "body": '{"you": "Bearer tok-very-secret-1", "raw": "tok-very-secret-1"}',
+    }
     f = tmp_path / "t.jsonl"
     f.write_text(json.dumps(row))
     [entry] = TrafficReader().read(f)

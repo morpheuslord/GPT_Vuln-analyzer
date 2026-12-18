@@ -39,4 +39,3 @@ class DecodedToken(BaseModel):
     signature_length: int = 0
     segments: int
     fingerprint: str = Field(description="First 12 hex of sha256 over the signed part; not reversible to the token.")
-

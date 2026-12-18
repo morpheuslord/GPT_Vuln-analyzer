@@ -51,7 +51,12 @@ class TestDmarc:
         assert DmarcCheck.destinations({"rua": "MAILTO:a@X.ORG"}) == ["x.org"]
 
     def test_garbage_and_oversized_tags_do_not_crash(self):
-        for text in ["v=DMARC1;;;;=;p", "v=DMARC1; pct=abc; p=reject", "v=DMARC1;" + "x=1;" * 5000, "v = DMARC1 ; p = reject"]:
+        for text in [
+            "v=DMARC1;;;;=;p",
+            "v=DMARC1; pct=abc; p=reject",
+            "v=DMARC1;" + "x=1;" * 5000,
+            "v = DMARC1 ; p = reject",
+        ]:
             report(dmarc(text))
 
     def test_query_failure_is_a_warning_not_a_finding(self):
@@ -125,7 +130,11 @@ class TestMtaSts:
             assert "GVA-DNS-MTASTS-001" in rule_ids(sts(p))
 
     def test_testing_mode_short_age_wrong_type(self):
-        p = MtaStsPolicy(status=200, content_type="text/html", text="version: STSv1\nmode: testing\nmx: mail.example.com\nmax_age: 60")
+        p = MtaStsPolicy(
+            status=200,
+            content_type="text/html",
+            text="version: STSv1\nmode: testing\nmx: mail.example.com\nmax_age: 60",
+        )
         ids = rule_ids(sts(p))
         assert {"GVA-DNS-MTASTS-002", "GVA-DNS-MTASTS-003", "GVA-DNS-MTASTS-006"} <= set(ids)
 

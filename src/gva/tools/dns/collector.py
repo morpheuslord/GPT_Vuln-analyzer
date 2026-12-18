@@ -208,7 +208,9 @@ class DnsCollector:
                     obs.dmarc_external[external] = auth.ok and any(DmarcCheck.is_dmarc(r) for r in auth.records)
 
     async def _dkim(self, obs: DnsObservation, inputs: DnsInput) -> None:
-        selectors = list(dict.fromkeys([*inputs.dkim_selectors, *(DkimCheck.COMMON_SELECTORS if inputs.probe_dkim else ())]))
+        selectors = list(
+            dict.fromkeys([*inputs.dkim_selectors, *(DkimCheck.COMMON_SELECTORS if inputs.probe_dkim else ())])
+        )
         obs.dkim_probed = selectors
         answers = await asyncio.gather(*(self._ask(self._derived(f"{s}._domainkey"), "TXT") for s in selectors))
         for selector, answer in zip(selectors, answers, strict=True):

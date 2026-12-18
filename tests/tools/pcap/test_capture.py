@@ -8,7 +8,7 @@ from gva.tools.pcap.capture import CaptureReader, PcapError
 from gva.tools.pcap.inputs import PcapInput
 
 pytest.importorskip("scapy")  # the capture builder needs the optional pcap extra
-from tests.fixtures.pcap.builder import MAC_A, MAC_B, PcapBuilder  # noqa: E402
+from tests.fixtures.pcap.builder import MAC_A, MAC_B, PcapBuilder
 
 
 def read(path: Path, **kw: object):
@@ -63,7 +63,12 @@ def test_arp_bindings_collected(tmp_path: Path) -> None:
 
 
 def test_dns_queries_counted_per_name(tmp_path: Path) -> None:
-    b = PcapBuilder().dns_query("10.0.0.1", "example.com").dns_query("10.0.0.1", "example.com").dns_query("10.0.0.1", "a.b.c")
+    b = (
+        PcapBuilder()
+        .dns_query("10.0.0.1", "example.com")
+        .dns_query("10.0.0.1", "example.com")
+        .dns_query("10.0.0.1", "a.b.c")
+    )
     agg, _ = read(b.write(tmp_path / "a.pcap"))
     stats = {d.name: d.count for d in agg.dns_queries}
     assert stats == {"example.com.": 2, "a.b.c.": 1}

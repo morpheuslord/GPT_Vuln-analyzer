@@ -109,9 +109,7 @@ def make_runner(settings: Settings, pipeline: FakePipeline | None = None) -> tup
 async def test_run_tool_end_to_end_off_mode(settings: Settings) -> None:
     runner, pipe = make_runner(settings)
     bus = RecordingBus()
-    result = await runner.run_tool(
-        "fake", {"target": "example.com"}, FakeGuard(), llm_mode=LLMMode.OFF, events=bus
-    )
+    result = await runner.run_tool("fake", {"target": "example.com"}, FakeGuard(), llm_mode=LLMMode.OFF, events=bus)
     assert result.kind == "tool"
     assert result.name == "fake"
     assert result.run_id and result.ledger.run_id == result.run_id

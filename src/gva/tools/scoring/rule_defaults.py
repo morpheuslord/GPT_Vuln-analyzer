@@ -115,4 +115,3 @@ class RuleScoring:
         if "cwe" not in values and CWE_SHAPE.fullmatch(wanted_cwe):
             values["cwe"] = wanted_cwe
         return ScoringDefaults(**values, source=levels[0][0], origins=origins)
-

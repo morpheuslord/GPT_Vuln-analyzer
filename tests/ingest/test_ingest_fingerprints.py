@@ -59,7 +59,9 @@ def test_key_path_raises_confidence() -> None:
 
 
 def test_all_nodata_vpc_file_still_detected() -> None:
-    lines = ["version account-id interface-id srcaddr dstaddr srcport dstport protocol packets bytes start end action log-status"]
+    lines = [
+        "version account-id interface-id srcaddr dstaddr srcport dstport protocol packets bytes start end action log-status"
+    ]
     lines += [f"2 1 eni-1 - - - - - - - {1797408000 + i} {1797408060 + i} - NODATA" for i in range(10)]
     detection = FormatRegistry.default().detect(Sample(key="x.log", head="\n".join(lines)))
     assert detection.spec is not None and detection.spec.name == "vpc_flow"

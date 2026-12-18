@@ -49,7 +49,10 @@ class HttpTool(Tool[HttpInput]):
         url = str(inputs.url)
         ctx.guard.check_target(url)
         fetcher = SafeFetcher(
-            ctx, timeout=inputs.timeout, max_body=inputs.max_body_bytes, max_redirects=inputs.follow_redirects,
+            ctx,
+            timeout=inputs.timeout,
+            max_body=inputs.max_body_bytes,
+            max_redirects=inputs.follow_redirects,
             rps=self._rate(ctx),
         )
         data: dict[str, Any] = {"url": url, "check_hosts": inputs.check_jsonp_hosts, "error": None}
@@ -85,8 +88,9 @@ class HttpTool(Tool[HttpInput]):
 
     @staticmethod
     def _observation(url: str, data: dict[str, Any], untrusted: dict[str, str]) -> RawObservation:
-        return RawObservation(tool="http", subject=url, data=data, untrusted_strings=untrusted,
-            collected_at=datetime.now(UTC))
+        return RawObservation(
+            tool="http", subject=url, data=data, untrusted_strings=untrusted, collected_at=datetime.now(UTC)
+        )
 
     def analyse(self, raw: RawObservation) -> DeterministicReport:
         data = raw.data
@@ -95,7 +99,11 @@ class HttpTool(Tool[HttpInput]):
             fid = out.fact("http.fetch_error", "http.fetch", str(data["error"])[:300])
             out.warn("the URL could not be fetched; no HTTP checks were run")
             out.finding(
-                "HTTP-FETCH-FAILED", "GVA", "The URL could not be fetched", Severity.INFO, [fid],
+                "HTTP-FETCH-FAILED",
+                "GVA",
+                "The URL could not be fetched",
+                Severity.INFO,
+                [fid],
                 remediation="Check that the URL is reachable from this machine and that TLS validates.",
             )
             return out.build()

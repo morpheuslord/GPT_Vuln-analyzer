@@ -63,4 +63,3 @@ class HttpResponseRecord(BaseModel):
         if "json" in ctype:
             return "json"
         return "other"
-

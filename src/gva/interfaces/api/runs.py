@@ -349,14 +349,14 @@ class RunManager:
             except (OSError, ValueError):
                 inside = False
             if not inside:
-                raise ApiError(400, "config_error", f"workflow {label} must stay inside the server's workflow directory")
+                raise ApiError(
+                    400, "config_error", f"workflow {label} must stay inside the server's workflow directory"
+                )
 
     def _new_record(self, kind: Literal["tool", "workflow"], name: str) -> RunRecord:
         if sum(1 for r in self._records.values() if r.active) >= self._max_concurrent:
             raise ApiError(429, "too_many_runs", "too many runs in progress; try again later")
-        record = RunRecord(
-            run_id=f"r-{secrets.token_hex(6)}", kind=kind, name=name, hub=EventHub(self._event_capacity)
-        )
+        record = RunRecord(run_id=f"r-{secrets.token_hex(6)}", kind=kind, name=name, hub=EventHub(self._event_capacity))
         self._records[record.run_id] = record
         self._evict()
         return record

@@ -63,7 +63,9 @@ def test_hmac_token_is_only_noted_never_cracked() -> None:
 
 def test_nested_tokens_in_claims_are_blanked() -> None:
     inner = make_token({"alg": "HS256"}, {"sub": "inner"})
-    report = run({"alg": "RS256", "kid": inner}, {**GOOD_PAYLOAD, "refresh": inner, "list": [inner, "x"], "note": f"t={inner};"})
+    report = run(
+        {"alg": "RS256", "kid": inner}, {**GOOD_PAYLOAD, "refresh": inner, "list": [inner, "x"], "note": f"t={inner};"}
+    )
     blob = report.model_dump_json()
     for part in inner.split("."):
         assert part not in blob
@@ -72,7 +74,9 @@ def test_nested_tokens_in_claims_are_blanked() -> None:
     assert report.fact("jwt.claim.note").value == "t=[embedded token removed];"
 
 
-@pytest.mark.parametrize("kid", ["../../etc/passwd", "/etc/passwd", "file:///x", "a' OR 1=1--", "k;rm", "a" * 300, "a\x00b", 7])
+@pytest.mark.parametrize(
+    "kid", ["../../etc/passwd", "/etc/passwd", "file:///x", "a' OR 1=1--", "k;rm", "a" * 300, "a\x00b", 7]
+)
 def test_kid_injection_flagged(kid: Any) -> None:
     assert "JWT-KID-INJECTION" in ids(run({"alg": "RS256", "kid": kid}))
 
@@ -83,7 +87,9 @@ def test_kid_plain_ok_and_ansi_kid_flagged() -> None:
 
 
 def test_remote_key_headers() -> None:
-    report = run({"alg": "RS256", "jku": "http://evil.example/keys", "x5u": "https://ok.example/c", "jwk": {"kty": "RSA"}})
+    report = run(
+        {"alg": "RS256", "jku": "http://evil.example/keys", "x5u": "https://ok.example/c", "jwk": {"kty": "RSA"}}
+    )
     assert {"JWT-JKU", "JWT-X5U", "JWT-JWK-EMBEDDED"} <= ids(report)
     assert report.fact("jwt.header.jku_host").value == "evil.example"
     jku = next(f for f in report.findings if f.rule_id == "JWT-JKU")
@@ -94,7 +100,10 @@ def test_jku_non_string_does_not_crash() -> None:
     assert "JWT-JKU" in ids(run({"alg": "RS256", "jku": 5}))
 
 
-@pytest.mark.parametrize(("crit", "severity_name"), [(["exp"], "MEDIUM"), ([], "MEDIUM"), ("x", "MEDIUM"), (["b64"], "LOW"), (["alg"], "MEDIUM")])
+@pytest.mark.parametrize(
+    ("crit", "severity_name"),
+    [(["exp"], "MEDIUM"), ([], "MEDIUM"), ("x", "MEDIUM"), (["b64"], "LOW"), (["alg"], "MEDIUM")],
+)
 def test_crit(crit: Any, severity_name: str) -> None:
     report = run({"alg": "RS256", "crit": crit})
     assert next(f for f in report.findings if f.rule_id == "JWT-CRIT").severity.name == severity_name

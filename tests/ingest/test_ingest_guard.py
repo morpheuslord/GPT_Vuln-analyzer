@@ -78,7 +78,8 @@ def test_botocore_event_without_model_is_refused() -> None:
 
 
 @pytest.mark.parametrize(
-    ("service", "operation"), [("sso", "GetRoleCredentials"), ("sso-oidc", "CreateToken"), ("sts", "AssumeRoleWithWebIdentity")]
+    ("service", "operation"),
+    [("sso", "GetRoleCredentials"), ("sso-oidc", "CreateToken"), ("sts", "AssumeRoleWithWebIdentity")],
 )
 def test_sdk_credential_calls_allowed_only_for_their_service(service: str, operation: str) -> None:
     ReadOnlyGuard().check_operation(service, operation)

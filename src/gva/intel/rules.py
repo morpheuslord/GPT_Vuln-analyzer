@@ -140,12 +140,10 @@ class SuricataValidator(RuleValidator):
     kind = "suricata"
     binary = "suricata"
     suffix = ".rules"
-    RULE = re.compile(
-        r"^(alert|drop|pass|reject) [a-z0-9-]+ \S+ \S+ (->|<>) \S+ \S+ \(.*\)$"
-    )
+    RULE = re.compile(r"^(alert|drop|pass|reject) [a-z0-9-]+ \S+ \S+ (->|<>) \S+ \S+ \(.*\)$")
     CONFIG = (
-        "%YAML 1.1\n---\nvars:\n  address-groups:\n    HOME_NET: \"any\"\n    EXTERNAL_NET: \"any\"\n"
-        "    HTTP_SERVERS: \"any\"\n    DNS_SERVERS: \"any\"\n  port-groups:\n    HTTP_PORTS: \"any\"\n"
+        '%YAML 1.1\n---\nvars:\n  address-groups:\n    HOME_NET: "any"\n    EXTERNAL_NET: "any"\n'
+        '    HTTP_SERVERS: "any"\n    DNS_SERVERS: "any"\n  port-groups:\n    HTTP_PORTS: "any"\n'
     )
 
     def structural(self, text: str) -> list[str]:

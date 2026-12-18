@@ -153,7 +153,7 @@ async def test_run_rejects_non_list_and_bad_json(tmp_path: Path) -> None:
 
 async def test_run_times_out_and_kills(tmp_path: Path) -> None:
     pidfile = tmp_path / "pid"
-    script = fake(tmp_path, f'echo $$ > {pidfile}\nsleep 30\n')
+    script = fake(tmp_path, f"echo $$ > {pidfile}\nsleep 30\n")
     started = time.monotonic()
     with pytest.raises(TestsslError, match="did not finish"):
         await TestsslRunner(script).run("example.com", 443, 1)

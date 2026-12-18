@@ -35,7 +35,16 @@ def test_paging_walks_everything_without_duplicates(rig: Rig) -> None:
 
 def test_bad_paging_values_422(rig: Rig) -> None:
     rid = finished(rig)
-    for q in ("limit=0", "limit=-1", "limit=501", "limit=abc", "offset=-1", "min_severity=loud", "state=NOPE", "diff=sideways"):
+    for q in (
+        "limit=0",
+        "limit=-1",
+        "limit=501",
+        "limit=abc",
+        "offset=-1",
+        "min_severity=loud",
+        "state=NOPE",
+        "diff=sideways",
+    ):
         assert rig.client.get(f"/runs/{rid}/findings?{q}").status_code == 422, q
 
 

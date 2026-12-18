@@ -119,7 +119,11 @@ class AttributeRetriever:
 
     def _best(self, field: str, values: list[JsonValue], classes: list[int]) -> float:
         return max(
-            (self._score(field, values, e) for e in self.dictionary.entries if e.class_uid in classes and self.is_leaf(e)),
+            (
+                self._score(field, values, e)
+                for e in self.dictionary.entries
+                if e.class_uid in classes and self.is_leaf(e)
+            ),
             default=0.0,
         )
 
@@ -536,7 +540,8 @@ class Automapper:
         classes = self.retriever.candidate_classes(fields)
         lines = [
             "Write a MappingSpec that parses the log sample below and maps it to OCSF 1.1.0.",
-            "Use only these event classes (class_uid): " + ", ".join(f"{u} {CLASSES[u].__name__}" for u in classes)
+            "Use only these event classes (class_uid): "
+            + ", ".join(f"{u} {CLASSES[u].__name__}" for u in classes)
             + ", or 0 BaseEvent when none fits.",
             "Parser kinds: json_records, json_lines, header_delimited, w3c, zeek_tsv, quoted_delimited, regex "
             "(named groups, no nested repeats, no backreferences), azure_flow_tuples.",
@@ -554,7 +559,11 @@ class Automapper:
                 lines.append(f"- {name}: " + "; ".join(f"{e.path} ({e.description[:60]})" for e in entries))
         if not shown:
             for uid in [*classes, 0]:
-                paths = [e.path for e in self.retriever.dictionary.entries if e.class_uid == uid and self.retriever.is_leaf(e)]
+                paths = [
+                    e.path
+                    for e in self.retriever.dictionary.entries
+                    if e.class_uid == uid and self.retriever.is_leaf(e)
+                ]
                 lines.append(f"- class {uid}: " + ", ".join(paths[:40]))
         lines += [
             "",

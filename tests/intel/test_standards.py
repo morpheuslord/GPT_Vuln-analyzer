@@ -95,8 +95,7 @@ def test_version_is_set(standards: Standards) -> None:
 def test_load_custom_path(tmp_path: Path) -> None:
     path = tmp_path / "s.toml"
     path.write_text(
-        'version = "9"\nrfcs = [1]\nheaders = ["X-A"]\n'
-        '[[deny]]\nid = "BAD"\npattern = "foo"\nexplain = "no"\n',
+        'version = "9"\nrfcs = [1]\nheaders = ["X-A"]\n[[deny]]\nid = "BAD"\npattern = "foo"\nexplain = "no"\n',
         encoding="utf-8",
     )
     custom = Standards.load(path)

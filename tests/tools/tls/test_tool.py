@@ -38,7 +38,9 @@ def claim(title: str = "t", refs: list[str] | None = None, remediation: str = ""
 
 
 def ctx(**kw: Any) -> FakeContext:
-    return FakeContext({"example.com", "localhost"}, {"localhost": ["127.0.0.1"], "example.com": ["93.184.216.34"]}, **kw)
+    return FakeContext(
+        {"example.com", "localhost"}, {"localhost": ["127.0.0.1"], "example.com": ["93.184.216.34"]}, **kw
+    )
 
 
 def test_spec() -> None:
@@ -83,7 +85,8 @@ async def test_testssl_crash_falls_back_and_records_reason(server_factory: Any, 
     server: TlsServer = server_factory()
     broken = fake_testssl(tmp_path, fixture="", exit_code=3)
     raw = await TlsTool().collect(
-        TlsInput(target=f"localhost:{server.port}", testssl_path=broken, timeout=3), ctx()  # type: ignore[arg-type]
+        TlsInput(target=f"localhost:{server.port}", testssl_path=broken, timeout=3),
+        ctx(),  # type: ignore[arg-type]
     )
     assert raw.data["observation"]["engine"] == "builtin" and "testssl.sh failed" in raw.data["fallback_reason"]
 
@@ -93,7 +96,8 @@ async def test_forced_testssl_crash_propagates(tmp_path: Path) -> None:
 
     with pytest.raises(TestsslError):
         await TlsTool().collect(
-            TlsInput(target="example.com", engine="testssl", testssl_path=fake_testssl(tmp_path, "", 2)), ctx()  # type: ignore[arg-type]
+            TlsInput(target="example.com", engine="testssl", testssl_path=fake_testssl(tmp_path, "", 2)),
+            ctx(),  # type: ignore[arg-type]
         )
 
 
@@ -149,9 +153,15 @@ async def test_recheck_cases(tmp_path: Path) -> None:
     raw = await tool.collect(TlsInput(target="example.com", testssl_path=fake_testssl(tmp_path)), ctx())  # type: ignore[arg-type]
     report = tool.analyse(raw)
     assert tool.recheck(claim(refs=["nope"]), report, raw) is VerificationStatus.REFUTED
-    assert tool.recheck(claim(remediation="Enable ECDHE-RSA-RC4-SHA for old clients"), report, raw) is VerificationStatus.REFUTED
+    assert (
+        tool.recheck(claim(remediation="Enable ECDHE-RSA-RC4-SHA for old clients"), report, raw)
+        is VerificationStatus.REFUTED
+    )
     assert tool.recheck(claim(remediation="Prefer ECDHE-RSA-AES128-GCM-SHA256"), report, raw) is None
-    assert tool.recheck(claim("Wrong claim TLS-VULN-HEARTBLEED", ["tls.engine"]), report, raw) is VerificationStatus.REFUTED
+    assert (
+        tool.recheck(claim("Wrong claim TLS-VULN-HEARTBLEED", ["tls.engine"]), report, raw)
+        is VerificationStatus.REFUTED
+    )
     assert tool.recheck(claim("Compatibility matters here"), report, raw) is None
     # Identifiers that merely look hyphenated are not cipher suites and must not trip the suite check.
     assert tool.recheck(claim(remediation="Track CVE-2014-0160 and CWE-327-style issues"), report, raw) is None
@@ -169,8 +179,15 @@ async def test_certificate_names_are_spans_keyed_by_fact(tmp_path: Path) -> None
 async def test_legacy_fixture_end_to_end(tmp_path: Path) -> None:
     tool = TlsTool()
     raw = await tool.collect(
-        TlsInput(target="example.com", profile="modern", testssl_path=fake_testssl(tmp_path, "legacy")), ctx()  # type: ignore[arg-type]
+        TlsInput(target="example.com", profile="modern", testssl_path=fake_testssl(tmp_path, "legacy")),
+        ctx(),  # type: ignore[arg-type]
     )
     rules = {f.rule_id for f in tool.analyse(raw).findings}
-    assert {"TLS-PROTO-SSL3", "TLS-PROTO-TLS10", "TLS-CERT-EXPIRED", "TLS-CERT-KEY", "TLS-CERT-SIG", "TLS-HSTS-MISSING"} <= rules
-
+    assert {
+        "TLS-PROTO-SSL3",
+        "TLS-PROTO-TLS10",
+        "TLS-CERT-EXPIRED",
+        "TLS-CERT-KEY",
+        "TLS-CERT-SIG",
+        "TLS-HSTS-MISSING",
+    } <= rules

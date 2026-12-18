@@ -79,7 +79,10 @@ def test_bypass_hosts_flagged(host: str) -> None:
     assert evidence.value["modelled"] is True and evidence.value["catalogue_id"].startswith("CSP-HOST-")  # type: ignore[index]
 
 
-@pytest.mark.parametrize("host", ["https://example.com", "self-hosted.test", "'self'", "https://www.google.com/recaptcha/", "cdn.example.org"])
+@pytest.mark.parametrize(
+    "host",
+    ["https://example.com", "self-hosted.test", "'self'", "https://www.google.com/recaptcha/", "cdn.example.org"],
+)
 def test_safe_hosts_not_flagged(host: str) -> None:
     report, _ = analyse(f"script-src {host}; object-src 'none'; base-uri 'none'")
     assert not ids(report) & {"HTTP-CSP-JSONP-BYPASS", "HTTP-CSP-CDN-BYPASS"}
@@ -96,7 +99,9 @@ def test_exact_host_does_not_double_report_wildcard_entry() -> None:
 
 
 def test_strict_dynamic_ignores_host_allowlist() -> None:
-    report, _ = analyse(f"script-src 'nonce-{GOOD_NONCE}' 'strict-dynamic' cdn.jsdelivr.net; object-src 'none'; base-uri 'none'")
+    report, _ = analyse(
+        f"script-src 'nonce-{GOOD_NONCE}' 'strict-dynamic' cdn.jsdelivr.net; object-src 'none'; base-uri 'none'"
+    )
     assert not ids(report) & {"HTTP-CSP-JSONP-BYPASS", "HTTP-CSP-CDN-BYPASS"}
 
 
@@ -137,8 +142,25 @@ def test_first_duplicate_directive_wins() -> None:
     assert CspAnalyser.parse("script-src 'self'; script-src *") == {"script-src": ["'self'"]}
 
 
-@pytest.mark.parametrize("policy", ["", ";", " ; ; ", "\t", "script-src", "script-src;", "unknown-dir foo", "SCRIPT-SRC 'SELF'", "a" * 50_000, ";" * 10_000,
-                                    "script-src " + "x.example " * 5000, "script-src 'nonce-'", "script-src ‮'self'", "\x00script-src"])
+@pytest.mark.parametrize(
+    "policy",
+    [
+        "",
+        ";",
+        " ; ; ",
+        "\t",
+        "script-src",
+        "script-src;",
+        "unknown-dir foo",
+        "SCRIPT-SRC 'SELF'",
+        "a" * 50_000,
+        ";" * 10_000,
+        "script-src " + "x.example " * 5000,
+        "script-src 'nonce-'",
+        "script-src ‮'self'",
+        "\x00script-src",
+    ],
+)
 def test_odd_policies_never_crash(policy: str) -> None:
     report, _ = analyse(policy)
     assert len(report.facts) < 50

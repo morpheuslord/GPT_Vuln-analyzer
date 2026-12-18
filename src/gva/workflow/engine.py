@@ -458,8 +458,7 @@ class WorkflowEngine:
         )
         diff = self._diff(wf, result, db)
         paths = [
-            self._writer_factory(fmt).write(result, diff, wf.report.out_dir)
-            for fmt in dict.fromkeys(wf.report.formats)
+            self._writer_factory(fmt).write(result, diff, wf.report.out_dir) for fmt in dict.fromkeys(wf.report.formats)
         ]
         if fatal:
             state.discard_cursors()

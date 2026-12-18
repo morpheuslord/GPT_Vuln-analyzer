@@ -41,7 +41,9 @@ def good(**kw: object) -> TlsObservation:
     return TlsObservation(**base)  # type: ignore[arg-type]
 
 
-def run(obs: TlsObservation, profile: str = "intermediate", host: str = HOST, now: datetime = NOW) -> DeterministicReport:
+def run(
+    obs: TlsObservation, profile: str = "intermediate", host: str = HOST, now: datetime = NOW
+) -> DeterministicReport:
     return TlsChecker(ProfileCatalog.get(profile), now).check(obs, f"{host}:443", host)
 
 
@@ -164,7 +166,14 @@ def test_chain_rules() -> None:
 
 @pytest.mark.parametrize(
     ("kind", "bits", "flagged"),
-    [("RSA", 2048, False), ("RSA", 2047, True), ("RSA", 1024, True), ("EC", 256, False), ("EC", 224, True), ("DSA", 2048, True)],
+    [
+        ("RSA", 2048, False),
+        ("RSA", 2047, True),
+        ("RSA", 1024, True),
+        ("EC", 256, False),
+        ("EC", 224, True),
+        ("DSA", 2048, True),
+    ],
 )
 def test_key_size(kind: str, bits: int, flagged: bool) -> None:
     assert ("TLS-CERT-KEY" in ids(run(good(certificate=cert(key_type=kind, key_bits=bits))))) is flagged
@@ -184,7 +193,10 @@ def test_ocsp_and_hsts() -> None:
     assert not {"TLS-HSTS-MISSING", "TLS-HSTS-WEAK"} & ids(run(good(hsts_max_age=None)))
 
 
-@pytest.mark.parametrize("name", ["HEARTBLEED", "ROBOT", "SWEET32", "LOGJAM", "POODLE", "FREAK", "DROWN", "BEAST", "CRIME", "BREACH", "LUCKY13"])
+@pytest.mark.parametrize(
+    "name",
+    ["HEARTBLEED", "ROBOT", "SWEET32", "LOGJAM", "POODLE", "FREAK", "DROWN", "BEAST", "CRIME", "BREACH", "LUCKY13"],
+)
 def test_named_vulnerabilities(name: str) -> None:
     report = run(good(vulnerabilities={name: VulnResult(vulnerable=True, detail="VULNERABLE")}))
     assert f"TLS-VULN-{name}" in ids(report)
@@ -201,7 +213,9 @@ def test_heartbleed_is_critical_with_cve() -> None:
 
 
 def test_not_checked_vulnerability_never_becomes_a_finding() -> None:
-    report = run(good(vulnerabilities={"HEARTBLEED": VulnResult(vulnerable=None)}, skipped=["Heartbleed: requires testssl.sh"]))
+    report = run(
+        good(vulnerabilities={"HEARTBLEED": VulnResult(vulnerable=None)}, skipped=["Heartbleed: requires testssl.sh"])
+    )
     assert not report.findings and "Heartbleed: requires testssl.sh" in report.checks_skipped
 
 

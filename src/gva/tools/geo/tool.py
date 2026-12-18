@@ -203,9 +203,7 @@ class GeoTool(Tool[GeoInputs]):
             findings += self._findings(ip, verdict, verdict_id, flag_refs)
         return DeterministicReport(tool="geo", subject=raw.subject, facts=facts, findings=findings, warnings=warnings)
 
-    def _findings(
-        self, ip: str, verdict: GeoVerdict, verdict_id: str, flag_refs: list[str]
-    ) -> list[DetFinding]:
+    def _findings(self, ip: str, verdict: GeoVerdict, verdict_id: str, flag_refs: list[str]) -> list[DetFinding]:
         def make(rule: str, title: str, refs: list[str], description: str) -> DetFinding:
             return DetFinding(
                 rule_id=f"GVA-GEO-{rule}", rule_source=RULE_SOURCE, rule_version=RULE_VERSION, title=title,

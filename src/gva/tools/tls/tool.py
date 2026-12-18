@@ -53,7 +53,9 @@ class TlsTool(Tool[TlsInput]):
             cert = obs.certificate
             sans = "\n".join(cert.sans[:200])
             named = (
-                ("tls.cert.subject_cn", cert.subject_cn), ("tls.cert.issuer", cert.issuer), ("tls.cert.sans", sans),
+                ("tls.cert.subject_cn", cert.subject_cn),
+                ("tls.cert.issuer", cert.issuer),
+                ("tls.cert.sans", sans),
             )
             for fact_id, text in named:
                 if text:
@@ -63,7 +65,10 @@ class TlsTool(Tool[TlsInput]):
             "fallback_reason": reason,
         }  # fmt: skip
         return RawObservation(
-            tool="tls", subject=f"{bracketed}:{port}", data=data, untrusted_strings=untrusted,
+            tool="tls",
+            subject=f"{bracketed}:{port}",
+            data=data,
+            untrusted_strings=untrusted,
             collected_at=datetime.now(UTC),
         )
 
@@ -77,8 +82,9 @@ class TlsTool(Tool[TlsInput]):
         if inputs.engine != "builtin":
             if located is not None:
                 try:
-                    entries = await runner.run(host, port, inputs.testssl_timeout, inputs.starttls,
-                        ips[0] if ips else None)
+                    entries = await runner.run(
+                        host, port, inputs.testssl_timeout, inputs.starttls, ips[0] if ips else None
+                    )
                     return TestsslParser().parse(entries), None
                 except TestsslError as exc:
                     if inputs.engine == "testssl":

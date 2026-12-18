@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from ingest_fakes import MemorySource
 from pydantic import SecretStr, ValidationError
 
 from gva.core.evidence import Fact, Severity
@@ -28,7 +29,6 @@ from gva.ingest.store import EventStore
 from gva.ingest.tool import IngestInput, IngestObservation, IngestTool
 from gva.scope import Scope, ScopeGuard
 from gva.settings import LLMMode, Settings
-from ingest_fakes import MemorySource
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "ingest"
 SECRET_KEY_ID = "AKIAIOSFODNN7EXAMPLE"
@@ -94,7 +94,9 @@ def use_source(monkeypatch: pytest.MonkeyPatch, source: Any) -> None:
     monkeypatch.setattr("gva.ingest.tool.source_for", lambda *args, **kwargs: source)
 
 
-async def collect(settings: Settings, tool: IngestTool | None = None, ctx: RunContext | None = None, **inputs: Any) -> RawObservation:
+async def collect(
+    settings: Settings, tool: IngestTool | None = None, ctx: RunContext | None = None, **inputs: Any
+) -> RawObservation:
     inputs.setdefault("uri", "mem://logs")
     return await (tool or IngestTool()).collect(IngestInput(**inputs), ctx or make_ctx(settings))
 
@@ -461,7 +463,9 @@ async def test_evidence_pack_masks_facts_and_spans(monkeypatch: pytest.MonkeyPat
     tool = IngestTool()
     raw = await collect(settings, tool)
     report = tool.analyse(raw)
-    planted = Fact(fact_id="planted", kind="ingest.source", subject="x", value={"note": "password=hunter2"}, source="ingest")
+    planted = Fact(
+        fact_id="planted", kind="ingest.source", subject="x", value={"note": "password=hunter2"}, source="ingest"
+    )
     report = report.model_copy(update={"facts": [*report.facts, planted]})
     raw = raw.model_copy(update={"untrusted_strings": {**raw.untrusted_strings, "extra": f"key {SECRET_KEY_ID}"}})
     quarantine = FakeQuarantine()
@@ -518,8 +522,12 @@ async def test_query_results_are_capped(monkeypatch: pytest.MonkeyPatch, setting
 
 def claim(title: str, subject: str) -> Claim:
     return Claim(
-        reasoning="from the records", subject=subject, title=title, evidence_refs=["source"],
-        severity=Severity.HIGH, confidence=0.8,
+        reasoning="from the records",
+        subject=subject,
+        title=title,
+        evidence_refs=["source"],
+        severity=Severity.HIGH,
+        confidence=0.8,
     )
 
 
@@ -616,7 +624,9 @@ async def test_s3_static_keys_are_asked_masked(s3: tuple[Any, list[str]], settin
     assert "staticsecret" not in json.dumps(raw.data) and "AKIASTATIC" not in json.dumps(raw.data)
 
 
-async def test_s3_mfa_without_terminal_fails_fast(s3: tuple[Any, list[str]], settings: Settings, tmp_path: Path) -> None:
+async def test_s3_mfa_without_terminal_fails_fast(
+    s3: tuple[Any, list[str]], settings: Settings, tmp_path: Path
+) -> None:
     home = tmp_path / "home"
     (home / "config").write_text(
         "[profile audit]\nrole_arn = arn:aws:iam::111122223333:role/audit\nsource_profile = base\n"

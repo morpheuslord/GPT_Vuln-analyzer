@@ -45,9 +45,7 @@ class SecretMasker:
         (re.compile(r"\"private_key\"\s{0,5}:\s{0,5}\"([^\"]{1,16384})\""), 1),
         # password=..., "token": "...", api_key: ... in key=value, JSON and YAML forms.
         (
-            re.compile(
-                r"(?i)(?:" + _SENSITIVE_WORDS + r")[\"']?\s{0,5}[:=]\s{0,5}[\"']?([^\s\"',;&}<>]{1,1024})"
-            ),
+            re.compile(r"(?i)(?:" + _SENSITIVE_WORDS + r")[\"']?\s{0,5}[:=]\s{0,5}[\"']?([^\s\"',;&}<>]{1,1024})"),
             1,
         ),
     )

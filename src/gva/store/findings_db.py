@@ -92,8 +92,7 @@ class FindingsDB:
                 conn.execute("DELETE FROM findings WHERE run_id = ?", (result.run_id,))
                 # seq keeps run order exact even when two runs share a timestamp.
                 conn.execute(
-                    "INSERT OR REPLACE INTO runs VALUES (?, ?, ?, ?, ?, "
-                    "(SELECT COALESCE(MAX(seq), 0) + 1 FROM runs))",
+                    "INSERT OR REPLACE INTO runs VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM runs))",
                     (
                         result.run_id,
                         result.name,
@@ -134,9 +133,7 @@ class FindingsDB:
         """Every finding recorded for a run. An unknown run gives an empty list."""
         try:
             with self._connect() as conn:
-                rows = conn.execute(
-                    "SELECT json FROM findings WHERE run_id = ? ORDER BY rowid", (run_id,)
-                ).fetchall()
+                rows = conn.execute("SELECT json FROM findings WHERE run_id = ? ORDER BY rowid", (run_id,)).fetchall()
             return [Finding.model_validate_json(row[0]) for row in rows]
         except sqlite3.Error as exc:
             raise ConfigError(f"cannot read findings database {self._path}: {exc}") from exc

@@ -1,5 +1,4 @@
 """Labels for model calls, so a recording can be found again by what the call was for."""
-# ruff: noqa: E501
 
 from contextvars import ContextVar, Token
 from types import TracebackType
@@ -52,7 +51,9 @@ class CallScope:
         self._token = self._current.set(self)
         return self
 
-    def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None) -> None:
+    def __exit__(
+        self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None
+    ) -> None:
         if self._token is not None:
             self._current.reset(self._token)
 

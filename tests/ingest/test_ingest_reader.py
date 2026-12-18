@@ -118,7 +118,7 @@ async def test_truncated_gzip_keeps_complete_lines() -> None:
 
 
 async def test_utf16_bom_decoded() -> None:
-    result = await read_one("﻿{\"EventID\": 4624}\n".encode("utf-16-le"))
+    result = await read_one('﻿{"EventID": 4624}\n'.encode("utf-16-le"))
     assert result.encoding == "utf-16"
     assert result.text == '{"EventID": 4624}\n'
 

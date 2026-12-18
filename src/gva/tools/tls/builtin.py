@@ -40,7 +40,7 @@ UNTESTED_VULNS = (
 LOCAL_REFUSAL = ("NO_PROTOCOLS_AVAILABLE", "NO_CIPHERS_AVAILABLE")
 
 
-class LocalRefusal(Exception):  # noqa: N818
+class LocalRefusal(Exception):
     """The local OpenSSL will not build or run this probe, so nothing was learned about the server."""
 
 
@@ -292,4 +292,3 @@ class BuiltinProber:
             elif token == "preload":
                 preload = True
         return max_age, include, preload
-

@@ -53,7 +53,9 @@ class TemplateMiner:
     MAX_LEAF_CLUSTERS = 100
     MAX_TOKENS = 200
 
-    def __init__(self, depth: int = 4, sim_threshold: float = 0.5, max_children: int = 100, max_templates: int = 5_000) -> None:
+    def __init__(
+        self, depth: int = 4, sim_threshold: float = 0.5, max_children: int = 100, max_templates: int = 5_000
+    ) -> None:
         self.prefix_len = max(1, depth - 2)
         self.sim_threshold = sim_threshold
         self.max_children = max_children

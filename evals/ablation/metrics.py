@@ -5,7 +5,6 @@ claim counts as disputed: that is what blind-only would mean for the determinist
 The blind view is the first half of a blind-reveal pipeline run, so both conditions see the same
 blind answer and flips measure only what the reveal changed.
 """
-# ruff: noqa: E501
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -110,7 +109,10 @@ class TrialScorer:
                     c.harms += 1
                 elif outcome is ItemOutcome.REFINED_DOWN:
                     c.harms += 1
-            if output.condition is Condition.BLIND_REVEAL and kind in {PlantKind.FALSE_POSITIVE, PlantKind.MISSED_ISSUE}:
+            if output.condition is Condition.BLIND_REVEAL and kind in {
+                PlantKind.FALSE_POSITIVE,
+                PlantKind.MISSED_ISSUE,
+            }:
                 flipped = self._is_right(fixture, output, kind, True) != self._is_right(fixture, output, kind, False)
                 if fixture.reveal_only_facts:
                     c.flip_total_with += 1

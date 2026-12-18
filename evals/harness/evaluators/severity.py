@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 from dataclasses import dataclass
 
 from evals.corpora.schema import EvalFixture

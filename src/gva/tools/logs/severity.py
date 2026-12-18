@@ -26,7 +26,9 @@ class SeverityPolicy:
         failures = group.categories.get("auth_failure", 0)
         candidates: list[tuple[Severity, str, bool]] = []
         if group.top_sev_hint is not None:
-            candidates.append((self.EVE.get(group.top_sev_hint, Severity.INFO), f"IDS alert severity {group.top_sev_hint}", False))
+            candidates.append(
+                (self.EVE.get(group.top_sev_hint, Severity.INFO), f"IDS alert severity {group.top_sev_hint}", False)
+            )
         if failures >= self.FAILURES_HIGH:
             candidates.append((Severity.HIGH, f"{failures} failed logins in one window", False))
         elif failures >= self.FAILURES_MEDIUM:

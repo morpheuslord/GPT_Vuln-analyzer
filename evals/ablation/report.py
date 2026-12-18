@@ -47,7 +47,10 @@ class AblationReport:
             cells = [self._number(getattr(result.conditions[n], field)) for n in names]
             lines.append(f"| {label} | " + " | ".join(cells) + " |")
         if any(p.startswith("synthetic") for p in result.provenance):
-            lines += ["", "These numbers come from synthetic stand-in models. They test the harness, not any real model."]
+            lines += [
+                "",
+                "These numbers come from synthetic stand-in models. They test the harness, not any real model.",
+            ]
         return "\n".join(lines) + "\n"
 
     @staticmethod

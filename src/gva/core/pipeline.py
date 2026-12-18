@@ -49,7 +49,6 @@ log = logging.getLogger(__name__)
 M = TypeVar("M", bound=BaseModel)
 
 
-
 @dataclass(frozen=True)
 class _Evidence:
     """One observation after stage Q: what the tool saw, its report (now with injection
@@ -413,9 +412,7 @@ class HybridPipeline:
                 live[provider] = answer
         return live
 
-    async def _fail(
-        self, provider: str, exc: Exception, outcomes: dict[str, ProviderOutcome], ctx: RunContext
-    ) -> None:
+    async def _fail(self, provider: str, exc: Exception, outcomes: dict[str, ProviderOutcome], ctx: RunContext) -> None:
         """Record one provider's failure, with credentials scrubbed out before it goes anywhere."""
         error = self.redact(f"{type(exc).__name__}: {exc}")[: self.MAX_ERROR]
         # No traceback in the log: an SDK exception's arguments can still hold the raw key.
@@ -538,6 +535,4 @@ class HybridPipeline:
         # Imported here: gva.core.run builds this pipeline, so a module-level import would be circular.
         from gva.core.run import RunEvent
 
-        await ctx.events.publish(
-            RunEvent(run_id=ctx.run_id, kind=kind, provider=provider, message=message, data=data)
-        )
+        await ctx.events.publish(RunEvent(run_id=ctx.run_id, kind=kind, provider=provider, message=message, data=data))

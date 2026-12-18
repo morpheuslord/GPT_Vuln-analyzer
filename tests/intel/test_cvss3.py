@@ -61,7 +61,15 @@ def test_roundup_float_edge() -> None:
 
 def test_severity_bands() -> None:
     assert [severity_for(s) for s in (0, 0.1, 3.9, 4.0, 6.9, 7.0, 8.9, 9.0, 10)] == [
-        "none", "low", "low", "medium", "medium", "high", "high", "critical", "critical",
+        "none",
+        "low",
+        "low",
+        "medium",
+        "medium",
+        "high",
+        "high",
+        "critical",
+        "critical",
     ]
 
 

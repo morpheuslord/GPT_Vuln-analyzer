@@ -33,7 +33,11 @@ class SubdomainCollector:
     DNS_PORT = 53
 
     def __init__(
-        self, ctx: RunContext, client: DnsClient, http: httpx.AsyncClient | None = None, table: FingerprintTable | None = None
+        self,
+        ctx: RunContext,
+        client: DnsClient,
+        http: httpx.AsyncClient | None = None,
+        table: FingerprintTable | None = None,
     ) -> None:
         self.ctx = ctx
         self.client = client
@@ -75,12 +79,20 @@ class SubdomainCollector:
         add(await LlmLabelSource(inputs.llm_candidates, known).names(domain))
         return list(ordered.values())[: inputs.max_candidates]
 
-    async def _filter(self, resolutions: list[Resolution], wildcard: set[str], obs: SubdomainObservation) -> list[Resolution]:
+    async def _filter(
+        self, resolutions: list[Resolution], wildcard: set[str], obs: SubdomainObservation
+    ) -> list[Resolution]:
         confirmed: list[Resolution] = []
         for res in resolutions:
             if res.status == "out_of_scope":
                 obs.out_of_scope.append(res.name)
-            elif res.status == "resolved" and wildcard and res.origin != "ct" and set(res.addresses) <= wildcard and not res.cname_chain:
+            elif (
+                res.status == "resolved"
+                and wildcard
+                and res.origin != "ct"
+                and set(res.addresses) <= wildcard
+                and not res.cname_chain
+            ):
                 res.wildcard = True
                 obs.wildcard_dropped += 1
             elif res.status == "resolved" or res.cname_chain:

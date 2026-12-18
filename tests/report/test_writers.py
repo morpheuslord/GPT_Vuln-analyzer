@@ -11,12 +11,12 @@ import pytest
 from gva.core.evidence import DetFinding, Severity
 from gva.core.findings import (
     Confidence,
-    ProviderView,
-    Stance,
     Finding,
     Ledger,
     Origin,
+    ProviderView,
     ReconciliationState,
+    Stance,
     VerificationStatus,
 )
 from gva.core.results import Diff, RunResult

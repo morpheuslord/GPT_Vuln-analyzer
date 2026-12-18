@@ -31,8 +31,14 @@ class FakeIndex:
 
 def svc(cpe=("cpe:/a:apache:http_server:2.4.18",), version="2.4.18", extrainfo="", product="Apache httpd"):
     return ServiceFinding(
-        host="10.0.0.5", port=80, protocol="tcp", state="open", product=product, version=version,
-        extrainfo=extrainfo, cpe=list(cpe),
+        host="10.0.0.5",
+        port=80,
+        protocol="tcp",
+        state="open",
+        product=product,
+        version=version,
+        extrainfo=extrainfo,
+        cpe=list(cpe),
     )
 
 

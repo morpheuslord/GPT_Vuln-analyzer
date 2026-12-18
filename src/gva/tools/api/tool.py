@@ -66,8 +66,13 @@ class ApiTool(Tool[ApiInputs]):
         else:
             obs.skipped.append("no identities, spec URL or GraphQL path: spec lint and traffic only, nothing sent")
         spans = {f"rec:{i}": r.body_text for i, r in enumerate(obs.records) if r.body_text}
-        return RawObservation(tool="api", subject=subject, data=obs.model_dump(mode="json"), untrusted_strings=spans,
-                              collected_at=datetime.now(UTC))
+        return RawObservation(
+            tool="api",
+            subject=subject,
+            data=obs.model_dump(mode="json"),
+            untrusted_strings=spans,
+            collected_at=datetime.now(UTC),
+        )
 
     @staticmethod
     def _needs_contact(inputs: ApiInputs) -> bool:
@@ -98,8 +103,9 @@ class ApiTool(Tool[ApiInputs]):
             inputs = inputs.model_copy(update={"identities": [*inputs.identities, anon]})
         # The scope file's rate limit governs every request, the LLM's replays included.
         limiter = RateLimiter(guard.limits.requests_per_second)
-        executor = ReplayExecutor(guard, inputs, obs.spec, ctx.resolve, transport=self._transport, env=self._env,
-                                  limiter=limiter)
+        executor = ReplayExecutor(
+            guard, inputs, obs.spec, ctx.resolve, transport=self._transport, env=self._env, limiter=limiter
+        )
         try:
             if inputs.spec_url:
                 obs.spec = await self._fetch_spec(inputs, executor, obs)
@@ -119,10 +125,17 @@ class ApiTool(Tool[ApiInputs]):
         spec_url = str(inputs.spec_url)
         if not spec_url.startswith(base + "/"):
             raise ConfigError("spec_url must be on the same host as base_url and under its path")
-        rest = urlsplit(spec_url[len(base):])
+        rest = urlsplit(spec_url[len(base) :])
         anon = next(i.label for i in inputs.identities if i.kind == "anonymous")
-        request = ReplayRequest(op_id="spec", method="GET", path=rest.path or "/", query=dict(parse_qsl(rest.query)),
-                                identity=anon, oracle="spec", purpose="baseline")
+        request = ReplayRequest(
+            op_id="spec",
+            method="GET",
+            path=rest.path or "/",
+            query=dict(parse_qsl(rest.query)),
+            identity=anon,
+            oracle="spec",
+            purpose="baseline",
+        )
         try:
             record = await executor.execute(request)
             if not record.ok:

@@ -75,8 +75,13 @@ def test_not_vulnerable_ignored_and_likely_is_medium():
 def test_kev_candidate_finding_carries_cve():
     result = scan("quick_open.xml")
     cand = CandidateCVE(
-        cve_id="CVE-2021-41773", cpe="cpe:2.3:a:apache:http_server:2.4.18:*:*:*:*:*:*:*", match_basis="cpe_exact",
-        confidence=0.5, backport_risk="high", kev=True, epss=0.9,
+        cve_id="CVE-2021-41773",
+        cpe="cpe:2.3:a:apache:http_server:2.4.18:*:*:*:*:*:*:*",
+        match_basis="cpe_exact",
+        confidence=0.5,
+        backport_risk="high",
+        kev=True,
+        epss=0.9,
     )
     facts, findings = rules.evaluate(result, {"10.0.0.5:tcp/80": [cand]})
     f = next(f for f in findings if f.rule_id == "GVA-NMAP-005")

@@ -52,12 +52,7 @@ def test_box_subtract_pieces_are_disjoint_and_cover_difference(a1, a2, b1, b2):
         for q in pieces[i + 1 :]:
             assert not p.overlaps(q)
     covered = {(x, y) for p in pieces for x in members(p.dim("sport")) for y in members(p.dim("dport"))}
-    expected = {
-        (x, y)
-        for x in members(a1)
-        for y in members(a2)
-        if not (x in members(b1) and y in members(b2))
-    }
+    expected = {(x, y) for x in members(a1) for y in members(a2) if not (x in members(b1) and y in members(b2))}
     assert covered == expected
 
 

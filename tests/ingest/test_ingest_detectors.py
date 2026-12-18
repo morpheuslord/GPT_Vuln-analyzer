@@ -54,7 +54,9 @@ def run(tmp_path: Path, detector: Detector, records: list[StoredRecord]) -> list
         return detector.run(store)
 
 
-def denied(records: Records, count: int, every: float, principal: str = "alice", start: float = 0) -> list[StoredRecord]:
+def denied(
+    records: Records, count: int, every: float, principal: str = "alice", start: float = 0
+) -> list[StoredRecord]:
     return [
         records.make(start + i * every, principal=principal, error_code="AccessDenied", operation="GetObject")
         for i in range(count)
@@ -82,7 +84,9 @@ def test_error_burst_medium_and_high(tmp_path: Path) -> None:
     assert hits["bob"].rule_id == "GVA-ING-001" and hits["bob"].attack == ["T1580"]
 
 
-@pytest.mark.parametrize(("count", "every", "fires"), [(9, 1, False), (10, 1, True), (10, 33.4, False), (10, 33.3, True)])
+@pytest.mark.parametrize(
+    ("count", "every", "fires"), [(9, 1, False), (10, 1, True), (10, 33.4, False), (10, 33.3, True)]
+)
 def test_error_burst_window_edges(tmp_path: Path, count: int, every: float, fires: bool) -> None:
     hits = run(tmp_path, ErrorBurstDetector(), denied(Records(), count, every))
     assert bool(hits) is fires
@@ -118,8 +122,12 @@ def test_logging_gap(tmp_path: Path) -> None:
     failed = records.make(10, principal="eve", operation="StopLogging", error_code="AccessDenied")
     early_restart = records.make(3600 * 5 - 60, principal="dave", operation="StartLogging")
     late_stop = records.make(3600 * 5, principal="dave", operation="DeleteTrail")
-    sink = records.make(None, principal=None, src_ip="203.0.113.9", operation="google.logging.v2.ConfigServiceV2.DeleteSink")
-    hits = run(tmp_path, LoggingGapDetector(), [stopped, restarted_stop, restart, failed, early_restart, late_stop, sink])
+    sink = records.make(
+        None, principal=None, src_ip="203.0.113.9", operation="google.logging.v2.ConfigServiceV2.DeleteSink"
+    )
+    hits = run(
+        tmp_path, LoggingGapDetector(), [stopped, restarted_stop, restart, failed, early_restart, late_stop, sink]
+    )
     found = {(hit.subject, hit.severity): hit for hit in hits}
     assert set(found) == {
         ("bob", Severity.HIGH),

@@ -45,7 +45,6 @@ def test_credential_ops_not_object_ops():
 
 async def test_vuln_app_serves_and_logs_login_hits():
     import httpx
-
     from vuln_app import VulnApp
 
     app = VulnApp()

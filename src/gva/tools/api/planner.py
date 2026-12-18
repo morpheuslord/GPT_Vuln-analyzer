@@ -63,10 +63,18 @@ class ProbePlanner:
     def _owner_ids(self, owner: Identity, resource: str) -> list[str]:
         return owner.owns.get(resource, [])[: self.inputs.max_id_walk]
 
-    def _make(self, op: Operation, path: str, identity: Identity, oracle: str, role: Role, ref: str,
-              method: str | None = None) -> ReplayRequest:
-        return ReplayRequest(op_id=op.op_id, method=method or op.method, path=path, identity=identity.label,
-                             oracle=oracle, object_ref=ref, purpose=role.value)
+    def _make(
+        self, op: Operation, path: str, identity: Identity, oracle: str, role: Role, ref: str, method: str | None = None
+    ) -> ReplayRequest:
+        return ReplayRequest(
+            op_id=op.op_id,
+            method=method or op.method,
+            path=path,
+            identity=identity.label,
+            oracle=oracle,
+            object_ref=ref,
+            purpose=role.value,
+        )
 
     def plan_read_probes(self) -> Plan:
         """Owner baseline, other-identity, anonymous, missing-ID, HEAD and OPTIONS probes for every GET object op."""
@@ -163,8 +171,11 @@ class ProbePlanner:
             if path is None:
                 continue
             ref = owner.owns[resource][0]
-            fields = [(n, s) for n, s in SpecLinter.walk_properties(op.request_schema)
-                      if s.get("readOnly") is True and "." not in n and s.get("type") in self.MARKERS][:3]
+            fields = [
+                (n, s)
+                for n, s in SpecLinter.walk_properties(op.request_schema)
+                if s.get("readOnly") is True and "." not in n and s.get("type") in self.MARKERS
+            ][:3]
             for name, schema in fields:
                 reqs.append(self._make(reader, path, owner, "mass", Role.BASELINE, ref))
                 probe = self._make(op, path, owner, "mass", Role.MARKER, ref)
@@ -219,8 +230,17 @@ class ProbePlanner:
                 skips.append(f"lifecycle on {op.op_id}: no GET and DELETE for {resource!r}")
                 continue
             body = self._sample_body(op.request_schema)
-            reqs.append(ReplayRequest(op_id=op.op_id, method="POST", path=op.path, identity=owner.label,
-                                      json_body=body, oracle="life", purpose=Role.CREATE.value))
+            reqs.append(
+                ReplayRequest(
+                    op_id=op.op_id,
+                    method="POST",
+                    path=op.path,
+                    identity=owner.label,
+                    json_body=body,
+                    oracle="life",
+                    purpose=Role.CREATE.value,
+                )
+            )
         return reqs, skips
 
     def follow_up(self, created: ReplayRecord) -> list[ReplayRequest]:
@@ -229,30 +249,37 @@ class ProbePlanner:
         oid = str(body.get("id")) if isinstance(body, dict) and body.get("id") is not None else ""
         if not created.ok or not SAFE_ID.match(oid):
             return []
-        resource = next((self.graph.resource_of(o) for o in self.spec.operations if o.op_id == created.request.op_id),
-                        None)
+        resource = next(
+            (self.graph.resource_of(o) for o in self.spec.operations if o.op_id == created.request.op_id), None
+        )
         reader, deleter = self._twin(resource or "", "GET"), self._twin(resource or "", "DELETE")
         path = self.fill(reader, oid) if reader else None
         if reader is None or deleter is None or path is None:
             return []
         identity = self._identity(created.request.identity)
-        return [self._make(reader, path, identity, "life", Role.BASELINE, oid),
-                self._make(deleter, path, identity, "life", Role.DELETE, oid),
-                self._make(reader, path, identity, "life", Role.REREAD, oid)]
+        return [
+            self._make(reader, path, identity, "life", Role.BASELINE, oid),
+            self._make(deleter, path, identity, "life", Role.DELETE, oid),
+            self._make(reader, path, identity, "life", Role.REREAD, oid),
+        ]
 
     def _identity(self, label: str) -> Identity:
         return next(i for i in self.inputs.identities if i.label == label)
 
     def _twin(self, resource: str, method: str) -> Operation | None:
-        return next((o for o in self.graph.consumers(resource) if o.method == method and len(self.graph.chain(o)) == 1),
-                    None)
+        return next(
+            (o for o in self.graph.consumers(resource) if o.method == method and len(self.graph.chain(o)) == 1), None
+        )
 
     @staticmethod
     def _sample_body(schema: dict[str, Any]) -> dict[str, Any]:
         samples = {"string": "gva-probe", "integer": 1, "number": 1, "boolean": False}
         props = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
-        return {n: samples[s["type"]] for n, s in props.items()
-                if isinstance(s, dict) and s.get("type") in samples and not s.get("readOnly")}
+        return {
+            n: samples[s["type"]]
+            for n, s in props.items()
+            if isinstance(s, dict) and s.get("type") in samples and not s.get("readOnly")
+        }
 
     INTROSPECTION = "query { __schema { queryType { name } } }"
 
@@ -270,8 +297,16 @@ class ProbePlanner:
         skips: list[str] = []
 
         def make(identity: Identity, role: Role, query: str, ref: str | None, op: str) -> ReplayRequest:
-            return ReplayRequest(op_id=op, method="POST", path=path, identity=identity.label, graphql_query=query,
-                                 oracle="gql", object_ref=ref, purpose=role.value)
+            return ReplayRequest(
+                op_id=op,
+                method="POST",
+                path=path,
+                identity=identity.label,
+                graphql_query=query,
+                oracle="gql",
+                object_ref=ref,
+                purpose=role.value,
+            )
 
         prober = self.anon or (self.users[0] if self.users else None)
         if prober is not None:

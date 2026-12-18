@@ -16,8 +16,13 @@ from tests.interfaces.api.conftest import BASE_URL, Rig, asgi_request
 
 def static_app(rig: Rig, root: Path) -> Any:
     return create_app(
-        rig.settings, rig.runner, rig.engine, rig.db, rig.registry,  # type: ignore[arg-type]
-        guard_factory=lambda s, a: None, static_dir=root,  # type: ignore[arg-type,return-value]
+        rig.settings,
+        rig.runner,
+        rig.engine,
+        rig.db,
+        rig.registry,  # type: ignore[arg-type]
+        guard_factory=lambda s, a: None,
+        static_dir=root,  # type: ignore[arg-type,return-value]
     )
 
 
@@ -54,7 +59,13 @@ def test_api_paths_not_shadowed(rig: Rig, tmp_path: Path) -> None:
 
 # httpx (and so the TestClient) removes ``..`` segments before sending, so these drive the
 # code with the raw path, the way a hostile client speaking HTTP directly would.
-RAW_TRAVERSALS = ["../secret.txt", "assets/../../secret.txt", "./../secret.txt", "assets/../../../etc/passwd", "/etc/passwd"]
+RAW_TRAVERSALS = [
+    "../secret.txt",
+    "assets/../../secret.txt",
+    "./../secret.txt",
+    "assets/../../../etc/passwd",
+    "/etc/passwd",
+]
 
 
 @pytest.mark.parametrize("path", RAW_TRAVERSALS)

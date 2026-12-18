@@ -14,7 +14,10 @@ def scan(path: Path, **kw: object):
 
 def test_hundred_thousand_line_syslog_stays_bounded(tmp_path: Path) -> None:
     p = tmp_path / "big.log"
-    lines = [f"Mar  3 10:{(i // 60) % 60:02d}:{i % 60:02d} h{i % 7} app[{i}]: request {i} served in {i % 90} ms" for i in range(100_000)]
+    lines = [
+        f"Mar  3 10:{(i // 60) % 60:02d}:{i % 60:02d} h{i % 7} app[{i}]: request {i} served in {i % 90} ms"
+        for i in range(100_000)
+    ]
     lines += [f"Mar  3 11:00:{i:02d} h0 app[1]: distinct event number{'x' * i} happened" for i in range(50)]
     p.write_text("\n".join(lines) + "\n")
     start = time.monotonic()

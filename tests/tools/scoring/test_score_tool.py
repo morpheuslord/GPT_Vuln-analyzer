@@ -393,7 +393,9 @@ def test_registry_resolves_score_entry_point() -> None:
 # ---- user settings for the SSVC defaults ------------------------------------------------------
 
 
-async def scored_with(data_dir: Path, scoring: dict[str, Any], **inputs: Any) -> tuple[DeterministicReport, RawObservation]:
+async def scored_with(
+    data_dir: Path, scoring: dict[str, Any], **inputs: Any
+) -> tuple[DeterministicReport, RawObservation]:
     tool = ScoreTool()
     ctx = context(data_dir)
     ctx.settings = Settings(data_dir=data_dir, scoring=scoring)
@@ -408,7 +410,9 @@ async def test_default_mission_setting_replaces_the_assumed_medium(data_dir: Pat
 
 
 async def test_asset_context_beats_the_default_mission_setting(data_dir: Path) -> None:
-    report, _ = await scored_with(data_dir, {"default_mission": "low"}, cves=[LOG4J], asset={"mission_wellbeing": "high"})
+    report, _ = await scored_with(
+        data_dir, {"default_mission": "low"}, cves=[LOG4J], asset={"mission_wellbeing": "high"}
+    )
     assert ssvc_values(report)["mission_wellbeing"] == "high"
 
 

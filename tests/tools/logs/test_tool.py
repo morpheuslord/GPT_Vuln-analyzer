@@ -179,7 +179,9 @@ async def test_get_group_and_template_lookups(fx: Path) -> None:
 
 async def test_propose_label_validates_and_never_changes_findings(tmp_path: Path, fx: Path) -> None:
     p = tmp_path / "u.log"
-    p.write_text("".join(f"Mar  3 10:00:{i:02d} h zz[1]: quantum flux capacitor drifted by unit u{i}\n" for i in range(5)))
+    p.write_text(
+        "".join(f"Mar  3 10:00:{i:02d} h zz[1]: quantum flux capacitor drifted by unit u{i}\n" for i in range(5))
+    )
     cache = tmp_path / "cache.json"
     tool, raw, report = await run(p, template_cache=cache)
     before = report.model_dump_json()
@@ -193,7 +195,9 @@ async def test_propose_label_validates_and_never_changes_findings(tmp_path: Path
 
 async def test_cached_llm_label_is_known_next_run_but_not_severity(tmp_path: Path) -> None:
     p = tmp_path / "u.log"
-    p.write_text("".join(f"Mar  3 10:00:{i:02d} h zz[1]: quantum flux capacitor drifted by unit u{i}\n" for i in range(5)))
+    p.write_text(
+        "".join(f"Mar  3 10:00:{i:02d} h zz[1]: quantum flux capacitor drifted by unit u{i}\n" for i in range(5))
+    )
     cache = tmp_path / "cache.json"
     tool, raw, report = await run(p, template_cache=cache)
     tool.llm_tools(report, raw)[2].function(raw.data["scan"]["templates"][0]["template"]["template_id"], "auth_failure")

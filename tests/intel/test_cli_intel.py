@@ -9,9 +9,9 @@ import pytest
 import respx
 from typer.testing import CliRunner
 
-from gva.interfaces.cli import intel as intel_cli
 from gva.intel.feeds import FEED_CLASSES
 from gva.intel.updater import IntelUpdater
+from gva.interfaces.cli import intel as intel_cli
 from gva.settings import Settings
 
 FIX = Path(__file__).parent.parent / "fixtures" / "intel"

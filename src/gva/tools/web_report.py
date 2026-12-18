@@ -67,9 +67,18 @@ class ReportBuilder:
         """Add a deterministic finding tied to the facts that justify it."""
         self._findings.append(
             DetFinding(
-                rule_id=rule_id, rule_source=rule_source, rule_version="1", title=title, description=description,
-                severity=severity, subject=self.subject, fact_refs=[r for r in refs if r in self._facts],
-                rule_confidence=confidence, cwe=cwe, cves=list(cves), remediation=remediation,
+                rule_id=rule_id,
+                rule_source=rule_source,
+                rule_version="1",
+                title=title,
+                description=description,
+                severity=severity,
+                subject=self.subject,
+                fact_refs=[r for r in refs if r in self._facts],
+                rule_confidence=confidence,
+                cwe=cwe,
+                cves=list(cves),
+                remediation=remediation,
             )
         )
 
@@ -86,6 +95,10 @@ class ReportBuilder:
 
     def build(self) -> DeterministicReport:
         return DeterministicReport(
-            tool=self.tool, subject=self.subject, facts=list(self._facts.values()), findings=self._findings,
-            warnings=self._warnings, checks_skipped=self._skipped,
+            tool=self.tool,
+            subject=self.subject,
+            facts=list(self._facts.values()),
+            findings=self._findings,
+            warnings=self._warnings,
+            checks_skipped=self._skipped,
         )

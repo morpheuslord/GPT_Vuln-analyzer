@@ -221,9 +221,7 @@ class ScopeRules(BaseModel):
             rule_path = self.normalise_path(rule.path or "/").rstrip("/")
             rule_path = rule_path if strict else rule_path.lower()
             rule_host = (rule.host or "").strip("[]").lower()
-            same_place = (
-                (rule.scheme, rule_host, rule.port) == (scheme, host, port) if strict else rule_host == host
-            )
+            same_place = (rule.scheme, rule_host, rule.port) == (scheme, host, port) if strict else rule_host == host
             if same_place and (wanted == rule_path or wanted.startswith(rule_path + "/") or not rule_path):
                 return str(rule)
         return None

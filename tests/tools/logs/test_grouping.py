@@ -2,7 +2,9 @@ from gva.tools.logs.grouping import ActionGrouper
 from gva.tools.logs.records import LogRecord
 
 
-def eve(line: int, ts: float | None, cid: str | None = "1:A=", sig: str = "ET X", src: str = "192.0.2.1", sev: int = 2) -> LogRecord:
+def eve(
+    line: int, ts: float | None, cid: str | None = "1:A=", sig: str = "ET X", src: str = "192.0.2.1", sev: int = 2
+) -> LogRecord:
     return LogRecord(line_no=line, source_file="eve.json", kind="eve_alert", ts=ts, src_ip=src, dst_ip="198.51.100.1",
                      community_id=cid, signature=sig, signature_id=1, sev_hint=sev)  # fmt: skip
 

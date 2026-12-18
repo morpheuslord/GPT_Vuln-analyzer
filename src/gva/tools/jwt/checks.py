@@ -97,51 +97,80 @@ class JwtChecker:
         ref = refs.get("alg")
         if "alg" not in header:
             self.out.finding(
-                "JWT-ALG-MISSING", f"{self.SOURCE} 3.1", "Token header has no alg", Severity.HIGH, [],
+                "JWT-ALG-MISSING",
+                f"{self.SOURCE} 3.1",
+                "Token header has no alg",
+                Severity.HIGH,
+                [],
                 remediation="Require an explicit alg and check it against a server-side allow-list.",
             )
             return
         if not isinstance(alg, str):
             self.out.finding(
-                "JWT-ALG-UNKNOWN", f"{self.SOURCE} 3.1", "alg is not a string", Severity.MEDIUM, [ref],
+                "JWT-ALG-UNKNOWN",
+                f"{self.SOURCE} 3.1",
+                "alg is not a string",
+                Severity.MEDIUM,
+                [ref],
                 remediation="Reject tokens whose alg is not a string from the server-side allow-list.",
             )
             return
         if alg.lower() == "none":
             self.out.finding(
-                "JWT-ALG-NONE", f"{self.SOURCE} 3.2", "Token declares the none algorithm", Severity.CRITICAL, [ref],
+                "JWT-ALG-NONE",
+                f"{self.SOURCE} 3.2",
+                "Token declares the none algorithm",
+                Severity.CRITICAL,
+                [ref],
                 description="An unsecured JWT carries no integrity protection.",
                 remediation="Reject unsecured tokens and keep an explicit allow-list of signature algorithms.",
                 cwe="CWE-347",
             )
             if decoded.signature_present:
                 self.out.finding(
-                    "JWT-NONE-SIG", f"{self.SOURCE} 3.1", "none token carries a signature segment", Severity.LOW,
+                    "JWT-NONE-SIG",
+                    f"{self.SOURCE} 3.1",
+                    "none token carries a signature segment",
+                    Severity.LOW,
                     [ref, "jwt.signature.length"],
                     remediation="Reject the token; an unsecured JWT must have an empty signature.",
                 )
         elif alg not in KNOWN_ALGS:
             self.out.finding(
-                "JWT-ALG-UNKNOWN", f"{self.SOURCE} 3.1", "alg is not a registered algorithm",
-                Severity.MEDIUM, [ref],
+                "JWT-ALG-UNKNOWN",
+                f"{self.SOURCE} 3.1",
+                "alg is not a registered algorithm",
+                Severity.MEDIUM,
+                [ref],
                 remediation="Reject algorithms outside the server-side allow-list.",
             )
         if alg == "RSA1_5":
             self.out.finding(
-                "JWT-ALG-RSA15", f"{self.SOURCE} 3.2", "RSA1_5 key encryption is vulnerable to padding oracles",
-                Severity.MEDIUM, [ref], remediation="Switch to RSA-OAEP or an ECDH-ES based algorithm.",
+                "JWT-ALG-RSA15",
+                f"{self.SOURCE} 3.2",
+                "RSA1_5 key encryption is vulnerable to padding oracles",
+                Severity.MEDIUM,
+                [ref],
+                remediation="Switch to RSA-OAEP or an ECDH-ES based algorithm.",
             )
         if alg in HMAC_ALGS:
             self.out.finding(
-                "JWT-ALG-HS", f"{self.SOURCE} 3.5", "Token uses a shared-secret HMAC algorithm", Severity.INFO, [ref],
+                "JWT-ALG-HS",
+                f"{self.SOURCE} 3.5",
+                "Token uses a shared-secret HMAC algorithm",
+                Severity.INFO,
+                [ref],
                 description="HMAC tokens are only as strong as the shared key. GVA does not test the key; "
                 "that would mean guessing the secret, which is out of scope.",
                 remediation="Use a random key of at least the hash length, or move to an asymmetric algorithm.",
             )
             if any(name in header for name in ("jwk", "x5c", "x5u", "jku")):
                 self.out.finding(
-                    "JWT-ALG-CONFUSION", f"{self.SOURCE} 3.1", "HMAC token also names a public key source",
-                    Severity.MEDIUM, [ref, refs.get("jwk") or refs.get("x5c") or refs.get("x5u") or refs.get("jku")],
+                    "JWT-ALG-CONFUSION",
+                    f"{self.SOURCE} 3.1",
+                    "HMAC token also names a public key source",
+                    Severity.MEDIUM,
+                    [ref, refs.get("jwk") or refs.get("x5c") or refs.get("x5u") or refs.get("jku")],
                     description="A verifier that trusts the header may use a public key as the HMAC secret.",
                     remediation="Pin the algorithm per key on the server and never pick the key from the header.",
                 )
@@ -161,8 +190,11 @@ class JwtChecker:
             )
             if bad:
                 self.out.finding(
-                    "JWT-KID-INJECTION", f"{self.SOURCE} 3.10", "kid contains path, SQL or control characters",
-                    Severity.HIGH, [refs.get("kid")],
+                    "JWT-KID-INJECTION",
+                    f"{self.SOURCE} 3.10",
+                    "kid contains path, SQL or control characters",
+                    Severity.HIGH,
+                    [refs.get("kid")],
                     description="A kid used in a file path or query without validation can be steered by the sender.",
                     remediation="Treat kid as an opaque label and look it up in a fixed key map.",
                     cwe="CWE-22",
@@ -175,8 +207,11 @@ class JwtChecker:
                 hid = self.out.fact(f"jwt.header.{name}_host", "jwt.header", host or "")
                 insecure = bool(parts and parts.scheme == "http")
                 self.out.finding(
-                    rule, f"{self.SOURCE} 3.10", f"Header names a remote key URL ({name})",
-                    Severity.HIGH, [refs.get(name), hid],
+                    rule,
+                    f"{self.SOURCE} 3.10",
+                    f"Header names a remote key URL ({name})",
+                    Severity.HIGH,
+                    [refs.get(name), hid],
                     description="The verifier would fetch keys from a URL the sender chose."
                     + (" The URL is plain http." if insecure else ""),
                     remediation="Ignore the header and fetch keys only from an allow-listed issuer endpoint.",
@@ -184,8 +219,12 @@ class JwtChecker:
                 )
         if "jwk" in header:
             self.out.finding(
-                "JWT-JWK-EMBEDDED", f"{self.SOURCE} 3.10", "Header embeds its own public key", Severity.HIGH,
-                [refs.get("jwk")], description="A verifier that trusts the embedded key accepts any forged token.",
+                "JWT-JWK-EMBEDDED",
+                f"{self.SOURCE} 3.10",
+                "Header embeds its own public key",
+                Severity.HIGH,
+                [refs.get("jwk")],
+                description="A verifier that trusts the embedded key accepts any forged token.",
                 remediation="Ignore embedded keys and verify only against keys the server already trusts.",
                 cwe="CWE-347",
             )
@@ -198,20 +237,31 @@ class JwtChecker:
                 and not (set(crit) & REGISTERED_HEADERS)
             )
             self.out.finding(
-                "JWT-CRIT", "RFC 7515 4.1.11", "Header uses crit" if valid else "crit header is malformed",
-                Severity.LOW if valid else Severity.MEDIUM, [refs.get("crit")],
+                "JWT-CRIT",
+                "RFC 7515 4.1.11",
+                "Header uses crit" if valid else "crit header is malformed",
+                Severity.LOW if valid else Severity.MEDIUM,
+                [refs.get("crit")],
                 description="Every critical extension must be understood or the token rejected.",
                 remediation="Reject tokens listing critical extensions the service does not implement.",
             )
         if "typ" not in header:
             self.out.finding(
-                "JWT-TYP", f"{self.SOURCE} 3.11", "Header has no typ", Severity.INFO, [],
+                "JWT-TYP",
+                f"{self.SOURCE} 3.11",
+                "Header has no typ",
+                Severity.INFO,
+                [],
                 description="Explicit typing helps keep ID tokens and access tokens apart.",
                 remediation="Use explicit typ values such as at+jwt for access tokens and check them on receipt.",
             )
         if "zip" in header:
             self.out.finding(
-                "JWT-ZIP", f"{self.SOURCE} 3.6", "Token uses compression", Severity.MEDIUM, [refs.get("zip")],
+                "JWT-ZIP",
+                f"{self.SOURCE} 3.6",
+                "Token uses compression",
+                Severity.MEDIUM,
+                [refs.get("zip")],
                 description="Compressed payloads open a decompression-bomb surface in some libraries.",
                 remediation="Reject compressed tokens or cap the decompressed size.",
                 cwe="CWE-409",
@@ -226,26 +276,42 @@ class JwtChecker:
         valid_int = isinstance(p2c, int) and not isinstance(p2c, bool)
         if not valid_int or p2c <= 0 or p2c > P2C_INT_MAX:
             self.out.finding(
-                "JWT-P2C-INVALID", "RFC 7518 4.8.1.2", "p2c is missing or not a sane integer", Severity.MEDIUM,
-                [ref], remediation="Reject PBES2 tokens whose p2c is missing, non-numeric or outside a set bound.",
+                "JWT-P2C-INVALID",
+                "RFC 7518 4.8.1.2",
+                "p2c is missing or not a sane integer",
+                Severity.MEDIUM,
+                [ref],
+                remediation="Reject PBES2 tokens whose p2c is missing, non-numeric or outside a set bound.",
             )
         elif p2c > P2C_CRITICAL:
             self.out.finding(
-                "JWT-P2C-HIGH", "RFC 7518 4.8.1.2", "p2c is far above any sane bound", Severity.CRITICAL, [ref],
+                "JWT-P2C-HIGH",
+                "RFC 7518 4.8.1.2",
+                "p2c is far above any sane bound",
+                Severity.CRITICAL,
+                [ref],
                 description="A huge iteration count makes the server burn CPU before it can reject the token.",
                 remediation="Cap p2c at the documented maximum for the service before deriving any key.",
                 cwe="CWE-400",
             )
         elif p2c > P2C_WARN:
             self.out.finding(
-                "JWT-P2C-HIGH", "RFC 7518 4.8.1.2", "p2c is very high", Severity.HIGH, [ref],
+                "JWT-P2C-HIGH",
+                "RFC 7518 4.8.1.2",
+                "p2c is very high",
+                Severity.HIGH,
+                [ref],
                 description="A large iteration count is a denial-of-service lever.",
                 remediation="Cap p2c at the documented maximum for the service before deriving any key.",
                 cwe="CWE-400",
             )
         elif p2c < P2C_MIN:
             self.out.finding(
-                "JWT-P2C-LOW", "RFC 7518 4.8.1.2", "p2c is below the recommended minimum", Severity.MEDIUM, [ref],
+                "JWT-P2C-LOW",
+                "RFC 7518 4.8.1.2",
+                "p2c is below the recommended minimum",
+                Severity.MEDIUM,
+                [ref],
                 remediation="Require at least 1000 iterations, preferably far more, for password based keys.",
             )
         p2s = header.get("p2s")
@@ -257,8 +323,12 @@ class JwtChecker:
                 short = True
         if short:
             self.out.finding(
-                "JWT-P2S", "RFC 7518 4.8.1.1", "p2s salt is missing or shorter than 8 bytes", Severity.MEDIUM,
-                [refs.get("p2s")], remediation="Require a random salt of at least 8 bytes.",
+                "JWT-P2S",
+                "RFC 7518 4.8.1.1",
+                "p2s salt is missing or shorter than 8 bytes",
+                Severity.MEDIUM,
+                [refs.get("p2s")],
+                remediation="Require a random salt of at least 8 bytes.",
             )
 
     # -------------------------------------------------------------- payload
@@ -266,7 +336,11 @@ class JwtChecker:
     def _payload(self, decoded: DecodedToken, header_refs: dict[str, str | None]) -> None:
         if not decoded.payload_is_json or decoded.payload is None:
             self.out.finding(
-                "JWT-DECODE-NONJSON", "RFC 7519 7.2", "Payload is not a JSON object", Severity.LOW, [],
+                "JWT-DECODE-NONJSON",
+                "RFC 7519 7.2",
+                "Payload is not a JSON object",
+                Severity.LOW,
+                [],
                 remediation="Reject tokens whose payload is not a JSON object.",
             )
             self.out.skip("claim checks: the payload is not a JSON claims set")
@@ -277,8 +351,9 @@ class JwtChecker:
         if len(names) > MAX_CLAIM_FACTS:
             self.out.warn(f"token has {len(names)} claims; only the first {MAX_CLAIM_FACTS} were recorded")
         for name in names[:MAX_CLAIM_FACTS]:
-            refs[name] = self.out.fact(f"jwt.claim.{self.out.safe_id(name, 40)}", "jwt.claim",
-                self._plain(payload[name]))
+            refs[name] = self.out.fact(
+                f"jwt.claim.{self.out.safe_id(name, 40)}", "jwt.claim", self._plain(payload[name])
+            )
         times = {name: self._time(name, payload.get(name), refs.get(name)) for name in ("exp", "nbf", "iat")}
         self._expiry(payload, refs, times)
         for name in ("nbf", "iat"):
@@ -289,19 +364,30 @@ class JwtChecker:
         ):
             if name not in payload:
                 self.out.finding(
-                    rule, f"{self.SOURCE} {rfc}", f"Token has no {what} claim", Severity.LOW, [],
+                    rule,
+                    f"{self.SOURCE} {rfc}",
+                    f"Token has no {what} claim",
+                    Severity.LOW,
+                    [],
                     remediation=f"Issue and validate {what} so a token cannot be replayed against another service.",
                 )
         if "sub" not in payload:
             self.out.finding(
-                "JWT-SUB-MISSING", "RFC 7519 4.1.2", "Token has no sub claim", Severity.INFO, [],
+                "JWT-SUB-MISSING",
+                "RFC 7519 4.1.2",
+                "Token has no sub claim",
+                Severity.INFO,
+                [],
                 remediation="Include a sub claim that identifies the principal.",
             )
         for name in names[:MAX_CLAIM_FACTS]:
             if SENSITIVE.search(name):
                 self.out.finding(
-                    "JWT-SENSITIVE-CLAIM", f"{self.SOURCE} 3.12", "Claim name suggests secret data in a readable token",
-                    Severity.MEDIUM, [refs.get(name)],
+                    "JWT-SENSITIVE-CLAIM",
+                    f"{self.SOURCE} 3.12",
+                    "Claim name suggests secret data in a readable token",
+                    Severity.MEDIUM,
+                    [refs.get(name)],
                     description="A signed token is not encrypted; anyone holding it can read this claim.",
                     remediation="Keep sensitive values out of the token or use an encrypted JWE.",
                     cwe="CWE-312",
@@ -313,13 +399,21 @@ class JwtChecker:
             return None
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
             self.out.finding(
-                "JWT-EXP-TYPE", "RFC 7519 2", f"{name} is not a valid NumericDate", Severity.MEDIUM, [ref],
+                "JWT-EXP-TYPE",
+                "RFC 7519 2",
+                f"{name} is not a valid NumericDate",
+                Severity.MEDIUM,
+                [ref],
                 remediation="Reject tokens whose time claims are not non-negative numbers of seconds.",
             )
             return None
         if value > YEAR_9999:
             self.out.finding(
-                "JWT-EXP-TYPE", "RFC 7519 2", f"{name} looks like milliseconds, not seconds", Severity.MEDIUM, [ref],
+                "JWT-EXP-TYPE",
+                "RFC 7519 2",
+                f"{name} looks like milliseconds, not seconds",
+                Severity.MEDIUM,
+                [ref],
                 remediation="Issue NumericDate values in seconds since the epoch.",
             )
             return None
@@ -328,7 +422,11 @@ class JwtChecker:
     def _expiry(self, payload: dict[str, Any], refs: dict[str, str | None], times: dict[str, float | None]) -> None:
         if "exp" not in payload:
             self.out.finding(
-                "JWT-EXP-MISSING", f"{self.SOURCE} 3.8", "Token never expires", Severity.MEDIUM, [],
+                "JWT-EXP-MISSING",
+                f"{self.SOURCE} 3.8",
+                "Token never expires",
+                Severity.MEDIUM,
+                [],
                 description="A token without exp stays valid until the key changes.",
                 remediation="Set a short exp and refresh tokens instead of issuing long-lived ones.",
             )
@@ -338,12 +436,20 @@ class JwtChecker:
             return
         if exp - self.now > FAR.total_seconds() or exp > YEAR_2100:
             self.out.finding(
-                "JWT-EXP-FAR", f"{self.SOURCE} 3.8", "Token lifetime is longer than a year", Severity.MEDIUM,
-                [refs.get("exp")], remediation="Set a short exp and refresh tokens instead of issuing long-lived ones.",
+                "JWT-EXP-FAR",
+                f"{self.SOURCE} 3.8",
+                "Token lifetime is longer than a year",
+                Severity.MEDIUM,
+                [refs.get("exp")],
+                remediation="Set a short exp and refresh tokens instead of issuing long-lived ones.",
             )
         elif exp < self.now:
             self.out.finding(
-                "JWT-EXP-EXPIRED", "RFC 7519 4.1.4", "Token has expired", Severity.INFO, [refs.get("exp")],
+                "JWT-EXP-EXPIRED",
+                "RFC 7519 4.1.4",
+                "Token has expired",
+                Severity.INFO,
+                [refs.get("exp")],
                 remediation="No action needed for the token itself; confirm services reject it.",
             )
 
@@ -354,25 +460,38 @@ class JwtChecker:
         if name == "nbf":
             if exp is not None and value > exp:
                 self.out.finding(
-                    "JWT-NBF", "RFC 7519 4.1.5", "nbf is after exp", Severity.MEDIUM,
+                    "JWT-NBF",
+                    "RFC 7519 4.1.5",
+                    "nbf is after exp",
+                    Severity.MEDIUM,
                     [refs.get("nbf"), refs.get("exp")],
                     remediation="Issue tokens with nbf at or before exp.",
                 )
             elif value - self.now > FAR.total_seconds():
                 self.out.finding(
-                    "JWT-NBF", "RFC 7519 4.1.5", "nbf is more than a year ahead", Severity.LOW, [refs.get("nbf")],
+                    "JWT-NBF",
+                    "RFC 7519 4.1.5",
+                    "nbf is more than a year ahead",
+                    Severity.LOW,
+                    [refs.get("nbf")],
                     remediation="Issue tokens that become valid soon after creation.",
                 )
         else:
             if exp is not None and value > exp:
                 self.out.finding(
-                    "JWT-IAT", "RFC 7519 4.1.6", "iat is after exp", Severity.MEDIUM,
+                    "JWT-IAT",
+                    "RFC 7519 4.1.6",
+                    "iat is after exp",
+                    Severity.MEDIUM,
                     [refs.get("iat"), refs.get("exp")],
                     remediation="Issue tokens with iat before exp.",
                 )
             elif value - self.now > IAT_SKEW.total_seconds():
                 self.out.finding(
-                    "JWT-IAT", "RFC 7519 4.1.6", "iat is in the future", Severity.LOW, [refs.get("iat")],
+                    "JWT-IAT",
+                    "RFC 7519 4.1.6",
+                    "iat is in the future",
+                    Severity.LOW,
+                    [refs.get("iat")],
                     remediation="Keep issuer clocks in sync and reject tokens issued in the future.",
                 )
-

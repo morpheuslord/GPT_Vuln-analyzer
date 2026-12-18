@@ -159,4 +159,3 @@ class JwtDecoder:
             deepest = max(deepest, level)
             stack.extend((child, level + 1) for child in children)
         return deepest
-

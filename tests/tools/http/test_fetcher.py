@@ -32,7 +32,8 @@ async def test_safe_methods_work(method: str, respx_mock: respx.MockRouter) -> N
 
 
 @pytest.mark.parametrize(
-    "method", ["POST", "PUT", "DELETE", "PATCH", "TRACE", "CONNECT", "get", "GET ", "", "PROPFIND", "get\n", "OPTIONS\x00"]
+    "method",
+    ["POST", "PUT", "DELETE", "PATCH", "TRACE", "CONNECT", "get", "GET ", "", "PROPFIND", "get\n", "OPTIONS\x00"],
 )
 async def test_unsafe_methods_refused_without_any_request(method: str, respx_mock: respx.MockRouter) -> None:
     route = respx_mock.route().respond(200)
@@ -68,7 +69,9 @@ async def test_redirect_out_of_scope_not_followed(respx_mock: respx.MockRouter) 
     assert evil.call_count == 0
 
 
-@pytest.mark.parametrize("target", ["file:///etc/passwd", "gopher://example.com/", "ftp://example.com/", "javascript:alert(1)"])
+@pytest.mark.parametrize(
+    "target", ["file:///etc/passwd", "gopher://example.com/", "ftp://example.com/", "javascript:alert(1)"]
+)
 async def test_redirect_to_odd_scheme_blocked(target: str, respx_mock: respx.MockRouter) -> None:
     respx_mock.get(URL).respond(302, headers={"location": target})
     record = await fetcher().fetch("GET", URL)

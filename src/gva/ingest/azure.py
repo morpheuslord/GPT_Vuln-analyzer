@@ -134,7 +134,9 @@ class AzureBlobSource(LogSource):
         elif isinstance(exc, ResourceNotFoundError):
             message = f"Azure container {self.account}/{self.container} was not found"
         elif isinstance(exc, HttpResponseError) and exc.status_code in {401, 403}:
-            message = f"Azure refused access to {self.account}/{self.container}: the Storage Blob Data Reader role is needed"
+            message = (
+                f"Azure refused access to {self.account}/{self.container}: the Storage Blob Data Reader role is needed"
+            )
         else:
             message = f"Azure request failed ({type(exc).__name__})"
         raise ConfigError(message) from None
