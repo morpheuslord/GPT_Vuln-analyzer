@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from typing import Any, ClassVar
 
 import pytest
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 from typer.testing import CliRunner
 
 from gva.core.evidence import Severity
@@ -41,6 +41,14 @@ class EchoInput(BaseModel):
 
 class NoPrimaryInput(BaseModel):
     value: str = ""
+
+
+class FileInput(BaseModel):
+    path: Path = Field(json_schema_extra={"primary": True})
+
+
+class TokenInput(BaseModel):
+    token: SecretStr = Field(json_schema_extra={"primary": True})
 
 
 def make_finding(subject: str = "a.test", title: str = "Open thing", severity: Severity = Severity.HIGH) -> Finding:
@@ -90,6 +98,9 @@ class FakeRegistry:
         self.tools = {
             "echo": FakeTool("echo", SafetyTier.PASSIVE, EchoInput),
             "noprimary": FakeTool("noprimary", SafetyTier.SAFE_ACTIVE, NoPrimaryInput),
+            "localfile": FakeTool("localfile", SafetyTier.PASSIVE, FileInput),
+            "token": FakeTool("token", SafetyTier.PASSIVE, TokenInput),
+            "activefile": FakeTool("activefile", SafetyTier.SAFE_ACTIVE, FileInput),
         }
         self.broken = {"brokentool": "No module named 'nope'"}
 
@@ -337,6 +348,22 @@ def test_scan_bad_input_pair_usage_error(env: SimpleNamespace, pair: str) -> Non
 
 def test_scan_duplicate_input_usage_error(env: SimpleNamespace) -> None:
     assert invoke("scan", "echo", "-i", "host=a", "-i", "host=b").exit_code == 2
+
+
+@pytest.mark.parametrize(("tool", "value"), [("localfile", "/tmp/capture.pcap"), ("token", "eyJ.secret.sig")])
+def test_scan_target_of_a_passive_local_input_is_not_a_scope(env: SimpleNamespace, tool: str, value: str) -> None:
+    # A capture, log folder or token given with --target is the tool's input, not a host: no scope is built
+    # from it and it is never checked (or echoed back) as a network target.
+    result = invoke("scan", tool, "--target", value)
+    assert result.exit_code == 0, result.output
+    call = env.runner.calls[0]
+    assert next(iter(call["inputs"].values())) == value
+    assert call["guard"].scope == FakeScope.passive_only()
+
+
+def test_scan_target_of_an_active_tool_still_builds_a_scope(env: SimpleNamespace) -> None:
+    assert invoke("scan", "activefile", "--target", "a.test").exit_code == 0
+    assert env.runner.calls[0]["guard"].scope == {"allowed": {"a.test"}, "denied": set()}
 
 
 def test_scan_target_and_input_conflict(env: SimpleNamespace) -> None:
