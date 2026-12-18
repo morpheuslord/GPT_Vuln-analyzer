@@ -9,6 +9,8 @@ import ipaddress
 import re
 from datetime import datetime, timedelta
 
+from pydantic import JsonValue
+
 from gva.core.evidence import DeterministicReport, Severity
 from gva.tools.tls.models import CertInfo, CipherEntry, TlsObservation
 from gva.tools.tls.profiles import RFC_8996_PROTOCOLS, MozillaProfile
@@ -211,9 +213,12 @@ class TlsChecker:
 
     def _certificate(self, cert: CertInfo, host: str, refs: dict[str, str | None]) -> None:
         profile = self.profile
+        # Typed as JSON lists up front: to a type checker a list[str] is not a list of JSON values.
+        sans: list[JsonValue] = list(cert.sans[:200])
+        issues: list[JsonValue] = list(cert.chain_issues[:10])
         ids: dict[str, str | None] = {
             "cn": self.out.fact("tls.cert.subject_cn", "tls.cert", cert.subject_cn),
-            "sans": self.out.fact("tls.cert.sans", "tls.cert", cert.sans[:200]),
+            "sans": self.out.fact("tls.cert.sans", "tls.cert", sans),
             "issuer": self.out.fact("tls.cert.issuer", "tls.cert", cert.issuer),
             "key": self.out.fact("tls.cert.key", "tls.cert", {"type": cert.key_type, "bits": cert.key_bits}),
             "sig": self.out.fact("tls.cert.sig_alg", "tls.cert", cert.sig_alg),
@@ -222,7 +227,7 @@ class TlsChecker:
             "before": self.out.fact("tls.cert.not_before", "tls.cert",
                 cert.not_before.isoformat() if cert.not_before else None),
             "chain": self.out.fact("tls.cert.chain", "tls.cert", {"trusted": cert.chain_trusted,
-                "issues": cert.chain_issues[:10]}),
+                "issues": issues}),
         }  # fmt: skip
         if cert.not_after:
             left = cert.not_after - self.now

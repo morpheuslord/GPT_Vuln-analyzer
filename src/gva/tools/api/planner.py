@@ -277,7 +277,8 @@ class ProbePlanner:
     @staticmethod
     def _sample_body(schema: dict[str, Any]) -> dict[str, Any]:
         samples = {"string": "gva-probe", "integer": 1, "number": 1, "boolean": False}
-        props = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
+        found = schema.get("properties")
+        props: dict[str, Any] = found if isinstance(found, dict) else {}
         return {
             n: samples[s["type"]]
             for n, s in props.items()

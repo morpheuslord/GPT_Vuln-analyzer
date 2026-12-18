@@ -72,9 +72,11 @@ class NetworkInfoClient:
         body = await self._get_json(
             "ripestat", "https://stat.ripe.net/data/prefix-overview/data.json", {"resource": ip}
         )
-        data = body.get("data") if isinstance(body.get("data"), dict) else {}
-        asns = data.get("asns") if isinstance(data.get("asns"), list) else []
-        first = asns[0] if asns and isinstance(asns[0], dict) else {}
+        found = body.get("data")
+        data: dict[str, Any] = found if isinstance(found, dict) else {}
+        listed = data.get("asns")
+        asns: list[Any] = listed if isinstance(listed, list) else []
+        first: dict[str, Any] = asns[0] if asns and isinstance(asns[0], dict) else {}
         prefix = data.get("resource")
         try:
             ok = isinstance(prefix, str) and ipaddress.ip_address(ip) in ipaddress.ip_network(prefix, strict=False)
@@ -89,24 +91,27 @@ class NetworkInfoClient:
     async def peeringdb(self, asn: int) -> dict[str, Any]:
         """The network's own notes and aliases, where siblings are often named (free text, untrusted)."""
         body = await self._get_json("peeringdb", "https://www.peeringdb.com/api/net", {"asn": str(asn)})
-        rows = body.get("data") if isinstance(body.get("data"), list) else []
-        row = rows[0] if rows and isinstance(rows[0], dict) else {}
+        found = body.get("data")
+        rows: list[Any] = found if isinstance(found, list) else []
+        row: dict[str, Any] = rows[0] if rows and isinstance(rows[0], dict) else {}
         return {"notes": self._text(row.get("notes")), "aka": self._text(row.get("aka"))}
 
     async def lookup(self, ip: str, hint_asn: int | None = None) -> AsnInfo:
         """Combine all legs. Failures become warnings, never exceptions."""
         info = AsnInfo()
-        rdap, stat = await asyncio.gather(self.rdap(ip), self.ripestat(ip), return_exceptions=True)
-        if isinstance(rdap, GeoSourceError):
-            info.warnings.append(str(rdap))
-        elif isinstance(rdap, dict):
-            info.rdap_name, info.country = rdap["name"], rdap["country"]
-            info.rir, info.remarks = rdap["rir"], rdap["remarks"]
-        if isinstance(stat, GeoSourceError):
-            info.warnings.append(str(stat))
-        elif isinstance(stat, dict):
-            info.asn, info.holder, info.prefix = stat["asn"], stat["holder"], stat["prefix"]
-        for failure in (rdap, stat):
+        rdap_leg: dict[str, Any] | BaseException
+        stat_leg: dict[str, Any] | BaseException
+        rdap_leg, stat_leg = await asyncio.gather(self.rdap(ip), self.ripestat(ip), return_exceptions=True)
+        if isinstance(rdap_leg, GeoSourceError):
+            info.warnings.append(str(rdap_leg))
+        elif isinstance(rdap_leg, dict):
+            info.rdap_name, info.country = rdap_leg["name"], rdap_leg["country"]
+            info.rir, info.remarks = rdap_leg["rir"], rdap_leg["remarks"]
+        if isinstance(stat_leg, GeoSourceError):
+            info.warnings.append(str(stat_leg))
+        elif isinstance(stat_leg, dict):
+            info.asn, info.holder, info.prefix = stat_leg["asn"], stat_leg["holder"], stat_leg["prefix"]
+        for failure in (rdap_leg, stat_leg):
             if isinstance(failure, BaseException) and not isinstance(failure, GeoSourceError):
                 raise failure
         info.asn = info.asn or hint_asn

@@ -167,7 +167,7 @@ class LogCollector:
         """Text view of an open file, decompressing when it starts with the gzip magic (whatever its name)."""
         compressed = raw.read(2) == self.GZIP_MAGIC
         raw.seek(0)
-        binary: IO[bytes] = gzip.GzipFile(fileobj=raw, mode="rb") if compressed else raw
+        binary: IO[bytes] | gzip.GzipFile = gzip.GzipFile(fileobj=raw, mode="rb") if compressed else raw
         return io.TextIOWrapper(binary, encoding="utf-8", errors="replace")
 
     def _lines(self, handle: IO[str]) -> Iterator[str]:

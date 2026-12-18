@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from pydantic import BaseModel
-from zxcvbn import zxcvbn
+from zxcvbn import zxcvbn  # type: ignore[import-untyped]  # zxcvbn ships no type hints and no stubs are installed
 
 from gva.core.evidence import Severity
 from gva.errors import ConfigError

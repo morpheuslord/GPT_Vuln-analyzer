@@ -92,7 +92,7 @@ class JwtChecker:
     @staticmethod
     def _text(value: str) -> str:
         """Cap a string and blank out any token carried inside it (the cap runs last, so no token half survives)."""
-        return JwtDecoder.scrub(value[: MAX_STRING * 4])[:MAX_STRING]
+        return str(JwtDecoder.scrub(value[: MAX_STRING * 4]))[:MAX_STRING]
 
     # ------------------------------------------------------------- algorithm
 
@@ -278,8 +278,9 @@ class JwtChecker:
             return
         p2c = header.get("p2c")
         ref = refs.get("p2c")
-        valid_int = isinstance(p2c, int) and not isinstance(p2c, bool)
-        if not valid_int or p2c <= 0 or p2c > P2C_INT_MAX:
+        # A bool is an int to Python but never a valid iteration count.
+        count = p2c if isinstance(p2c, int) and not isinstance(p2c, bool) else None
+        if count is None or count <= 0 or count > P2C_INT_MAX:
             self.out.finding(
                 "JWT-P2C-INVALID",
                 "RFC 7518 4.8.1.2",
@@ -288,7 +289,7 @@ class JwtChecker:
                 [ref],
                 remediation="Reject PBES2 tokens whose p2c is missing, non-numeric or outside a set bound.",
             )
-        elif p2c > P2C_CRITICAL:
+        elif count > P2C_CRITICAL:
             self.out.finding(
                 "JWT-P2C-HIGH",
                 "RFC 7518 4.8.1.2",
@@ -299,7 +300,7 @@ class JwtChecker:
                 remediation="Cap p2c at the documented maximum for the service before deriving any key.",
                 cwe="CWE-400",
             )
-        elif p2c > P2C_WARN:
+        elif count > P2C_WARN:
             self.out.finding(
                 "JWT-P2C-HIGH",
                 "RFC 7518 4.8.1.2",
@@ -310,7 +311,7 @@ class JwtChecker:
                 remediation="Cap p2c at the documented maximum for the service before deriving any key.",
                 cwe="CWE-400",
             )
-        elif p2c < P2C_MIN:
+        elif count < P2C_MIN:
             self.out.finding(
                 "JWT-P2C-LOW",
                 "RFC 7518 4.8.1.2",

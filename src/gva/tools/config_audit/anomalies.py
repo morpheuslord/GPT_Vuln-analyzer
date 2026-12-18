@@ -100,7 +100,8 @@ class _ChainRun:
             if not rj.terminal:
                 self.effective.append(None)
                 continue
-            pieces: list[Box] | None = [rj.box]
+            pieces: list[Box] = [rj.box]
+            fragmented = False  # too many pieces to follow; coverage of this rule is not analysed
             contributors: list[int] = []
             for i in range(j):
                 ri = self.rules[i]
@@ -122,10 +123,10 @@ class _ChainRun:
                     break
                 if len(pieces) > self.max_pieces:
                     self.skipped.append(f"{rj.rule_id}: too many fragments, coverage not analysed")
-                    pieces = None
+                    fragmented = True
                     break
-            self.effective.append(pieces)
-            if pieces is not None and not pieces and contributors:
+            self.effective.append(None if fragmented else pieces)
+            if not fragmented and not pieces and contributors:
                 self._report_covered(j, contributors)
 
     def _report_covered(self, j: int, contributors: list[int]) -> None:

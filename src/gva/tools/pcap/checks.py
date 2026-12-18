@@ -41,7 +41,7 @@ class PcapChecks:
         return self.facts, self.findings
 
     def _fact(self, fact_id: str, kind: str, subject: str, value: object, source: str = "pcap") -> str:
-        self.facts.append(Fact(fact_id=fact_id, kind=kind, subject=subject, value=value, source=source))  # type: ignore[arg-type]
+        self.facts.append(Fact(fact_id=fact_id, kind=kind, subject=subject, value=value, source=source))
         return fact_id
 
     def _finding(

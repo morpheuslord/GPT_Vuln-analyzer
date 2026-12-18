@@ -11,6 +11,8 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from pydantic import JsonValue
+
 from gva.core.evidence import Severity
 from gva.tools.web_report import ReportBuilder
 
@@ -143,7 +145,7 @@ class CspAnalyser:
         self.directives |= set(parsed)
         # Directive names are attacker text too, so they travel as list values (which quarantine cleans),
         # never as object keys. The policy text itself reaches the model only as the quarantined header span.
-        shown = [[name, *values[:20]] for name, values in list(parsed.items())[:30]]
+        shown: list[JsonValue] = [[name, *values[:20]] for name, values in list(parsed.items())[:30]]
         fid = self.out.fact(f"http.csp.{n}", "http.csp", shown)
         if not parsed:
             self.out.finding(

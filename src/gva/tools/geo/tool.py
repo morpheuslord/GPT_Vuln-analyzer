@@ -236,21 +236,22 @@ class GeoTool(Tool[GeoInputs]):
         """An ASN is verified only when it appears in a fact or a cited span; invented coordinates are refuted."""
         text = f"{claim.title} {claim.remediation}"
         coords = [(float(a), float(b)) for a, b in _COORDS.findall(text)]
-        known = [
-            (f.value["lat"], f.value["lon"])
-            for f in report.facts
-            if f.kind == "geo_reading" and isinstance(f.value, dict) and f.value.get("lat") is not None
-        ]
+        known: list[tuple[float, float]] = []
+        for f in report.facts:
+            if f.kind == "geo_reading" and isinstance(f.value, dict):
+                lat, lon = f.value.get("lat"), f.value.get("lon")
+                if isinstance(lat, int | float) and isinstance(lon, int | float):
+                    known.append((float(lat), float(lon)))
         if any(not any(abs(a - la) < 0.01 and abs(b - lo) < 0.01 for la, lo in known) for a, b in coords):
             return VerificationStatus.REFUTED
         claimed = {int(n) for n in _ASN.findall(text)}
         if not claimed:
             return None
-        allowed = {
-            int(f.value["asn"])
-            for f in report.facts
-            if f.kind in ("asn", "geo_reading") and isinstance(f.value, dict) and isinstance(f.value.get("asn"), int)
-        }
+        allowed: set[int] = set()
+        for f in report.facts:
+            asn = f.value.get("asn") if f.kind in ("asn", "geo_reading") and isinstance(f.value, dict) else None
+            if isinstance(asn, int) and not isinstance(asn, bool):
+                allowed.add(asn)
         for ref in claim.evidence_refs:
             allowed |= {int(n) for n in _ASN.findall(raw.untrusted_strings.get(ref, ""))}
         return VerificationStatus.VERIFIED if claimed <= allowed else VerificationStatus.REFUTED

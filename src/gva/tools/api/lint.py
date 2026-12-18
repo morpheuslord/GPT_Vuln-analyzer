@@ -94,7 +94,8 @@ class SpecLinter:
         return hits
 
     def _operation_rules(self, op: Operation) -> list[LintHit]:
-        spec, hits = self.spec, []
+        spec = self.spec
+        hits: list[LintHit] = []
         if spec.kind != "openapi":
             return hits
         if any(o.secured for o in spec.operations) and not op.secured and not op.credential_like:

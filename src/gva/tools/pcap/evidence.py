@@ -57,6 +57,12 @@ class PcapEvidenceBuilder:
         text = "\n".join(f"[frame {s.frame} {s.direction}] {self.printable(s.data, len(s.data))}" for s in samples)
         return text[: self.STREAM_LOOKUP_CHARS]
 
+    @staticmethod
+    def _bytes_of(fact: Fact) -> int:
+        """The byte count a conversation fact holds; 0 if the value is not shaped as expected."""
+        count = fact.value.get("bytes") if isinstance(fact.value, dict) else None
+        return count if isinstance(count, int) else 0
+
     def view(self, report: DeterministicReport) -> DeterministicReport:
         """The report as the model sees it: no findings, conversations as compact lines, capped.
 
@@ -66,7 +72,7 @@ class PcapEvidenceBuilder:
         """
         convs = [f for f in report.facts if f.kind == "pcap.conversation"]
         flagged = {ref for finding in report.findings for ref in finding.fact_refs}
-        convs.sort(key=lambda f: (f.fact_id not in flagged, -int(f.value["bytes"])))  # type: ignore[index,call-overload]
+        convs.sort(key=lambda f: (f.fact_id not in flagged, -self._bytes_of(f)))
         keep = convs[: self.MAX_CONVERSATION_LINES]
         facts = [f for f in report.facts if f.kind != "pcap.conversation"]
         facts += [f.model_copy(update={"value": self.conversation_line(f.value)}) for f in keep]  # type: ignore[arg-type]

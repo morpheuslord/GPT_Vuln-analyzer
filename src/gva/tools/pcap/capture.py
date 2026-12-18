@@ -60,7 +60,9 @@ class CaptureStream:
         except OSError:
             self._raw.close()
             raise
-        self._source: IO[bytes] = gzip.GzipFile(fileobj=self._raw, mode="rb") if compressed else self._raw
+        self._source: IO[bytes] | gzip.GzipFile = (
+            gzip.GzipFile(fileobj=self._raw, mode="rb") if compressed else self._raw
+        )
 
     def read(self, size: int | None = -1) -> bytes:
         if self.problem is not None:
@@ -151,7 +153,8 @@ class CaptureReader:
             raise PcapError(f"cannot open {path.name}: {exc.strerror or type(exc).__name__}") from exc
         try:
             try:
-                reader = PcapReader(stream)
+                # scapy's hints say a file name, but PcapReader also reads an open binary file like this one.
+                reader = PcapReader(stream)  # type: ignore[arg-type]
             except Exception as exc:
                 reason = stream.problem or "not a pcap or pcapng capture"
                 raise PcapError(f"{path.name} is not a readable capture: {reason}") from exc

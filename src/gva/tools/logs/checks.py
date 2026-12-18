@@ -41,7 +41,7 @@ class LogChecks:
         return self.facts, self.findings, self.warnings
 
     def _fact(self, fact_id: str, kind: str, subject: str, value: object) -> str:
-        self.facts.append(Fact(fact_id=fact_id, kind=kind, subject=subject, value=value, source="logs"))  # type: ignore[arg-type]
+        self.facts.append(Fact(fact_id=fact_id, kind=kind, subject=subject, value=value, source="logs"))
         return fact_id
 
     def _groups(self, ranked: list[tuple[ActionGroup, SeverityVerdict]], day: date) -> int:
