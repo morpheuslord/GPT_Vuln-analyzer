@@ -1,0 +1,23 @@
+title: GuardDuty detector deleted or detached
+id: 9e4a0f38-2b5c-4d89-8afb-4e6a8b0c2d04
+status: stable
+description: A GuardDuty detector was deleted or the account left its GuardDuty administrator.
+author: GVA
+date: 2026-12-16
+tags:
+    - attack.defense_evasion
+    - attack.t1562.001
+logsource:
+    product: aws
+    service: cloudtrail
+detection:
+    selection:
+        eventSource: guardduty.amazonaws.com
+        eventName:
+            - DeleteDetector
+            - DisassociateFromMasterAccount
+            - DisassociateFromAdministratorAccount
+    condition: selection
+falsepositives:
+    - Account decommissioning
+level: high

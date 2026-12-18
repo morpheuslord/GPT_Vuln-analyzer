@@ -1,0 +1,20 @@
+title: VPC flow logs deleted
+id: 2a5b1c4e-3d6f-4e90-9b0c-5f7b9c1d3e05
+status: stable
+description: VPC flow logs were deleted, which removes network visibility.
+author: GVA
+date: 2026-12-16
+tags:
+    - attack.defense_evasion
+    - attack.t1562.008
+logsource:
+    product: aws
+    service: cloudtrail
+detection:
+    selection:
+        eventSource: ec2.amazonaws.com
+        eventName: DeleteFlowLogs
+    condition: selection
+falsepositives:
+    - Network clean-up
+level: medium

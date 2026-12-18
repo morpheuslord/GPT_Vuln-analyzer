@@ -1,0 +1,51 @@
+import "@testing-library/jest-dom/vitest";
+
+import { cleanup } from "@testing-library/react";
+import { afterEach } from "vitest";
+
+afterEach(() => {
+  cleanup();
+  window.sessionStorage.clear();
+  window.localStorage.clear();
+});
+
+// jsdom lacks a few browser APIs the app uses; these stand-ins behave like the real ones
+// closely enough for component tests.
+if (typeof HTMLDialogElement !== "undefined" && !HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    if (!this.hasAttribute("open")) return;
+    this.removeAttribute("open");
+    this.dispatchEvent(new Event("close"));
+  };
+}
+if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => undefined;
+// jsdom has no scrolling; the virtual list only needs the call to exist.
+if (!Element.prototype.scrollTo) Element.prototype.scrollTo = function scrollTo() {} as typeof Element.prototype.scrollTo;
+// jsdom lays nothing out, so every element measures 0x0 and the virtual findings list would
+// render no rows at all. The virtualizer reads the scroller's client size, so give elements the
+// size of a real scroller; tests that need other sizes can still override these.
+Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => 640 });
+Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 960 });
+if (typeof globalThis.ResizeObserver === "undefined") {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+}
+if (typeof window.matchMedia !== "function") {
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }) as MediaQueryList;
+}

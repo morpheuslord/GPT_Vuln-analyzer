@@ -1,0 +1,202 @@
+Screen {
+    background: $background;
+    color: $foreground;
+}
+
+TabbedContent {
+    height: 1fr;
+}
+
+TabPane {
+    padding: 0 1;
+}
+
+Tabs:focus .underline--bar {
+    color: $accent;
+}
+
+Tab.-active {
+    text-style: bold;
+}
+
+Footer {
+    background: $surface;
+}
+
+.muted {
+    color: $foreground 65%;
+}
+
+.error-line {
+    color: $error;
+    height: auto;
+    margin-top: 1;
+}
+
+/* Launch */
+#picker {
+    width: 36;
+    border-right: solid $panel;
+    background: $background;
+}
+
+#picker:focus {
+    border-right: solid $accent;
+}
+
+#form {
+    padding: 0 2;
+    height: 1fr;
+}
+
+#fields {
+    height: auto;
+}
+
+#launch-desc {
+    height: auto;
+    margin-bottom: 1;
+}
+
+.field-label {
+    height: auto;
+    margin-top: 1;
+    color: $foreground 70%;
+}
+
+Input:focus {
+    border: tall $accent;
+}
+
+/* Progress */
+#progress-title {
+    height: auto;
+    text-style: bold;
+}
+
+#grid {
+    height: auto;
+    margin: 1 0;
+    padding: 0 1;
+    background: $surface;
+}
+
+#event-log {
+    height: 1fr;
+    border-top: solid $panel;
+    background: $background;
+}
+
+#event-log:focus {
+    border-top: solid $accent;
+}
+
+#run-summary {
+    height: auto;
+    margin-top: 1;
+}
+
+/* Ledger */
+#ledger-left {
+    width: 2fr;
+    min-width: 28;
+    border-right: solid $panel;
+}
+
+#ledger-head, #stmt-head {
+    height: auto;
+    padding: 0 1;
+}
+
+#ledger-table {
+    height: 1fr;
+    background: $background;
+}
+
+#ledger-table:focus {
+    border-left: thick $accent;
+}
+
+#statement {
+    width: 3fr;
+    padding: 0 1;
+}
+
+#cols {
+    height: auto;
+}
+
+#rules, #models {
+    width: 1fr;
+    height: auto;
+    padding: 0 1;
+}
+
+#models {
+    background: $surface;
+}
+
+#gutter {
+    width: 3;
+    height: auto;
+    content-align: center top;
+}
+
+#evidence {
+    height: auto;
+    padding: 0 1;
+}
+
+#ledger-filter {
+    display: none;
+}
+
+#ledger-filter.-shown {
+    display: block;
+}
+
+/* Diff, scope, intel */
+#diff-body, #intel-body {
+    height: 1fr;
+    padding: 1 2;
+}
+
+#scope-view {
+    padding: 1 2;
+}
+
+#scope-result {
+    height: auto;
+    margin-top: 1;
+}
+
+HelpScreen {
+    align: center middle;
+}
+
+#help-box {
+    width: 64;
+    height: auto;
+    max-height: 90%;
+    padding: 1 2;
+    background: $surface;
+    border: tall $accent;
+}
+
+MfaPrompt {
+    align: center middle;
+}
+
+#mfa-box {
+    width: 64;
+    max-width: 100%;
+    height: auto;
+    padding: 1 2;
+    background: $surface;
+    border: tall $accent;
+}
+
+#mfa-message {
+    height: auto;
+    margin-bottom: 1;
+}

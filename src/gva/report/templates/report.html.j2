@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GVA report: {{ result.name }}</title>
+<style>
+body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 70rem; padding: 0 1rem; color: #1b1f24; }
+table { border-collapse: collapse; width: 100%; margin: 0.5rem 0 1.5rem; }
+th, td { border: 1px solid #d0d7de; padding: 0.4rem 0.6rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+th { background: #f6f8fa; }
+.sev-CRITICAL, .sev-HIGH { color: #b42318; font-weight: 600; }
+.sev-MEDIUM { color: #b54708; font-weight: 600; }
+.muted { color: #57606a; }
+</style>
+</head>
+<body>
+<h1>GVA report: {{ result.name }}</h1>
+<p class="muted">Run {{ result.run_id }} ({{ result.kind }}), {{ result.started.isoformat() }} to {{ result.finished.isoformat() }}</p>
+<h2>Summary</h2>
+<p>{{ finding_count }} finding(s), {{ hypotheses|length }} hypothesis(es).</p>
+{% macro table(items) %}
+<table>
+<thead><tr><th>Severity</th><th>Title</th><th>Subject</th><th>Rule</th><th>Origin</th><th>Summary</th></tr></thead>
+<tbody>
+{% for f in items %}
+<tr><td class="sev-{{ f.severity.name }}">{{ f.severity.name }}</td><td>{{ f.title }}</td><td>{{ f.subject }}</td><td>{{ f.rule_id or "GVA-LLM" }}</td><td>{{ f.origin.value }}</td><td>{{ f.summary }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% for f in items %}
+<details><summary>{{ f.title }} ({{ f.state.value }})</summary>
+<ul>
+<li>Deterministic: {% if f.det_finding %}{{ f.det_finding.rule_id }}: {{ f.det_finding.title }}{% if f.det_finding.description %} - {{ f.det_finding.description }}{% endif %}{% else %}no rule fired{% endif %}</li>
+{% for v in f.llm_views %}
+<li>LLM {{ v.label }}: {{ v.stance.value if v.stance else "none" }}{% if f.confidence.llm_verbalized is not none %}, confidence {{ "%.2f"|format(f.confidence.llm_verbalized) }}{% endif %}: {{ v.justification }}</li>
+{% endfor %}
+<li>Verification: {{ f.verification.value }}; needs review: {{ "yes" if f.needs_review else "no" }}</li>
+</ul>
+</details>
+{% endfor %}
+{% endmacro %}
+{% for name, items in groups %}
+<h2>{{ name }}</h2>
+{{ table(items) }}
+{% endfor %}
+{% if hypotheses %}
+<h2>Hypotheses</h2>
+<p class="muted">Unverified model suggestions. They never fail a gate.</p>
+{{ table(hypotheses) }}
+{% endif %}
+{% if diff %}
+<h2>Changes since last run</h2>
+{% for label, items in [("New", diff.new), ("Unchanged", diff.unchanged), ("Resolved", diff.resolved)] %}
+<h3>{{ label }} ({{ items|length }})</h3>
+{% if items %}{{ table(items) }}{% endif %}
+{% endfor %}
+{% endif %}
+{% if errors %}
+<h2>Errors</h2>
+<ul>
+{% for key, value in errors.items() %}
+<li>{{ key }}: {{ value }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+</body>
+</html>

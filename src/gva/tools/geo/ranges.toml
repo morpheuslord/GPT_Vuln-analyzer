@@ -1,0 +1,22 @@
+# Ranges and name hints that make a city-level location unreliable. Flags only ever lower confidence.
+
+[anycast]
+prefixes = [
+    "1.1.1.0/24", "1.0.0.0/24", "8.8.8.0/24", "8.8.4.0/24", "9.9.9.0/24", "149.112.112.0/24",
+    "208.67.222.0/24", "208.67.220.0/24", "2606:4700::/32", "2001:4860:4860::/48", "2620:fe::/48",
+    "198.41.0.0/24", "199.9.14.0/24", "192.33.4.0/24", "199.7.91.0/24", "192.203.230.0/24", "192.5.5.0/24",
+    "192.112.36.0/24", "198.97.190.0/24", "192.36.148.0/24", "192.58.128.0/24", "193.0.14.0/24",
+    "199.7.83.0/24", "202.12.27.0/24",
+]
+asns = [13335, 54113, 20940]
+keywords = ["cloudflare", "fastly", "akamai", "anycast"]
+
+[cloud]
+asns = [16509, 14618, 15169, 396982, 8075, 14061, 16276, 24940, 63949, 31898, 45102, 132203]
+keywords = [
+    "amazon", "aws", "google", "microsoft", "azure", "digitalocean", "digital ocean", "ovh", "hetzner", "linode",
+    "oracle cloud", "alibaba", "tencent", "vultr", "scaleway", "contabo",
+]
+
+[router]
+tokens = ["core", "gw", "bb", "edge", "rtr", "router", "border", "agg", "cr1", "cr2", "ae0", "ae1", "xe", "et", "ge"]

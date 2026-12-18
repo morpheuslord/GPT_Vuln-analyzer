@@ -1,0 +1,23 @@
+# Triage a batch of packet captures. List the files under `captures`; each one is a separate run of
+# the pcap tool (passive, offline), so no scope entry is needed for the files themselves.
+version: 1
+name: pcap-batch
+description: Triage several packet captures and score what they show.
+llm: { mode: blind-reveal, batch_hosts: 10 }
+inputs:
+  captures: [./captures/one.pcap, ./captures/two.pcap]
+steps:
+  - id: pcaps
+    tool: pcap
+    for_each: "${{ inputs.captures }}"
+    with: { path: "${{ item }}" }
+    continue_on_error: true
+  - id: score
+    tool: score
+    needs: [pcaps]
+report:
+  formats: [markdown, json]
+  out_dir: ./gva-report
+  diff_against: last_run
+  fail_on: high
+state: ./.gva/state.db

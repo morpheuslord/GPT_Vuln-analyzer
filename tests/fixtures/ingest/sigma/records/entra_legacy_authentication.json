@@ -1,0 +1,33 @@
+{
+ "format": "entra_signin",
+ "match": {
+  "time": "2026-12-16T08:00:00.0000000Z",
+  "operationName": "Sign-in activity",
+  "category": "SignInLogs",
+  "resourceId": "/tenants/0000/providers/Microsoft.aadiam",
+  "properties": {
+   "userPrincipalName": "alice@contoso.com",
+   "ipAddress": "198.51.100.10",
+   "status": {
+    "errorCode": 0
+   },
+   "clientAppUsed": "IMAP4",
+   "authenticationRequirement": "multiFactorAuthentication"
+  }
+ },
+ "benign": {
+  "time": "2026-12-16T08:00:00.0000000Z",
+  "operationName": "Sign-in activity",
+  "category": "SignInLogs",
+  "resourceId": "/tenants/0000/providers/Microsoft.aadiam",
+  "properties": {
+   "userPrincipalName": "alice@contoso.com",
+   "ipAddress": "198.51.100.10",
+   "status": {
+    "errorCode": 0
+   },
+   "clientAppUsed": "Browser",
+   "authenticationRequirement": "multiFactorAuthentication"
+  }
+ }
+}

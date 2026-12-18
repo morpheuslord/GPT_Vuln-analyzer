@@ -1,0 +1,11 @@
+{
+  // Unit tests run in vitest on Node with jsdom, so they may read files with node:fs. Keep Node's
+  // types here and out of the app project, so browser code cannot lean on them by accident.
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.test.tsbuildinfo",
+    "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom", "node"]
+  },
+  "include": ["src"],
+  "exclude": []
+}

@@ -1,0 +1,261 @@
+[
+ {
+  "id": "service",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "HTTP"
+ },
+ {
+  "id": "SSLv2",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "not offered"
+ },
+ {
+  "id": "SSLv3",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "CRITICAL",
+  "finding": "offered"
+ },
+ {
+  "id": "TLS1",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "HIGH",
+  "finding": "offered (deprecated)"
+ },
+ {
+  "id": "TLS1_1",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "HIGH",
+  "finding": "offered (deprecated)"
+ },
+ {
+  "id": "TLS1_2",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "offered"
+ },
+ {
+  "id": "TLS1_3",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "offered with final"
+ },
+ {
+  "id": "cipher-tls1_2_xc02f",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "TLSv1.2   xc02f   ECDHE-RSA-AES128-GCM-SHA256   ECDH 256   AESGCM   128   TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
+ },
+ {
+  "id": "cipher-tls1_2_xc030",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "TLSv1.2   xc030   ECDHE-RSA-AES256-GCM-SHA384   ECDH 256   AESGCM   256   TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+ },
+ {
+  "id": "cipher-tls1_3_x1301",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "TLSv1.3   x1301   TLS_AES_128_GCM_SHA256   ECDH 253   AESGCM   128   TLS_AES_128_GCM_SHA256"
+ },
+ {
+  "id": "cert_commonName",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "example.com"
+ },
+ {
+  "id": "cert_subjectAltName",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "example.com www.example.com"
+ },
+ {
+  "id": "cert_caIssuers",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "Example Issuing CA"
+ },
+ {
+  "id": "cert_trust",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "HIGH",
+  "finding": "certificate does not match supplied URI"
+ },
+ {
+  "id": "cert_chain_of_trust",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "HIGH",
+  "finding": "NOT ok (self signed)"
+ },
+ {
+  "id": "cert_keySize",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "HIGH",
+  "finding": "RSA 1024 bits (exponent is 65537)"
+ },
+ {
+  "id": "cert_signatureAlgorithm",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "HIGH",
+  "finding": "SHA1 with RSA"
+ },
+ {
+  "id": "cert_notBefore",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "2026-11-01 00:00"
+ },
+ {
+  "id": "cert_notAfter",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "CRITICAL",
+  "finding": "2025-01-01 00:00"
+ },
+ {
+  "id": "OCSP_stapling",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "LOW",
+  "finding": "not offered"
+ },
+ {
+  "id": "HSTS",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "HIGH",
+  "finding": "not offered"
+ },
+ {
+  "id": "heartbleed",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "not vulnerable, no heartbeat extension"
+ },
+ {
+  "id": "ROBOT",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "not vulnerable, no RSA key transport cipher"
+ },
+ {
+  "id": "SWEET32",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "LOW",
+  "finding": "VULNERABLE, uses 64 bit block ciphers"
+ },
+ {
+  "id": "LOGJAM",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "not vulnerable, no DH EXPORT ciphers, no DH key detected"
+ },
+ {
+  "id": "POODLE_SSL",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "not vulnerable, no SSLv3"
+ },
+ {
+  "id": "FREAK",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "not vulnerable"
+ },
+ {
+  "id": "DROWN",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "not vulnerable on this host and port"
+ },
+ {
+  "id": "BEAST",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "LOW",
+  "finding": "VULNERABLE -- but also supports higher protocols TLSv1.1 TLSv1.2 (likely mitigated)"
+ },
+ {
+  "id": "LUCKY13",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "not vulnerable"
+ },
+ {
+  "id": "CRIME_TLS",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "not vulnerable"
+ },
+ {
+  "id": "BREACH",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "no HTTP compression"
+ },
+ {
+  "id": "secure_renego",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "supported"
+ },
+ {
+  "id": "secure_client_renego",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "not vulnerable"
+ },
+ {
+  "id": "RC4",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "not vulnerable"
+ },
+ {
+  "id": "cipher-tls1_0_x0a",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "TLSv1   x0a   DES-CBC3-SHA   RSA   3DES   168   TLS_RSA_WITH_3DES_EDE_CBC_SHA"
+ },
+ {
+  "id": "cipher-tls1_0_x05",
+  "ip": "example.com/93.184.216.34",
+  "port": "443",
+  "severity": "OK",
+  "finding": "TLSv1   x05   RC4-SHA   RSA   RC4   128   TLS_RSA_WITH_RC4_128_SHA"
+ }
+]

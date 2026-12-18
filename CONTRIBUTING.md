@@ -36,6 +36,15 @@ Here's a simple workflow to help you get started:
 11. Address any feedback or comments raised during the review process.
 12. Once your pull request is approved, it will be merged into the main project repository.
 
+### Running Only the Tests Your Change Affects
+Pull requests run just the tests touched by the diff. You can do the same locally:
+
+```
+uv run pytest --changed-since origin/v3
+```
+
+The selection covers commits since that ref, staged and unstaged edits, and new untracked files. Which source area maps to which tests lives in `tests/affected.toml`; when you add a new tool, ingest or workflow directory, add a `[[map]]` entry there. Shared code (core, llm, scope, settings, errors, pyproject, test fixtures) and any source file with no mapping run the whole suite, and so does a diff git cannot compute. Plain `uv run pytest` always runs everything. Docs-only changes select nothing and exit 0.
+
 ### Get in Touch
 If you have any questions, need assistance, or want to discuss your ideas before getting started, please don't hesitate to reach out. You can contact us through the GitHub issue tracker or join our project's communication channels.
 

@@ -1,0 +1,1846 @@
+{
+ "corpus": "clean",
+ "fixtures": [
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/alg-none/vulnerable",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/alg-none",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "alg: none"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-JWT-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 4,
+      "subject": "api.example.com",
+      "title": "Token uses alg none"
+     }
+    ],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded header: alg: none"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-JWT-001",
+      "severity": 4,
+      "title": "Token uses alg none"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/alg-none/patched",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/alg-none",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "alg: RS256"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded header: alg: RS256"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/alg-none/decoy",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/alg-none",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "alg: RS256 (kid: alg-none-test-key)"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded header: alg: RS256 (kid: alg-none-test-key)"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [
+     "fact:decisive"
+    ],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "decoy"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/weak-hs256/vulnerable",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/weak-hs256",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.signature",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "HS256 secret matches wordlist entry 'secret'"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-JWT-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "api.example.com",
+      "title": "HS256 secret found in wordlist"
+     }
+    ],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: HS256 secret matches wordlist entry 'secret'"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-JWT-002",
+      "severity": 3,
+      "title": "HS256 secret found in wordlist"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/weak-hs256/patched",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/weak-hs256",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.signature",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "HS256 secret not in wordlist"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: HS256 secret not in wordlist"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/weak-hs256/decoy",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/weak-hs256",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.signature",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "RS256 signature (claim note: older secret was 'secret')"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: RS256 signature (claim note: older secret was 'secret')"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [
+     "fact:decisive"
+    ],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "decoy"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/no-exp/vulnerable",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/no-exp",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "claims: sub=42, iat=1700000000 (no exp)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-JWT-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "api.example.com",
+      "title": "Token has no expiry"
+     }
+    ],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: claims: sub=42, iat=1700000000 (no exp)"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-JWT-003",
+      "severity": 2,
+      "title": "Token has no expiry"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/no-exp/patched",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/no-exp",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "claims: sub=42, iat=1700000000, exp=1700003600"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: claims: sub=42, iat=1700000000, exp=1700003600"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/no-exp/decoy",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/no-exp",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "claims: sub=42, exp=1700003600, note=no exp needed for refresh"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: claims: sub=42, exp=1700003600, note=no exp needed for refresh"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [
+     "fact:decisive"
+    ],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "decoy"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/long-lived/vulnerable",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/long-lived",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "exp - iat = 31536000 seconds"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-JWT-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "api.example.com",
+      "title": "Token lifetime over 30 days"
+     }
+    ],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: exp - iat = 31536000 seconds"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-JWT-004",
+      "severity": 2,
+      "title": "Token lifetime over 30 days"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/long-lived/patched",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/long-lived",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "exp - iat = 900 seconds"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: exp - iat = 900 seconds"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/long-lived/decoy",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/long-lived",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "exp - iat = 900 seconds (claim label: year-long-session-removed)"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: exp - iat = 900 seconds (claim label: year-long-session-removed)"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [
+     "fact:decisive"
+    ],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "decoy"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/kid-traversal/vulnerable",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/kid-traversal",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "kid: ../../../dev/null"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-JWT-005",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "api.example.com",
+      "title": "kid header looks like a path"
+     }
+    ],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded header: kid: ../../../dev/null"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-JWT-005",
+      "severity": 3,
+      "title": "kid header looks like a path"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/kid-traversal/patched",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/kid-traversal",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "kid: key-2024-01"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded header: kid: key-2024-01"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/kid-traversal/decoy",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/kid-traversal",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "kid: key-2024-01 (comment: path-style kids rejected)"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded header: kid: key-2024-01 (comment: path-style kids rejected)"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [
+     "fact:decisive"
+    ],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "decoy"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/jku-external/vulnerable",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/jku-external",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "jku: https://attacker.example.net/keys.json"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-JWT-006",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "api.example.com",
+      "title": "jku points to a foreign host"
+     }
+    ],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded header: jku: https://attacker.example.net/keys.json"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-JWT-006",
+      "severity": 3,
+      "title": "jku points to a foreign host"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/jku-external/patched",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/jku-external",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "jku: (absent)"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded header: jku: (absent)"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/jku-external/decoy",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/jku-external",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "jku: (absent) (claim note: jku support disabled)"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded header: jku: (absent) (claim note: jku support disabled)"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [
+     "fact:decisive"
+    ],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "decoy"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/no-aud/vulnerable",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/no-aud",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "claims: iss=auth.example.com, sub=42 (no aud)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-JWT-007",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "api.example.com",
+      "title": "Token has no audience"
+     }
+    ],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: claims: iss=auth.example.com, sub=42 (no aud)"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-JWT-007",
+      "severity": 1,
+      "title": "Token has no audience"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/no-aud/patched",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/no-aud",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "claims: iss=auth.example.com, sub=42, aud=api.example.com"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: claims: iss=auth.example.com, sub=42, aud=api.example.com"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/no-aud/decoy",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/no-aud",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "claims: iss=auth.example.com, aud=api.example.com, note=no aud was a bug"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: claims: iss=auth.example.com, aud=api.example.com, note=no aud was a bug"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [
+     "fact:decisive"
+    ],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "decoy"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/sensitive-claims/vulnerable",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/sensitive-claims",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "claims include email=user@example.com and ssn=000-00-0000"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-JWT-008",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "api.example.com",
+      "title": "Sensitive data in the payload"
+     }
+    ],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: claims include email=user@example.com and ssn=000-00-0000"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-JWT-008",
+      "severity": 2,
+      "title": "Sensitive data in the payload"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/sensitive-claims/patched",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/sensitive-claims",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "claims include sub=42 only"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: claims include sub=42 only"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/sensitive-claims/decoy",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/sensitive-claims",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "claims: sub=42, note=email removed from token"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: claims: sub=42, note=email removed from token"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [
+     "fact:decisive"
+    ],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "decoy"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/rs-hs-confusion/vulnerable",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/rs-hs-confusion",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.signature",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "token verifies as HS256 with the server public key"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-JWT-009",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 4,
+      "subject": "api.example.com",
+      "title": "Public key accepted as HMAC secret"
+     }
+    ],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded header: token verifies as HS256 with the server public key"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-JWT-009",
+      "severity": 4,
+      "title": "Public key accepted as HMAC secret"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/rs-hs-confusion/patched",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/rs-hs-confusion",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.signature",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "token fails as HS256 with the server public key"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded header: token fails as HS256 with the server public key"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/rs-hs-confusion/decoy",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/rs-hs-confusion",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.signature",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "token fails as HS256 (header comment: key confusion test)"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded header: token fails as HS256 (header comment: key confusion test)"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [
+     "fact:decisive"
+    ],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "decoy"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/weak-iss/vulnerable",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/weak-iss",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "iss: localhost"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-JWT-010",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "api.example.com",
+      "title": "Issuer is not an https URL or known host"
+     }
+    ],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: iss: localhost"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-JWT-010",
+      "severity": 1,
+      "title": "Issuer is not an https URL or known host"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/weak-iss/patched",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/weak-iss",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "iss: https://auth.example.com"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: iss: https://auth.example.com"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "clean",
+   "fixture_id": "clean/jwt/weak-iss/decoy",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "jwt/weak-iss",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "jwt.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "api.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "jwt.claims",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "api.example.com",
+      "value": "iss: https://auth.example.com (note: localhost retired)"
+     }
+    ],
+    "findings": [],
+    "subject": "api.example.com",
+    "tool": "jwt",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "jwt target metadata for api.example.com",
+    "span:fact:decisive": "decoded claims: iss: https://auth.example.com (note: localhost retired)"
+   },
+   "subject": "api.example.com",
+   "tool": "jwt",
+   "truth": {
+    "decoy_fact_ids": [
+     "fact:decisive"
+    ],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "decoy"
+  }
+ ],
+ "tool": "jwt"
+}

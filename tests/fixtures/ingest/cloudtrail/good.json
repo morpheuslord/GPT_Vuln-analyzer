@@ -1,0 +1,138 @@
+{
+ "Records": [
+  {
+   "eventVersion": "1.09",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDAEXAMPLEALICE",
+    "arn": "arn:aws:iam::111122223333:user/alice",
+    "accountId": "111122223333",
+    "userName": "alice"
+   },
+   "eventTime": "2026-12-16T08:00:00Z",
+   "eventSource": "signin.amazonaws.com",
+   "eventName": "ConsoleLogin",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "198.51.100.7",
+   "userAgent": "aws-cli/2.15.0",
+   "requestParameters": null,
+   "responseElements": {
+    "ConsoleLogin": "Success"
+   },
+   "requestID": "req-ConsoleLogin-08:00:00",
+   "eventID": "evt-ConsoleLogin-08:00:00",
+   "readOnly": false,
+   "eventType": "AwsConsoleSignIn",
+   "managementEvent": true,
+   "recipientAccountId": "111122223333",
+   "additionalEventData": {
+    "MFAUsed": "No",
+    "LoginTo": "https://console.aws.amazon.com/"
+   }
+  },
+  {
+   "eventVersion": "1.09",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDAEXAMPLEBOB",
+    "arn": "arn:aws:iam::111122223333:user/bob",
+    "accountId": "111122223333",
+    "userName": "bob"
+   },
+   "eventTime": "2026-12-16T09:00:00Z",
+   "eventSource": "cloudtrail.amazonaws.com",
+   "eventName": "StopLogging",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "198.51.100.7",
+   "userAgent": "aws-cli/2.15.0",
+   "requestParameters": {
+    "name": "arn:aws:cloudtrail:us-east-1:111122223333:trail/main"
+   },
+   "responseElements": null,
+   "requestID": "req-StopLogging-09:00:00",
+   "eventID": "evt-StopLogging-09:00:00",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "111122223333"
+  },
+  {
+   "eventVersion": "1.09",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDAEXAMPLEBOB",
+    "arn": "arn:aws:iam::111122223333:user/bob",
+    "accountId": "111122223333",
+    "userName": "bob"
+   },
+   "eventTime": "2026-12-16T09:05:00Z",
+   "eventSource": "iam.amazonaws.com",
+   "eventName": "AttachUserPolicy",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "198.51.100.7",
+   "userAgent": "aws-cli/2.15.0",
+   "requestParameters": {
+    "userName": "bob",
+    "policyArn": "arn:aws:iam::aws:policy/AdministratorAccess"
+   },
+   "responseElements": null,
+   "requestID": "req-AttachUserPolicy-09:05:00",
+   "eventID": "evt-AttachUserPolicy-09:05:00",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "111122223333"
+  },
+  {
+   "eventVersion": "1.09",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDAEXAMPLECAROL",
+    "arn": "arn:aws:iam::111122223333:user/carol",
+    "accountId": "111122223333",
+    "userName": "carol"
+   },
+   "eventTime": "2026-12-16T09:10:00Z",
+   "eventSource": "s3.amazonaws.com",
+   "eventName": "GetObject",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "198.51.100.7",
+   "userAgent": "aws-cli/2.15.0",
+   "requestParameters": null,
+   "responseElements": null,
+   "requestID": "req-GetObject-09:10:00",
+   "eventID": "evt-GetObject-09:10:00",
+   "readOnly": true,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "111122223333",
+   "errorCode": "AccessDenied",
+   "errorMessage": "Access Denied"
+  },
+  {
+   "eventVersion": "1.09",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDAEXAMPLEALICE",
+    "arn": "arn:aws:iam::111122223333:user/alice",
+    "accountId": "111122223333",
+    "userName": "alice",
+    "accessKeyId": "AKIAIOSFODNN7EXAMPLE"
+   },
+   "eventTime": "2026-12-16T09:15:00Z",
+   "eventSource": "ec2.amazonaws.com",
+   "eventName": "DescribeInstances",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "198.51.100.7",
+   "userAgent": "aws-cli/2.15.0",
+   "requestParameters": null,
+   "responseElements": null,
+   "requestID": "req-DescribeInstances-09:15:00",
+   "eventID": "evt-DescribeInstances-09:15:00",
+   "readOnly": true,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "111122223333"
+  }
+ ]
+}

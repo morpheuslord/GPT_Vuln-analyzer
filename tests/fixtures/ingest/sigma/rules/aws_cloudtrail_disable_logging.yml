@@ -1,0 +1,30 @@
+# Written for GVA's tests in the exact shape SigmaHQ uses for its CloudTrail rules
+# (selection_* blocks, "all of selection_*", attack tags, status/author/date fields), so the
+# test proves a rule laid out like upstream runs without edits. GVA-authored, MIT licence.
+title: AWS CloudTrail Logging Disabled Or Changed
+id: 6f0c3a52-1b7e-4b8e-9d3a-2c5e7f9a1b20
+status: test
+description: Detects a trail being stopped, deleted or updated.
+references:
+    - https://docs.aws.amazon.com/awscloudtrail/latest/userguide/best-practices-security.html
+author: GVA tests
+date: 2026-12-16
+modified: 2026-12-16
+tags:
+    - attack.defense-evasion
+    - attack.t1562.008
+logsource:
+    product: aws
+    service: cloudtrail
+detection:
+    selection_source:
+        eventSource: cloudtrail.amazonaws.com
+    selection_events:
+        eventName:
+            - StopLogging
+            - UpdateTrail
+            - DeleteTrail
+    condition: all of selection_*
+falsepositives:
+    - Valid change in a trail
+level: medium

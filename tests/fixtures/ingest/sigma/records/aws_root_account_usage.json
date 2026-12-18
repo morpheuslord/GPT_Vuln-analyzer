@@ -1,0 +1,33 @@
+{
+ "format": "cloudtrail",
+ "match": {
+  "eventVersion": "1.09",
+  "userIdentity": {
+   "type": "Root",
+   "arn": "arn:aws:iam::111122223333:root",
+   "accountId": "111122223333"
+  },
+  "eventTime": "2026-12-16T08:00:00Z",
+  "eventSource": "s3.amazonaws.com",
+  "eventName": "ListBuckets",
+  "awsRegion": "us-east-1",
+  "sourceIPAddress": "198.51.100.7",
+  "eventType": "AwsApiCall",
+  "recipientAccountId": "111122223333"
+ },
+ "benign": {
+  "eventVersion": "1.09",
+  "userIdentity": {
+   "type": "Root",
+   "arn": "arn:aws:iam::111122223333:root",
+   "accountId": "111122223333"
+  },
+  "eventTime": "2026-12-16T08:00:00Z",
+  "eventSource": "sts.amazonaws.com",
+  "eventName": "AssumeRole",
+  "awsRegion": "us-east-1",
+  "sourceIPAddress": "198.51.100.7",
+  "eventType": "AwsServiceEvent",
+  "recipientAccountId": "111122223333"
+ }
+}

@@ -1,0 +1,8 @@
+{"resultsPerPage":2,"startIndex":2,"totalResults":4,"vulnerabilities":[
+{"cve":{"id":"CVE-2020-0002","published":"2020-01-01T00:00:00.000","lastModified":"2020-01-02T00:00:00.000","vulnStatus":"Analyzed",
+ "descriptions":[{"lang":"en","value":"Old v3.0-only record."}],
+ "metrics":{"cvssMetricV30":[{"type":"Primary","cvssData":{"version":"3.0","vectorString":"CVSS:3.0/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N","baseScore":6.1,"baseSeverity":"MEDIUM"}}]},
+ "weaknesses":[],"configurations":[]}},
+{"cve":{"id":"CVE-2019-9999","published":"2019-01-01T00:00:00.000","lastModified":"2019-01-02T00:00:00.000","vulnStatus":"Rejected",
+ "descriptions":[{"lang":"en","value":"** REJECT ** duplicate"}],"metrics":{}}},
+{"cve":{"id":"CVE-2020-1; DROP TABLE cve","published":"x","descriptions":[]}}]}

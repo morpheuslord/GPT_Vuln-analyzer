@@ -1,0 +1,22 @@
+title: AWS console sign-in without MFA
+id: 3b1f7c52-6a0e-4d4b-9c21-7e5a0f9d8c01
+status: stable
+description: A successful AWS Management Console sign-in that did not use multi-factor authentication.
+author: GVA
+date: 2026-12-16
+tags:
+    - attack.initial_access
+    - attack.t1078.004
+logsource:
+    product: aws
+    service: cloudtrail
+detection:
+    selection:
+        eventSource: signin.amazonaws.com
+        eventName: ConsoleLogin
+        additionalEventData.MFAUsed: 'No'
+        responseElements.ConsoleLogin: Success
+    condition: selection
+falsepositives:
+    - Accounts that sign in through an identity provider that enforces MFA itself
+level: medium

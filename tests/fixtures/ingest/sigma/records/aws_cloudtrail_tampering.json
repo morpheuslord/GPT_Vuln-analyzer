@@ -1,0 +1,35 @@
+{
+ "format": "cloudtrail",
+ "match": {
+  "eventVersion": "1.09",
+  "userIdentity": {
+   "type": "IAMUser",
+   "arn": "arn:aws:iam::111122223333:user/alice",
+   "accountId": "111122223333",
+   "userName": "alice"
+  },
+  "eventTime": "2026-12-16T08:00:00Z",
+  "eventSource": "cloudtrail.amazonaws.com",
+  "eventName": "StopLogging",
+  "awsRegion": "us-east-1",
+  "sourceIPAddress": "198.51.100.7",
+  "eventType": "AwsApiCall",
+  "recipientAccountId": "111122223333"
+ },
+ "benign": {
+  "eventVersion": "1.09",
+  "userIdentity": {
+   "type": "IAMUser",
+   "arn": "arn:aws:iam::111122223333:user/alice",
+   "accountId": "111122223333",
+   "userName": "alice"
+  },
+  "eventTime": "2026-12-16T08:00:00Z",
+  "eventSource": "cloudtrail.amazonaws.com",
+  "eventName": "StartLogging",
+  "awsRegion": "us-east-1",
+  "sourceIPAddress": "198.51.100.7",
+  "eventType": "AwsApiCall",
+  "recipientAccountId": "111122223333"
+ }
+}

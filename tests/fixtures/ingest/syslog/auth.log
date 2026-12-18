@@ -1,0 +1,4 @@
+<38>Dec 16 08:01:02 bastion sshd[2201]: Failed password for invalid user admin from 203.0.113.50 port 51515 ssh2
+Dec 16 08:01:05 bastion sshd[2201]: Accepted publickey for alice from 198.51.100.7 port 50000 ssh2
+<34>1 2026-12-16T08:01:07.003Z web01 nginx 811 - - worker process started
+Dec  6 08:01:09 bastion CRON[3000]: (root) CMD (run-parts /etc/cron.hourly)

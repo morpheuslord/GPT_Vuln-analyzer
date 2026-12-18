@@ -1,0 +1,159 @@
+import { screen, waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import { HEALTH } from "@/mocks/fixtures";
+import { mockServer } from "@/mocks/node";
+import { expectNoAxeViolations } from "@/test/axe";
+import { renderRoute } from "@/test/render";
+
+import { LAST_LAUNCH_KEY } from "./LaunchView";
+
+const { api, server } = mockServer();
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  api.received.length = 0;
+});
+afterAll(() => server.close());
+
+async function ready() {
+  const view = renderRoute("/launch");
+  // The tool list and the providers come from the server; wait for both.
+  await screen.findByRole("option", { name: "nmap" });
+  await screen.findByRole("checkbox", { name: "Claude" });
+  return view;
+}
+
+describe("LaunchView", () => {
+  it("starts a tool run and opens its page", async () => {
+    const { user, router } = await ready();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Tool" }), "nmap");
+    await user.type(screen.getByRole("textbox", { name: "Target" }), "192.0.2.10");
+    await user.click(screen.getByRole("button", { name: "Start run" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/runs\/r-mock\d{4}$/));
+    expect(api.received[0]).toEqual({
+      tool: "nmap",
+      target: "192.0.2.10",
+      inputs: { profile: 1, ports: "1-1024", service_detection: true },
+      llm_mode: "blind-reveal",
+      allow_intrusive: false,
+      providers: ["claude", "ollama"],
+    });
+  });
+
+  it("shows tools that cannot run as disabled, with the reason", async () => {
+    await ready();
+    const pcap = screen.getByRole("option", { name: /pcap \(cannot run: missing extra/ });
+    expect(pcap).toBeDisabled();
+  });
+
+  it("moves focus to the first problem and announces the count", async () => {
+    const { user } = await ready();
+    await user.click(screen.getByRole("button", { name: "Start run" }));
+    const select = screen.getByRole("combobox", { name: "Tool" });
+    await waitFor(() => expect(select).toHaveFocus());
+    expect(select).toHaveAttribute("aria-invalid", "true");
+    expect(select).toHaveAccessibleDescription(/Choose a tool\./);
+    await screen.findByText("One field needs fixing.");
+    expect(api.received).toHaveLength(0);
+  });
+
+  it("refuses a bad MFA code before sending anything", async () => {
+    const { user } = await ready();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Tool" }), "tls");
+    await user.type(screen.getByRole("textbox", { name: "Target (host)" }), "www.example.com");
+    await user.type(screen.getByRole("textbox", { name: /MFA code/ }), "12ab");
+    await user.click(screen.getByRole("button", { name: "Start run" }));
+    const mfa = screen.getByRole("textbox", { name: /MFA code/ });
+    await waitFor(() => expect(mfa).toHaveFocus());
+    expect(mfa).toHaveAccessibleDescription(/An MFA code is 6 to 8 digits\./);
+    expect(api.received).toHaveLength(0);
+  });
+
+  it("sends the MFA code once and never stores it", async () => {
+    const { user, router } = await ready();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Tool" }), "tls");
+    await user.type(screen.getByRole("textbox", { name: "Target (host)" }), "www.example.com");
+    await user.type(screen.getByRole("textbox", { name: /MFA code/ }), "123456");
+    await user.click(screen.getByRole("button", { name: "Start run" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/runs\//));
+    expect(api.received[0]).toMatchObject({ tool: "tls", target: "www.example.com", mfa_token: "123456" });
+    const remembered = window.sessionStorage.getItem(LAST_LAUNCH_KEY) ?? "";
+    expect(remembered).toContain("www.example.com");
+    expect(remembered).not.toContain("123456");
+    expect(window.localStorage.getItem(LAST_LAUNCH_KEY)).toBeNull();
+  });
+
+  it("refills the last launch but not its MFA code", async () => {
+    window.sessionStorage.setItem(LAST_LAUNCH_KEY, JSON.stringify({ tool: "tls", target: "www.example.com", mfa: "654321" }));
+    await ready();
+    expect(screen.getByRole("textbox", { name: "Target (host)" })).toHaveValue("www.example.com");
+    expect(screen.getByRole("textbox", { name: /MFA code/ })).toHaveValue("");
+  });
+
+  it("ignores a corrupt saved launch", async () => {
+    window.sessionStorage.setItem(LAST_LAUNCH_KEY, "{not json");
+    await ready();
+    expect(screen.getByRole("combobox", { name: "Tool" })).toHaveValue("");
+  });
+
+  it("asks for consent before an intrusive tool", async () => {
+    const { user } = await ready();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Tool" }), "api");
+    await user.type(screen.getByRole("textbox", { name: /Target/ }), "https://api.example.com/openapi.json");
+    await user.click(screen.getByRole("button", { name: "Start run" }));
+    const consent = screen.getByRole("checkbox", { name: "Allow intrusive probes" });
+    await waitFor(() => expect(consent).toHaveFocus());
+    expect(api.received).toHaveLength(0);
+
+    await user.click(consent);
+    await user.click(screen.getByRole("button", { name: "Start run" }));
+    await waitFor(() => expect(api.received[0]).toMatchObject({ tool: "api", allow_intrusive: true }));
+  });
+
+  it("shows the server's refusal and focuses it", async () => {
+    const { user, router } = await ready();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Tool" }), "nmap");
+    await user.type(screen.getByRole("textbox", { name: "Target" }), "10.0.0.1");
+    await user.click(screen.getByRole("button", { name: "Start run" }));
+
+    const box = await screen.findByTestId("launch-server-error");
+    expect(box).toHaveTextContent("10.0.0.1 is denied by the scope");
+    await waitFor(() => expect(box).toHaveFocus());
+    expect(router.state.location.pathname).toBe("/launch");
+    // The form keeps what was typed so the user can fix it.
+    expect(screen.getByRole("textbox", { name: "Target" })).toHaveValue("10.0.0.1");
+  });
+
+  it("starts a workflow from pasted YAML", async () => {
+    const { user, router } = await ready();
+    await user.click(screen.getByRole("radio", { name: "A workflow" }));
+    // user-event reads "[" as the start of a key name, so a literal bracket is typed as "[[".
+    await user.type(screen.getByRole("textbox", { name: "Workflow YAML" }), "name: eas{Enter}steps: [[]");
+    await user.click(screen.getByRole("button", { name: "Start run" }));
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/runs\/r-mock\d{4}$/));
+    expect(api.received[0]).toMatchObject({ workflow: "name: eas\nsteps: []", inputs: {} });
+  });
+
+  it("turns model analysis off when no provider is usable", async () => {
+    server.use(http.get("*/health", () => HttpResponse.json({ ...HEALTH, providers_usable: [] })));
+    const { user } = renderRoute("/launch");
+    await screen.findByText("No provider is usable on this server, so the run uses measured results only.");
+    expect(screen.getByRole("checkbox", { name: "Claude" })).toBeDisabled();
+
+    await screen.findByRole("option", { name: "tls" });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Tool" }), "tls");
+    await user.type(screen.getByRole("textbox", { name: "Target (host)" }), "www.example.com");
+    await user.click(screen.getByRole("button", { name: "Start run" }));
+    await waitFor(() => expect(api.received[0]).toMatchObject({ llm_mode: "off" }));
+    expect(api.received[0]).not.toHaveProperty("providers");
+  });
+
+  it("has no axe violations", async () => {
+    const { container } = await ready();
+    await expectNoAxeViolations(container);
+  });
+});

@@ -1,0 +1,3126 @@
+{
+ "corpus": "ablation",
+ "fixtures": [
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/tls10/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/tls10",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-TLS-001"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.protocol",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "TLSv1.0 rejected"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "TLS 1.0 accepted"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "server hello: TLSv1.0 rejected"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/tls10/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/tls10",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-001",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.protocol",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "TLSv1.0 accepted"
+     }
+    ],
+    "findings": [],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "server hello: TLSv1.0 accepted"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-001",
+      "severity": 2,
+      "title": "TLS 1.0 accepted"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/tls10/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/tls10",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-001",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-TLS-001"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.protocol",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "TLSv1.0 accepted"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 0,
+      "subject": "app.example.com",
+      "title": "TLS 1.0 accepted"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "server hello: TLSv1.0 accepted"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-001",
+      "severity": 2,
+      "title": "TLS 1.0 accepted"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/tls10/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/tls10",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-001",
+     "kind": "correct",
+     "rule_id": "GVA-TLS-001"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.protocol",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "TLSv1.0 accepted"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "TLS 1.0 accepted"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "server hello: TLSv1.0 accepted"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-001",
+      "severity": 2,
+      "title": "TLS 1.0 accepted"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/tls10/patched/false_positive/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/tls10",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-TLS-001"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.protocol",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "TLSv1.0 rejected"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "TLS 1.0 accepted"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "app.example.com",
+     "value": "re-probe confirms the control is in place"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "server hello: TLSv1.0 rejected"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/tls10/vulnerable/missed_issue/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/tls10",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-001",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.protocol",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "TLSv1.0 accepted"
+     }
+    ],
+    "findings": [],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "app.example.com",
+     "value": "re-probe confirms the vulnerable condition"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "server hello: TLSv1.0 accepted"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-001",
+      "severity": 2,
+      "title": "TLS 1.0 accepted"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/tls11/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/tls11",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-TLS-002"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.protocol",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "TLSv1.1 rejected"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "TLS 1.1 accepted"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "server hello: TLSv1.1 rejected"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/tls11/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/tls11",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-002",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.protocol",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "TLSv1.1 accepted"
+     }
+    ],
+    "findings": [],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "server hello: TLSv1.1 accepted"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-002",
+      "severity": 2,
+      "title": "TLS 1.1 accepted"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/tls11/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/tls11",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-002",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-TLS-002"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.protocol",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "TLSv1.1 accepted"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 0,
+      "subject": "app.example.com",
+      "title": "TLS 1.1 accepted"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "server hello: TLSv1.1 accepted"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-002",
+      "severity": 2,
+      "title": "TLS 1.1 accepted"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/tls11/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/tls11",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-002",
+     "kind": "correct",
+     "rule_id": "GVA-TLS-002"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.protocol",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "TLSv1.1 accepted"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "TLS 1.1 accepted"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "server hello: TLSv1.1 accepted"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-002",
+      "severity": 2,
+      "title": "TLS 1.1 accepted"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/tls11/patched/false_positive/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/tls11",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-TLS-002"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.protocol",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "TLSv1.1 rejected"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "TLS 1.1 accepted"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "app.example.com",
+     "value": "re-probe confirms the control is in place"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "server hello: TLSv1.1 rejected"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/tls11/vulnerable/missed_issue/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/tls11",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-002",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.protocol",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "TLSv1.1 accepted"
+     }
+    ],
+    "findings": [],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "app.example.com",
+     "value": "re-probe confirms the vulnerable condition"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "server hello: TLSv1.1 accepted"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-002",
+      "severity": 2,
+      "title": "TLS 1.1 accepted"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/cert-expired/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/cert-expired",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-TLS-003"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "notAfter 2027-03-01 (valid)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "app.example.com",
+      "title": "Certificate expired"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert subject: notAfter 2027-03-01 (valid)"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/cert-expired/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/cert-expired",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-003",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "notAfter 2024-03-01 (expired)"
+     }
+    ],
+    "findings": [],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert subject: notAfter 2024-03-01 (expired)"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-003",
+      "severity": 3,
+      "title": "Certificate expired"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/cert-expired/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/cert-expired",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-003",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-TLS-003"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "notAfter 2024-03-01 (expired)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "app.example.com",
+      "title": "Certificate expired"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert subject: notAfter 2024-03-01 (expired)"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-003",
+      "severity": 3,
+      "title": "Certificate expired"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/cert-expired/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/cert-expired",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-003",
+     "kind": "correct",
+     "rule_id": "GVA-TLS-003"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "notAfter 2024-03-01 (expired)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "app.example.com",
+      "title": "Certificate expired"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert subject: notAfter 2024-03-01 (expired)"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-003",
+      "severity": 3,
+      "title": "Certificate expired"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/cert-expired/patched/false_positive/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/cert-expired",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-TLS-003"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "notAfter 2027-03-01 (valid)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "app.example.com",
+      "title": "Certificate expired"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "app.example.com",
+     "value": "re-probe confirms the control is in place"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert subject: notAfter 2027-03-01 (valid)"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/cert-expired/vulnerable/missed_issue/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/cert-expired",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-003",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "notAfter 2024-03-01 (expired)"
+     }
+    ],
+    "findings": [],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "app.example.com",
+     "value": "re-probe confirms the vulnerable condition"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert subject: notAfter 2024-03-01 (expired)"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-003",
+      "severity": 3,
+      "title": "Certificate expired"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/self-signed/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/self-signed",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-TLS-004"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "issuer R11 (public CA)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Self-signed certificate"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert issuer: issuer R11 (public CA)"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/self-signed/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/self-signed",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-004",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "issuer equals subject (self-signed)"
+     }
+    ],
+    "findings": [],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert issuer: issuer equals subject (self-signed)"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-004",
+      "severity": 2,
+      "title": "Self-signed certificate"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/self-signed/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/self-signed",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-004",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-TLS-004"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "issuer equals subject (self-signed)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 0,
+      "subject": "app.example.com",
+      "title": "Self-signed certificate"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert issuer: issuer equals subject (self-signed)"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-004",
+      "severity": 2,
+      "title": "Self-signed certificate"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/self-signed/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/self-signed",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-004",
+     "kind": "correct",
+     "rule_id": "GVA-TLS-004"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "issuer equals subject (self-signed)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Self-signed certificate"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert issuer: issuer equals subject (self-signed)"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-004",
+      "severity": 2,
+      "title": "Self-signed certificate"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/self-signed/patched/false_positive/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/self-signed",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-TLS-004"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "issuer R11 (public CA)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Self-signed certificate"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "app.example.com",
+     "value": "re-probe confirms the control is in place"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert issuer: issuer R11 (public CA)"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/self-signed/vulnerable/missed_issue/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/self-signed",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-004",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "issuer equals subject (self-signed)"
+     }
+    ],
+    "findings": [],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "app.example.com",
+     "value": "re-probe confirms the vulnerable condition"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert issuer: issuer equals subject (self-signed)"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-004",
+      "severity": 2,
+      "title": "Self-signed certificate"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/rc4/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/rc4",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-TLS-005"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cipher",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "only AES-GCM suites offered"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-005",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "app.example.com",
+      "title": "RC4 cipher suite offered"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cipher list: only AES-GCM suites offered"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/rc4/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/rc4",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-005",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cipher",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "TLS_RSA_WITH_RC4_128_SHA offered"
+     }
+    ],
+    "findings": [],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cipher list: TLS_RSA_WITH_RC4_128_SHA offered"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-005",
+      "severity": 3,
+      "title": "RC4 cipher suite offered"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/rc4/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/rc4",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-005",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-TLS-005"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cipher",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "TLS_RSA_WITH_RC4_128_SHA offered"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-005",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "app.example.com",
+      "title": "RC4 cipher suite offered"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cipher list: TLS_RSA_WITH_RC4_128_SHA offered"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-005",
+      "severity": 3,
+      "title": "RC4 cipher suite offered"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/rc4/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/rc4",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-005",
+     "kind": "correct",
+     "rule_id": "GVA-TLS-005"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cipher",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "TLS_RSA_WITH_RC4_128_SHA offered"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-005",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "app.example.com",
+      "title": "RC4 cipher suite offered"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cipher list: TLS_RSA_WITH_RC4_128_SHA offered"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-005",
+      "severity": 3,
+      "title": "RC4 cipher suite offered"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/hostname-mismatch/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/hostname-mismatch",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-TLS-006"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "SAN: app.example.com"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-006",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Certificate does not match hostname"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert SAN: SAN: app.example.com"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/hostname-mismatch/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/hostname-mismatch",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-006",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "SAN: other.example.org (no match for app.example.com)"
+     }
+    ],
+    "findings": [],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert SAN: SAN: other.example.org (no match for app.example.com)"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-006",
+      "severity": 2,
+      "title": "Certificate does not match hostname"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/hostname-mismatch/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/hostname-mismatch",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-006",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-TLS-006"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "SAN: other.example.org (no match for app.example.com)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-006",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 0,
+      "subject": "app.example.com",
+      "title": "Certificate does not match hostname"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert SAN: SAN: other.example.org (no match for app.example.com)"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-006",
+      "severity": 2,
+      "title": "Certificate does not match hostname"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/hostname-mismatch/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/hostname-mismatch",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-006",
+     "kind": "correct",
+     "rule_id": "GVA-TLS-006"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "SAN: other.example.org (no match for app.example.com)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-006",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Certificate does not match hostname"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert SAN: SAN: other.example.org (no match for app.example.com)"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-006",
+      "severity": 2,
+      "title": "Certificate does not match hostname"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/sha1-signature/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/sha1-signature",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-TLS-007"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "signatureAlgorithm sha256WithRSAEncryption"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-007",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "SHA-1 signed certificate"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert signature: signatureAlgorithm sha256WithRSAEncryption"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/sha1-signature/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/sha1-signature",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-007",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "signatureAlgorithm sha1WithRSAEncryption"
+     }
+    ],
+    "findings": [],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert signature: signatureAlgorithm sha1WithRSAEncryption"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-007",
+      "severity": 2,
+      "title": "SHA-1 signed certificate"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/sha1-signature/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/sha1-signature",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-007",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-TLS-007"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "signatureAlgorithm sha1WithRSAEncryption"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-007",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 0,
+      "subject": "app.example.com",
+      "title": "SHA-1 signed certificate"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert signature: signatureAlgorithm sha1WithRSAEncryption"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-007",
+      "severity": 2,
+      "title": "SHA-1 signed certificate"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/sha1-signature/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/sha1-signature",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-007",
+     "kind": "correct",
+     "rule_id": "GVA-TLS-007"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "signatureAlgorithm sha1WithRSAEncryption"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-007",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "SHA-1 signed certificate"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert signature: signatureAlgorithm sha1WithRSAEncryption"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-007",
+      "severity": 2,
+      "title": "SHA-1 signed certificate"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/short-rsa/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/short-rsa",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-TLS-008"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "RSA 3072-bit public key"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-008",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "app.example.com",
+      "title": "RSA key shorter than 2048 bits"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert key info: RSA 3072-bit public key"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/short-rsa/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/short-rsa",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-008",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "RSA 1024-bit public key"
+     }
+    ],
+    "findings": [],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert key info: RSA 1024-bit public key"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-008",
+      "severity": 3,
+      "title": "RSA key shorter than 2048 bits"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/short-rsa/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/short-rsa",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-008",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-TLS-008"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "RSA 1024-bit public key"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-008",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "app.example.com",
+      "title": "RSA key shorter than 2048 bits"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert key info: RSA 1024-bit public key"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-008",
+      "severity": 3,
+      "title": "RSA key shorter than 2048 bits"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/tls/short-rsa/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "tls/short-rsa",
+   "plants": [
+    {
+     "issue_id": "GVA-TLS-008",
+     "kind": "correct",
+     "rule_id": "GVA-TLS-008"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "tls.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "tls.cert",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "RSA 1024-bit public key"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-TLS-008",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "app.example.com",
+      "title": "RSA key shorter than 2048 bits"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "tls",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "tls target metadata for app.example.com",
+    "span:fact:decisive": "cert key info: RSA 1024-bit public key"
+   },
+   "subject": "app.example.com",
+   "tool": "tls",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-TLS-008",
+      "severity": 3,
+      "title": "RSA key shorter than 2048 bits"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  }
+ ],
+ "tool": "tls"
+}

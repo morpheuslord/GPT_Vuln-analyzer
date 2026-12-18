@@ -23,8 +23,6 @@ dist/
 .ruff_cache/
 .pytest_cache/
 
-# Runtime output
-outputs/*.json
 
 # Editor
 .vscode/
@@ -33,3 +31,17 @@ outputs/*.json
 # Claude Code local files (never upload)
 .claude/
 MEMORY.md
+
+# Planning and design working files (never pushed)
+.superpowers/
+.superpower/
+superpowers/
+superpower/
+**/superpowers/
+**/superpower/
+
+# GVA v3
+.gva/
+src/gva/interfaces/web/static/
+.hypothesis/
+site/

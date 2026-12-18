@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -Pn -sT -sV -T4 --top-ports 100 10.0.0.5" start="1765900000" version="7.95" xmloutputversion="1.05">
+<host starttime="1765900001" endtime="1765900010"><status state="up" reason="user-set"/>
+<address addr="10.0.0.5" addrtype="ipv4"/>
+<hostnames><hostname name="web01.example.com" type="PTR"/></hostnames>
+<ports>
+<port protocol="tcp" portid="22"><state state="open" reason="syn-ack"/><service name="ssh" product="OpenSSH" version="7.2p2 Ubuntu 4ubuntu2.10" extrainfo="Ubuntu Linux; protocol 2.0" ostype="Linux" method="probed" conf="10"><cpe>cpe:/a:openbsd:openssh:7.2p2</cpe><cpe>cpe:/o:linux:linux_kernel</cpe></service></port>
+<port protocol="tcp" portid="23"><state state="open" reason="syn-ack"/><service name="telnet" method="table" conf="3"/></port>
+<port protocol="tcp" portid="80"><state state="open" reason="syn-ack"/><service name="http" product="Apache httpd" version="2.4.18" extrainfo="(Ubuntu)" method="probed" conf="10"><cpe>cpe:/a:apache:http_server:2.4.18</cpe></service>
+<script id="http-title" output="Welcome to Example"/></port>
+<port protocol="tcp" portid="3306"><state state="open" reason="syn-ack"/><service name="mysql" product="MySQL" version="5.7.33" method="probed" conf="10"><cpe>cpe:/a:mysql:mysql:5.7.33</cpe></service></port>
+<port protocol="tcp" portid="8080"><state state="closed" reason="conn-refused"/><service name="http-proxy" method="table" conf="3"/></port>
+<port protocol="tcp" portid="445"><state state="filtered" reason="no-response"/></port>
+</ports>
+</host>
+<runstats><finished time="1765900010" elapsed="9.81" exit="success"/><hosts up="1" down="0" total="1"/></runstats>
+</nmaprun>

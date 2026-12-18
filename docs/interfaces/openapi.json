@@ -1,0 +1,1769 @@
+{
+  "components": {
+    "schemas": {
+      "Confidence": {
+        "description": "The separate confidence signals kept side by side, never averaged.",
+        "properties": {
+          "calibrated": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calibrated"
+          },
+          "llm_verbalized": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Verbalized"
+          },
+          "provider_agreement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Agreement"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
+          "self_consistency": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Self Consistency"
+          }
+        },
+        "required": [
+          "rule",
+          "llm_verbalized",
+          "provider_agreement",
+          "self_consistency"
+        ],
+        "title": "Confidence",
+        "type": "object"
+      },
+      "DetFinding": {
+        "description": "A finding produced by a deterministic rule, always tied to facts.",
+        "properties": {
+          "cves": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Cves",
+            "type": "array"
+          },
+          "cwe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cwe"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "fact_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fact Refs",
+            "type": "array"
+          },
+          "remediation": {
+            "default": "",
+            "title": "Remediation",
+            "type": "string"
+          },
+          "rule_confidence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Rule Confidence",
+            "type": "number"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "string"
+          },
+          "rule_source": {
+            "title": "Rule Source",
+            "type": "string"
+          },
+          "rule_version": {
+            "title": "Rule Version",
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_id",
+          "rule_source",
+          "rule_version",
+          "title",
+          "severity",
+          "subject",
+          "fact_refs",
+          "rule_confidence"
+        ],
+        "title": "DetFinding",
+        "type": "object"
+      },
+      "ErrorBody": {
+        "additionalProperties": false,
+        "description": "Body of every 4xx/5xx response.\n\n``code`` is stable and machine-readable: ``config_error``, ``scope_violation``,\n``tool_unavailable``, ``prompt_required``, ``not_found``, ``unauthorized``,\n``validation_error`` or ``internal_error``.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ],
+        "title": "ErrorBody",
+        "type": "object"
+      },
+      "Finding": {
+        "properties": {
+          "confidence": {
+            "$ref": "#/components/schemas/Confidence"
+          },
+          "cves": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cves",
+            "type": "array"
+          },
+          "cwe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cwe"
+          },
+          "det_finding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DetFinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "fact_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fact Refs",
+            "type": "array"
+          },
+          "fingerprint": {
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "llm_views": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderView"
+            },
+            "title": "Llm Views",
+            "type": "array"
+          },
+          "needs_review": {
+            "title": "Needs Review",
+            "type": "boolean"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "rule_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Id"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReconciliationState"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/VerificationStatus"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "tool",
+          "subject",
+          "title",
+          "severity",
+          "state",
+          "origin",
+          "rule_id",
+          "fact_refs",
+          "evidence_refs",
+          "det_finding",
+          "llm_views",
+          "verification",
+          "confidence",
+          "needs_review",
+          "summary",
+          "cwe",
+          "cves"
+        ],
+        "title": "Finding",
+        "type": "object"
+      },
+      "FindingSet": {
+        "description": "Input model for tools that consume findings.",
+        "properties": {
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "title": "Findings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "findings"
+        ],
+        "title": "FindingSet",
+        "type": "object"
+      },
+      "FindingsPage": {
+        "additionalProperties": false,
+        "description": "Body of ``GET /runs/{id}/findings`` and ``GET /findings``: one page of findings.\n\n``diff`` echoes the diff filter that was applied, if any. ``hypotheses`` is filled only\nwhen the request asked for them. ``next_offset`` is None on the last page.",
+        "properties": {
+          "diff": {
+            "anyOf": [
+              {
+                "enum": [
+                  "new",
+                  "unchanged",
+                  "resolved"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diff"
+          },
+          "hypotheses": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "title": "Hypotheses",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "min_severity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Severity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "limit"
+        ],
+        "title": "FindingsPage",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthStatus": {
+        "additionalProperties": false,
+        "description": "Body of ``GET /health``. ``degraded`` means the server runs but something needs attention\n(no usable provider, stale intel, broken tool entry points); ``problems`` says what.\n\nWhen a token is configured and the caller sent none, only ``status``, ``version`` and\n``auth_required`` are filled, so container health checks work without leaking details.",
+        "properties": {
+          "auth_required": {
+            "title": "Auth Required",
+            "type": "boolean"
+          },
+          "intel_age_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intel Age Days"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "providers_usable": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Providers Usable",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tools": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Tools",
+            "type": "object"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "version",
+          "auth_required"
+        ],
+        "title": "HealthStatus",
+        "type": "object"
+      },
+      "LLMMode": {
+        "description": "How the LLM takes part in a scan.",
+        "enum": [
+          "blind-reveal",
+          "seeded",
+          "off"
+        ],
+        "title": "LLMMode",
+        "type": "string"
+      },
+      "Limits": {
+        "additionalProperties": false,
+        "description": "Rate and size limits every tool and workflow respects.",
+        "properties": {
+          "max_hosts": {
+            "default": 256,
+            "minimum": 1.0,
+            "title": "Max Hosts",
+            "type": "integer"
+          },
+          "requests_per_second": {
+            "default": 5,
+            "exclusiveMinimum": 0.0,
+            "title": "Requests Per Second",
+            "type": "number"
+          }
+        },
+        "title": "Limits",
+        "type": "object"
+      },
+      "Origin": {
+        "enum": [
+          "DETERMINISTIC",
+          "LLM",
+          "BOTH"
+        ],
+        "title": "Origin",
+        "type": "string"
+      },
+      "PortRange": {
+        "additionalProperties": false,
+        "description": "An inclusive port range. Accepts ``443``, ``\"443\"`` or ``\"1-1024\"``.\n\nPorts must sit in 1-65535 and a range must not run backwards. ``Scope.from_file``\nturns the resulting validation error into ``ConfigError``.",
+        "properties": {
+          "end": {
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "End",
+            "type": "integer"
+          },
+          "start": {
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "PortRange",
+        "type": "object"
+      },
+      "ProviderView": {
+        "description": "What one (anonymised) provider said about a finding.",
+        "properties": {
+          "blind_claimed": {
+            "title": "Blind Claimed",
+            "type": "boolean"
+          },
+          "changed_from_blind": {
+            "title": "Changed From Blind",
+            "type": "boolean"
+          },
+          "cited_fact_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cited Fact Ids",
+            "type": "array"
+          },
+          "justification": {
+            "title": "Justification",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "possible_sycophancy": {
+            "title": "Possible Sycophancy",
+            "type": "boolean"
+          },
+          "stance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "label",
+          "blind_claimed",
+          "stance",
+          "changed_from_blind",
+          "justification",
+          "cited_fact_ids",
+          "possible_sycophancy"
+        ],
+        "title": "ProviderView",
+        "type": "object"
+      },
+      "ReconciliationState": {
+        "description": "How the deterministic result and the model claims relate.",
+        "enum": [
+          "AGREE",
+          "DET_ONLY",
+          "DET_DISPUTED",
+          "LLM_ONLY_SUPPORTED",
+          "LLM_ONLY_UNVERIFIED",
+          "CONFLICT"
+        ],
+        "title": "ReconciliationState",
+        "type": "string"
+      },
+      "RunAccepted": {
+        "additionalProperties": false,
+        "description": "202 response to ``POST /scans`` and ``POST /workflows/runs``: where to follow the run.",
+        "properties": {
+          "events_url": {
+            "title": "Events Url",
+            "type": "string"
+          },
+          "findings_url": {
+            "title": "Findings Url",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status_url": {
+            "title": "Status Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "status_url",
+          "events_url",
+          "findings_url"
+        ],
+        "title": "RunAccepted",
+        "type": "object"
+      },
+      "RunStatus": {
+        "additionalProperties": false,
+        "description": "Body of ``GET /runs/{id}``.\n\n``finding_counts`` counts findings per reconciliation state; ``hypothesis_count`` counts\nhypotheses separately. ``exit_code`` follows the CLI codes once the run has finished.\n``errors`` maps provider or step ID to its error message.",
+        "properties": {
+          "created": {
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "object"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
+          "finding_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ReconciliationState"
+            },
+            "title": "Finding Counts",
+            "type": "object"
+          },
+          "finished": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished"
+          },
+          "hypothesis_count": {
+            "default": 0,
+            "title": "Hypothesis Count",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "tool",
+              "workflow"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "started": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "kind",
+          "name",
+          "state",
+          "created"
+        ],
+        "title": "RunStatus",
+        "type": "object"
+      },
+      "SafetyPolicy": {
+        "additionalProperties": false,
+        "description": "What the scope owner allows beyond safe, benign contact.\n\nIntrusive tools need ``allow_intrusive`` here *and* the ``--allow-intrusive`` flag.\nState-changing API tests need ``allow_state_changing_api`` *and* ``non_production``.",
+        "properties": {
+          "allow_intrusive": {
+            "default": false,
+            "title": "Allow Intrusive",
+            "type": "boolean"
+          },
+          "allow_state_changing_api": {
+            "default": false,
+            "title": "Allow State Changing Api",
+            "type": "boolean"
+          },
+          "non_production": {
+            "default": false,
+            "title": "Non Production",
+            "type": "boolean"
+          }
+        },
+        "title": "SafetyPolicy",
+        "type": "object"
+      },
+      "SafetyTier": {
+        "description": "How much a tool touches its target.\n\n``passive`` sends nothing to the target, ``safe_active`` makes benign contact\n(DNS, TCP connect, TLS handshake, HTTP GET), ``intrusive`` covers root scans,\nNSE vuln scripts and state-changing API tests.",
+        "enum": [
+          "passive",
+          "safe_active",
+          "intrusive"
+        ],
+        "title": "SafetyTier",
+        "type": "string"
+      },
+      "ScanRequest": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /scans``: run one tool.\n\n``inputs`` are validated against the tool's input model. ``target`` fills the tool's\nprimary input, like ``--target``. Give either an inline ``scope`` or, for a single\nexplicit target, none (an implicit one-target scope is built). Tools that consume\nfindings take ``findings`` or ``findings_run_id`` (a recorded run).",
+        "properties": {
+          "allow_intrusive": {
+            "default": false,
+            "title": "Allow Intrusive",
+            "type": "boolean"
+          },
+          "findings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FindingSet"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "findings_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Findings Run Id"
+          },
+          "inputs": {
+            "additionalProperties": true,
+            "title": "Inputs",
+            "type": "object"
+          },
+          "llm_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LLMMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mfa_token": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mfa Token"
+          },
+          "providers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Providers"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Scope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "tool": {
+            "minLength": 1,
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool"
+        ],
+        "title": "ScanRequest",
+        "type": "object"
+      },
+      "Scope": {
+        "additionalProperties": false,
+        "description": "A whole scope file. Deny rules always beat allow rules.",
+        "properties": {
+          "allow": {
+            "$ref": "#/components/schemas/ScopeRules"
+          },
+          "deny": {
+            "$ref": "#/components/schemas/ScopeRules"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits"
+          },
+          "safety": {
+            "$ref": "#/components/schemas/SafetyPolicy"
+          }
+        },
+        "title": "Scope",
+        "type": "object"
+      },
+      "ScopeRules": {
+        "additionalProperties": false,
+        "description": "One side of a scope file (``allow`` or ``deny``): networks, domains, URLs and ports.\n\nDomain rules: ``\"example.com\"`` matches only the apex, ``\"*.example.com\"`` matches\nsubdomains but not the apex. URL rules match by scheme, host, port and path prefix.\nDomains are IDNA-normalised and lowercased at load. IPv4 prefixes shorter than /8 and\nIPv6 prefixes shorter than /32 are refused as \"scope too broad\".",
+        "properties": {
+          "cidrs": {
+            "items": {
+              "format": "ipvanynetwork",
+              "type": "string"
+            },
+            "title": "Cidrs",
+            "type": "array"
+          },
+          "domains": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Domains",
+            "type": "array"
+          },
+          "ports": {
+            "items": {
+              "$ref": "#/components/schemas/PortRange"
+            },
+            "title": "Ports",
+            "type": "array"
+          },
+          "urls": {
+            "items": {
+              "format": "uri",
+              "maxLength": 2083,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Urls",
+            "type": "array"
+          }
+        },
+        "title": "ScopeRules",
+        "type": "object"
+      },
+      "Severity": {
+        "description": "Ordered severity scale, so comparisons like ``sev >= Severity.HIGH`` work.",
+        "enum": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "title": "Severity",
+        "type": "integer"
+      },
+      "Stance": {
+        "enum": [
+          "AGREE",
+          "DISPUTE",
+          "ADD",
+          "REFINE"
+        ],
+        "title": "Stance",
+        "type": "string"
+      },
+      "ToolInfo": {
+        "additionalProperties": false,
+        "description": "One entry of ``GET /tools``. ``status`` is ``\"ok\"`` or the reason the tool cannot run.",
+        "properties": {
+          "consumes_findings": {
+            "default": false,
+            "title": "Consumes Findings",
+            "type": "boolean"
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "description": "JSON Schema of the tool's input model.",
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "llm_enabled": {
+            "default": true,
+            "title": "Llm Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/SafetyTier"
+          }
+        },
+        "required": [
+          "name",
+          "summary",
+          "tier",
+          "status"
+        ],
+        "title": "ToolInfo",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "VerificationStatus": {
+        "enum": [
+          "VERIFIED",
+          "REFUTED",
+          "UNVERIFIABLE",
+          "NOT_CHECKED"
+        ],
+        "title": "VerificationStatus",
+        "type": "string"
+      },
+      "WorkflowRunRequest": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /workflows/runs``: run a workflow.\n\nExactly one of ``workflow`` (the YAML text) or ``workflow_path`` (a file on the server)\nmust be set. ``inputs`` override the workflow's default inputs.",
+        "properties": {
+          "allow_intrusive": {
+            "default": false,
+            "title": "Allow Intrusive",
+            "type": "boolean"
+          },
+          "inputs": {
+            "additionalProperties": true,
+            "title": "Inputs",
+            "type": "object"
+          },
+          "llm_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LLMMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mfa_token": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mfa Token"
+          },
+          "providers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Providers"
+          },
+          "workflow": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow"
+          },
+          "workflow_path": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Path"
+          }
+        },
+        "title": "WorkflowRunRequest",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "description": "GVA_API_TOKEN. Required on every route except /health when the server has one.",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "GVA API",
+    "version": "1.1.10.dev360+g1348c76cc"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/findings": {
+      "get": {
+        "operationId": "findings_findings_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Name"
+            }
+          },
+          {
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ReconciliationState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_severity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Severity"
+            }
+          },
+          {
+            "in": "query",
+            "name": "diff",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "new",
+                    "unchanged",
+                    "resolved"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Diff"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_hypotheses",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Hypotheses",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Findings"
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [],
+        "summary": "Health"
+      }
+    },
+    "/runs": {
+      "get": {
+        "operationId": "runs_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "queued",
+                    "running",
+                    "succeeded",
+                    "failed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^(tool|workflow)$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunStatus"
+                  },
+                  "title": "Response Runs Runs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Runs"
+      }
+    },
+    "/runs/{run_id}": {
+      "get": {
+        "operationId": "run_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run"
+      }
+    },
+    "/runs/{run_id}/events": {
+      "get": {
+        "operationId": "events_runs__run_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "last-event-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Events"
+      }
+    },
+    "/runs/{run_id}/findings": {
+      "get": {
+        "operationId": "run_findings_runs__run_id__findings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ReconciliationState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_severity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Severity"
+            }
+          },
+          {
+            "in": "query",
+            "name": "diff",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "new",
+                    "unchanged",
+                    "resolved"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Diff"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_hypotheses",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Hypotheses",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Findings"
+      }
+    },
+    "/scans": {
+      "post": {
+        "operationId": "scan_scans_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scan"
+      }
+    },
+    "/tools": {
+      "get": {
+        "operationId": "tools_tools_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ToolInfo"
+                  },
+                  "title": "Response Tools Tools Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Tools"
+      }
+    },
+    "/workflows/runs": {
+      "post": {
+        "operationId": "workflow_workflows_runs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Workflow"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    },
+    {}
+  ]
+}

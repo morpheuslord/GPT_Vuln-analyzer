@@ -1,0 +1,67 @@
+{
+ "format": "cloudtrail",
+ "match": {
+  "eventVersion": "1.09",
+  "userIdentity": {
+   "type": "IAMUser",
+   "arn": "arn:aws:iam::111122223333:user/alice",
+   "accountId": "111122223333",
+   "userName": "alice"
+  },
+  "eventTime": "2026-12-16T08:00:00Z",
+  "eventSource": "ec2.amazonaws.com",
+  "eventName": "AuthorizeSecurityGroupIngress",
+  "awsRegion": "us-east-1",
+  "sourceIPAddress": "198.51.100.7",
+  "eventType": "AwsApiCall",
+  "recipientAccountId": "111122223333",
+  "requestParameters": {
+   "groupId": "sg-1",
+   "ipPermissions": {
+    "items": [
+     {
+      "ipRanges": {
+       "items": [
+        {
+         "cidrIp": "0.0.0.0/0"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ },
+ "benign": {
+  "eventVersion": "1.09",
+  "userIdentity": {
+   "type": "IAMUser",
+   "arn": "arn:aws:iam::111122223333:user/alice",
+   "accountId": "111122223333",
+   "userName": "alice"
+  },
+  "eventTime": "2026-12-16T08:00:00Z",
+  "eventSource": "ec2.amazonaws.com",
+  "eventName": "AuthorizeSecurityGroupIngress",
+  "awsRegion": "us-east-1",
+  "sourceIPAddress": "198.51.100.7",
+  "eventType": "AwsApiCall",
+  "recipientAccountId": "111122223333",
+  "requestParameters": {
+   "groupId": "sg-1",
+   "ipPermissions": {
+    "items": [
+     {
+      "ipRanges": {
+       "items": [
+        {
+         "cidrIp": "10.0.0.0/8"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ }
+}

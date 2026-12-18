@@ -1,0 +1,6 @@
+[[rule]]
+id = "fp-nmap-internal-scanner"
+reason = "Internal vulnerability scanner"
+[rule.match]
+signature_id = 2009358
+src_cidr = "192.0.2.0/24"

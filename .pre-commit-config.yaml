@@ -1,35 +1,13 @@
-default_language_version:
-    python: python3
 repos:
--   repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.0.1
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
     hooks:
-    -   id: check-executables-have-shebangs
-    -   id: check-merge-conflict
-    -   id: check-vcs-permalinks
-    -   id: debug-statements
-    -   id: end-of-file-fixer
-    -   id: trailing-whitespace
--   repo: https://github.com/PyCQA/flake8
-    rev: 3.9.2
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-yaml
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.6
     hooks:
-    -   id: flake8
--   repo: https://github.com/pre-commit/mirrors-autopep8
-    rev: v1.5.7
-    hooks:
-    -   id: autopep8
-        args: [--in-place, '--ignore=E265,E501,W504']
--   repo: https://github.com/asottile/reorder_python_imports
-    rev: v2.6.0
-    hooks:
-    -   id: reorder-python-imports
-        args: [--py3-plus]
--   repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.0.0
-    hooks:
-    -   id: mypy
-        exclude: ^pb/
-        additional_dependencies:
-        -   types-requests
-        -   types-PyYAML
-        -   types-python-dateutil
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format

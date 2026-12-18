@@ -1,0 +1,9 @@
+# Example scope for the bundled workflows. Replace example.com with targets you are allowed to test.
+allow:
+  domains: ["example.com", "*.example.com"]
+  urls: ["https://api.example.com/"]
+safety:
+  allow_intrusive: false
+limits:
+  requests_per_second: 5
+  max_hosts: 256

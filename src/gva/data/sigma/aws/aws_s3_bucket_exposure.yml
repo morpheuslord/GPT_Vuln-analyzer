@@ -1,0 +1,24 @@
+title: S3 bucket policy, ACL or public access block changed
+id: 6e8f4a7b-5f8c-4ab2-9d2e-7b9d1e3f5a07
+status: stable
+description: A bucket policy or ACL was written, or a public access block removed, which can expose data.
+author: GVA
+date: 2026-12-16
+tags:
+    - attack.collection
+    - attack.t1530
+logsource:
+    product: aws
+    service: cloudtrail
+detection:
+    selection:
+        eventSource: s3.amazonaws.com
+        eventName:
+            - PutBucketPolicy
+            - PutBucketAcl
+            - DeletePublicAccessBlock
+            - DeleteBucketPublicAccessBlock
+    condition: selection
+falsepositives:
+    - Infrastructure-as-code deployments
+level: medium

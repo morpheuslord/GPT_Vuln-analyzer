@@ -1,0 +1,19 @@
+title: Azure Key Vault deleted
+id: 7c9d4e5f-0e3d-4f07-8c7d-2a4c6d8e0f12
+status: stable
+description: A Key Vault was deleted.
+author: GVA
+date: 2026-12-16
+tags:
+    - attack.impact
+    - attack.t1485
+logsource:
+    product: azure
+    service: activitylogs
+detection:
+    selection:
+        operationName: MICROSOFT.KEYVAULT/VAULTS/DELETE
+    condition: selection
+falsepositives:
+    - Planned decommissioning
+level: medium

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -Pn -sT -sV -T4 --top-ports 100 10.0.0.5" start="1765900000" version="7.95" xmloutputversion="1.05">
+<host><status state="up"/><address addr="10.0.0.6" addrtype="ipv4"/>
+<ports>
+<port protocol="tcp" portid="21"><state state="open"/><service name="ftp" product="vsftpd" version="3.0.3"/>
+<script id="ftp-anon" output="Anonymous FTP login allowed (FTP code 230)"/></port>
+<port protocol="tcp" portid="445"><state state="open"/><service name="microsoft-ds" method="table"/>
+<script id="smb-vuln-ms17-010" output="&#10;  VULNERABLE:&#10;  Remote Code Execution vulnerability in Microsoft SMBv1 servers (ms17-010)&#10;    State: VULNERABLE&#10;    IDs:  CVE:CVE-2017-0143"/></port>
+<port protocol="tcp" portid="443"><state state="open"/><service name="https" product="nginx" version="1.18.0"><cpe>cpe:/a:igor_sysoev:nginx:1.18.0</cpe></service>
+<script id="ssl-heartbleed" output="&#10;  NOT VULNERABLE"/>
+<script id="http-vuln-cve2017-5638" output="State: LIKELY VULNERABLE"/></port>
+</ports></host>
+</nmaprun>

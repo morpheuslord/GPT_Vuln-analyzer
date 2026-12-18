@@ -1,0 +1,22 @@
+title: KMS key disabled or scheduled for deletion
+id: 4c6d2e5f-4e7a-4fa1-8c1d-6a8c0d2e4f06
+status: stable
+description: A KMS key was disabled or scheduled for deletion. Data encrypted with it becomes unreadable.
+author: GVA
+date: 2026-12-16
+tags:
+    - attack.impact
+    - attack.t1485
+logsource:
+    product: aws
+    service: cloudtrail
+detection:
+    selection:
+        eventSource: kms.amazonaws.com
+        eventName:
+            - DisableKey
+            - ScheduleKeyDeletion
+    condition: selection
+falsepositives:
+    - Key rotation and retirement
+level: high

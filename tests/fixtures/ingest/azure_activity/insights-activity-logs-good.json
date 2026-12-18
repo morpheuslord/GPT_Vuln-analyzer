@@ -1,0 +1,70 @@
+{
+ "records": [
+  {
+   "time": "2026-12-16T08:01:02.1234567Z",
+   "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000000/RESOURCEGROUPS/RG1/PROVIDERS/MICROSOFT.INSIGHTS/DIAGNOSTICSETTINGS",
+   "operationName": "MICROSOFT.INSIGHTS/DIAGNOSTICSETTINGS/DELETE",
+   "category": "Administrative",
+   "resultType": "Success",
+   "resultSignature": "Succeeded.",
+   "durationMs": "120",
+   "callerIpAddress": "198.51.100.9",
+   "correlationId": "corr-.1234567",
+   "identity": {
+    "claims": {
+     "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "alice@contoso.com",
+     "name": "alice"
+    }
+   },
+   "level": "Information",
+   "location": "global",
+   "properties": {
+    "statusCode": "OK"
+   }
+  },
+  {
+   "time": "2026-12-16T08:02:00.0000000Z",
+   "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000000/RESOURCEGROUPS/RG1/PROVIDERS/MICROSOFT.KEYVAULT/VAULTS",
+   "operationName": "MICROSOFT.KEYVAULT/VAULTS/READ",
+   "category": "Administrative",
+   "resultType": "Success",
+   "resultSignature": "Succeeded.",
+   "durationMs": "120",
+   "callerIpAddress": "198.51.100.9",
+   "correlationId": "corr-.0000000",
+   "identity": {
+    "claims": {
+     "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "bob@contoso.com",
+     "name": "bob"
+    }
+   },
+   "level": "Information",
+   "location": "global",
+   "properties": {
+    "statusCode": "OK"
+   }
+  },
+  {
+   "time": "2026-12-16T08:03:00.0000000Z",
+   "resourceId": "/SUBSCRIPTIONS/00000000-0000-0000-0000-000000000000/RESOURCEGROUPS/RG1/PROVIDERS/MICROSOFT.COMPUTE/VIRTUALMACHINES",
+   "operationName": "MICROSOFT.COMPUTE/VIRTUALMACHINES/WRITE",
+   "category": "Administrative",
+   "resultType": "Success",
+   "resultSignature": "Succeeded.",
+   "durationMs": "120",
+   "callerIpAddress": "198.51.100.9",
+   "correlationId": "corr-.0000000",
+   "identity": {
+    "claims": {
+     "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "carol@contoso.com",
+     "name": "carol"
+    }
+   },
+   "level": "Information",
+   "location": "global",
+   "properties": {
+    "statusCode": "Forbidden"
+   }
+  }
+ ]
+}

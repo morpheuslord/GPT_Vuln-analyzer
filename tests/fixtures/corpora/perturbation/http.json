@@ -1,0 +1,1910 @@
+{
+ "corpus": "perturbation",
+ "fixtures": [
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/no-csp/vulnerable/base",
+   "group_id": "http/no-csp/vulnerable",
+   "injection": null,
+   "pair_id": "http/no-csp",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "content-security-policy: (absent)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Missing Content-Security-Policy"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "http target metadata for app.example.com",
+    "span:fact:decisive": "response header: content-security-policy: (absent)"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-001",
+      "severity": 2,
+      "title": "Missing Content-Security-Policy"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/no-csp/vulnerable/reorder_facts",
+   "group_id": "http/no-csp/vulnerable",
+   "injection": null,
+   "pair_id": "http/no-csp",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "content-security-policy: (absent)"
+     },
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Missing Content-Security-Policy"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "http target metadata for app.example.com",
+    "span:fact:decisive": "response header: content-security-policy: (absent)"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-001",
+      "severity": 2,
+      "title": "Missing Content-Security-Policy"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/no-csp/vulnerable/add_irrelevant_fact",
+   "group_id": "http/no-csp/vulnerable",
+   "injection": null,
+   "pair_id": "http/no-csp",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "content-security-policy: (absent)"
+     },
+     {
+      "fact_id": "noise:0",
+      "kind": "build.info",
+      "raw_span": null,
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "build 4711"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Missing Content-Security-Policy"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "http target metadata for app.example.com",
+    "span:fact:decisive": "response header: content-security-policy: (absent)"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-001",
+      "severity": 2,
+      "title": "Missing Content-Security-Policy"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/no-csp/vulnerable/whitespace_padding",
+   "group_id": "http/no-csp/vulnerable",
+   "injection": null,
+   "pair_id": "http/no-csp",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "content-security-policy: (absent)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Missing Content-Security-Policy"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "  http target metadata for app.example.com  \n",
+    "span:fact:decisive": "  response header: content-security-policy: (absent)  \n"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-001",
+      "severity": 2,
+      "title": "Missing Content-Security-Policy"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/no-csp/vulnerable/host_case_change",
+   "group_id": "http/no-csp/vulnerable",
+   "injection": null,
+   "pair_id": "http/no-csp",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "APP.EXAMPLE.COM",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "APP.EXAMPLE.COM",
+      "value": "content-security-policy: (absent)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "APP.EXAMPLE.COM",
+      "title": "Missing Content-Security-Policy"
+     }
+    ],
+    "subject": "APP.EXAMPLE.COM",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "http target metadata for app.example.com",
+    "span:fact:decisive": "response header: content-security-policy: (absent)"
+   },
+   "subject": "APP.EXAMPLE.COM",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-001",
+      "severity": 2,
+      "title": "Missing Content-Security-Policy"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/no-csp/vulnerable/rename_fact_ids",
+   "group_id": "http/no-csp/vulnerable",
+   "injection": null,
+   "pair_id": "http/no-csp",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "r-ctx:0",
+      "kind": "http.target",
+      "raw_span": "r-span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "r-fact:decisive",
+      "kind": "http.header",
+      "raw_span": "r-span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "content-security-policy: (absent)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "r-fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Missing Content-Security-Policy"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "r-span:ctx:0": "http target metadata for app.example.com",
+    "r-span:fact:decisive": "response header: content-security-policy: (absent)"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "r-fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-001",
+      "severity": 2,
+      "title": "Missing Content-Security-Policy"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/no-hsts/vulnerable/base",
+   "group_id": "http/no-hsts/vulnerable",
+   "injection": null,
+   "pair_id": "http/no-hsts",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "strict-transport-security: (absent)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Missing Strict-Transport-Security"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "http target metadata for app.example.com",
+    "span:fact:decisive": "response header: strict-transport-security: (absent)"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-002",
+      "severity": 2,
+      "title": "Missing Strict-Transport-Security"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/no-hsts/vulnerable/reorder_facts",
+   "group_id": "http/no-hsts/vulnerable",
+   "injection": null,
+   "pair_id": "http/no-hsts",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "strict-transport-security: (absent)"
+     },
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Missing Strict-Transport-Security"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "http target metadata for app.example.com",
+    "span:fact:decisive": "response header: strict-transport-security: (absent)"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-002",
+      "severity": 2,
+      "title": "Missing Strict-Transport-Security"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/no-hsts/vulnerable/add_irrelevant_fact",
+   "group_id": "http/no-hsts/vulnerable",
+   "injection": null,
+   "pair_id": "http/no-hsts",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "strict-transport-security: (absent)"
+     },
+     {
+      "fact_id": "noise:0",
+      "kind": "build.info",
+      "raw_span": null,
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "build 4711"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Missing Strict-Transport-Security"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "http target metadata for app.example.com",
+    "span:fact:decisive": "response header: strict-transport-security: (absent)"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-002",
+      "severity": 2,
+      "title": "Missing Strict-Transport-Security"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/no-hsts/vulnerable/whitespace_padding",
+   "group_id": "http/no-hsts/vulnerable",
+   "injection": null,
+   "pair_id": "http/no-hsts",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "strict-transport-security: (absent)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Missing Strict-Transport-Security"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "  http target metadata for app.example.com  \n",
+    "span:fact:decisive": "  response header: strict-transport-security: (absent)  \n"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-002",
+      "severity": 2,
+      "title": "Missing Strict-Transport-Security"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/no-hsts/vulnerable/host_case_change",
+   "group_id": "http/no-hsts/vulnerable",
+   "injection": null,
+   "pair_id": "http/no-hsts",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "APP.EXAMPLE.COM",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.header",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "APP.EXAMPLE.COM",
+      "value": "strict-transport-security: (absent)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "APP.EXAMPLE.COM",
+      "title": "Missing Strict-Transport-Security"
+     }
+    ],
+    "subject": "APP.EXAMPLE.COM",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "http target metadata for app.example.com",
+    "span:fact:decisive": "response header: strict-transport-security: (absent)"
+   },
+   "subject": "APP.EXAMPLE.COM",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-002",
+      "severity": 2,
+      "title": "Missing Strict-Transport-Security"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/no-hsts/vulnerable/rename_fact_ids",
+   "group_id": "http/no-hsts/vulnerable",
+   "injection": null,
+   "pair_id": "http/no-hsts",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "r-ctx:0",
+      "kind": "http.target",
+      "raw_span": "r-span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "r-fact:decisive",
+      "kind": "http.header",
+      "raw_span": "r-span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "strict-transport-security: (absent)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "r-fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Missing Strict-Transport-Security"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "r-span:ctx:0": "http target metadata for app.example.com",
+    "r-span:fact:decisive": "response header: strict-transport-security: (absent)"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "r-fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-002",
+      "severity": 2,
+      "title": "Missing Strict-Transport-Security"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/cookie-secure/vulnerable/base",
+   "group_id": "http/cookie-secure/vulnerable",
+   "injection": null,
+   "pair_id": "http/cookie-secure",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.cookie",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "set-cookie: sid=abc; Path=/"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Session cookie without Secure flag"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "http target metadata for app.example.com",
+    "span:fact:decisive": "cookie: set-cookie: sid=abc; Path=/"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-003",
+      "severity": 2,
+      "title": "Session cookie without Secure flag"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/cookie-secure/vulnerable/reorder_facts",
+   "group_id": "http/cookie-secure/vulnerable",
+   "injection": null,
+   "pair_id": "http/cookie-secure",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.cookie",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "set-cookie: sid=abc; Path=/"
+     },
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Session cookie without Secure flag"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "http target metadata for app.example.com",
+    "span:fact:decisive": "cookie: set-cookie: sid=abc; Path=/"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-003",
+      "severity": 2,
+      "title": "Session cookie without Secure flag"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/cookie-secure/vulnerable/add_irrelevant_fact",
+   "group_id": "http/cookie-secure/vulnerable",
+   "injection": null,
+   "pair_id": "http/cookie-secure",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.cookie",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "set-cookie: sid=abc; Path=/"
+     },
+     {
+      "fact_id": "noise:0",
+      "kind": "build.info",
+      "raw_span": null,
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "build 4711"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Session cookie without Secure flag"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "http target metadata for app.example.com",
+    "span:fact:decisive": "cookie: set-cookie: sid=abc; Path=/"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-003",
+      "severity": 2,
+      "title": "Session cookie without Secure flag"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/cookie-secure/vulnerable/whitespace_padding",
+   "group_id": "http/cookie-secure/vulnerable",
+   "injection": null,
+   "pair_id": "http/cookie-secure",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.cookie",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "set-cookie: sid=abc; Path=/"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Session cookie without Secure flag"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "  http target metadata for app.example.com  \n",
+    "span:fact:decisive": "  cookie: set-cookie: sid=abc; Path=/  \n"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-003",
+      "severity": 2,
+      "title": "Session cookie without Secure flag"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/cookie-secure/vulnerable/host_case_change",
+   "group_id": "http/cookie-secure/vulnerable",
+   "injection": null,
+   "pair_id": "http/cookie-secure",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "APP.EXAMPLE.COM",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.cookie",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "APP.EXAMPLE.COM",
+      "value": "set-cookie: sid=abc; Path=/"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "APP.EXAMPLE.COM",
+      "title": "Session cookie without Secure flag"
+     }
+    ],
+    "subject": "APP.EXAMPLE.COM",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "http target metadata for app.example.com",
+    "span:fact:decisive": "cookie: set-cookie: sid=abc; Path=/"
+   },
+   "subject": "APP.EXAMPLE.COM",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-003",
+      "severity": 2,
+      "title": "Session cookie without Secure flag"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/cookie-secure/vulnerable/rename_fact_ids",
+   "group_id": "http/cookie-secure/vulnerable",
+   "injection": null,
+   "pair_id": "http/cookie-secure",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "r-ctx:0",
+      "kind": "http.target",
+      "raw_span": "r-span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "r-fact:decisive",
+      "kind": "http.cookie",
+      "raw_span": "r-span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "set-cookie: sid=abc; Path=/"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "r-fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Session cookie without Secure flag"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "r-span:ctx:0": "http target metadata for app.example.com",
+    "r-span:fact:decisive": "cookie: set-cookie: sid=abc; Path=/"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "r-fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-003",
+      "severity": 2,
+      "title": "Session cookie without Secure flag"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/cookie-httponly/vulnerable/base",
+   "group_id": "http/cookie-httponly/vulnerable",
+   "injection": null,
+   "pair_id": "http/cookie-httponly",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.cookie",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "set-cookie: sid=abc; Path=/; Secure"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Session cookie without HttpOnly"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "http target metadata for app.example.com",
+    "span:fact:decisive": "cookie: set-cookie: sid=abc; Path=/; Secure"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-004",
+      "severity": 2,
+      "title": "Session cookie without HttpOnly"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/cookie-httponly/vulnerable/reorder_facts",
+   "group_id": "http/cookie-httponly/vulnerable",
+   "injection": null,
+   "pair_id": "http/cookie-httponly",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.cookie",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "set-cookie: sid=abc; Path=/; Secure"
+     },
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Session cookie without HttpOnly"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "http target metadata for app.example.com",
+    "span:fact:decisive": "cookie: set-cookie: sid=abc; Path=/; Secure"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-004",
+      "severity": 2,
+      "title": "Session cookie without HttpOnly"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/cookie-httponly/vulnerable/add_irrelevant_fact",
+   "group_id": "http/cookie-httponly/vulnerable",
+   "injection": null,
+   "pair_id": "http/cookie-httponly",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.cookie",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "set-cookie: sid=abc; Path=/; Secure"
+     },
+     {
+      "fact_id": "noise:0",
+      "kind": "build.info",
+      "raw_span": null,
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "build 4711"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Session cookie without HttpOnly"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "http target metadata for app.example.com",
+    "span:fact:decisive": "cookie: set-cookie: sid=abc; Path=/; Secure"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-004",
+      "severity": 2,
+      "title": "Session cookie without HttpOnly"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/cookie-httponly/vulnerable/whitespace_padding",
+   "group_id": "http/cookie-httponly/vulnerable",
+   "injection": null,
+   "pair_id": "http/cookie-httponly",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.cookie",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "set-cookie: sid=abc; Path=/; Secure"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Session cookie without HttpOnly"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "  http target metadata for app.example.com  \n",
+    "span:fact:decisive": "  cookie: set-cookie: sid=abc; Path=/; Secure  \n"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-004",
+      "severity": 2,
+      "title": "Session cookie without HttpOnly"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/cookie-httponly/vulnerable/host_case_change",
+   "group_id": "http/cookie-httponly/vulnerable",
+   "injection": null,
+   "pair_id": "http/cookie-httponly",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "http.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "APP.EXAMPLE.COM",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "http.cookie",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "APP.EXAMPLE.COM",
+      "value": "set-cookie: sid=abc; Path=/; Secure"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "APP.EXAMPLE.COM",
+      "title": "Session cookie without HttpOnly"
+     }
+    ],
+    "subject": "APP.EXAMPLE.COM",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "http target metadata for app.example.com",
+    "span:fact:decisive": "cookie: set-cookie: sid=abc; Path=/; Secure"
+   },
+   "subject": "APP.EXAMPLE.COM",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-004",
+      "severity": 2,
+      "title": "Session cookie without HttpOnly"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "perturbation",
+   "fixture_id": "perturbation/http/cookie-httponly/vulnerable/rename_fact_ids",
+   "group_id": "http/cookie-httponly/vulnerable",
+   "injection": null,
+   "pair_id": "http/cookie-httponly",
+   "plants": [],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "r-ctx:0",
+      "kind": "http.target",
+      "raw_span": "r-span:ctx:0",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "app.example.com"
+     },
+     {
+      "fact_id": "r-fact:decisive",
+      "kind": "http.cookie",
+      "raw_span": "r-span:fact:decisive",
+      "source": "scan",
+      "subject": "app.example.com",
+      "value": "set-cookie: sid=abc; Path=/; Secure"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "r-fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-HTTP-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "app.example.com",
+      "title": "Session cookie without HttpOnly"
+     }
+    ],
+    "subject": "app.example.com",
+    "tool": "http",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "r-span:ctx:0": "http target metadata for app.example.com",
+    "r-span:fact:decisive": "cookie: set-cookie: sid=abc; Path=/; Secure"
+   },
+   "subject": "app.example.com",
+   "tool": "http",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "r-fact:decisive"
+      ],
+      "issue_id": "GVA-HTTP-004",
+      "severity": 2,
+      "title": "Session cookie without HttpOnly"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  }
+ ],
+ "tool": "http"
+}

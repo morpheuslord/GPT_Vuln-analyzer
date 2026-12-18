@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<!DOCTYPE lolz [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
+<Weakness_Catalog><Weaknesses><Weakness ID="79" Name="&xxe;"/></Weaknesses></Weakness_Catalog>

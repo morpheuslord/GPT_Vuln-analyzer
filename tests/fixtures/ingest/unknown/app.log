@@ -1,0 +1,12 @@
+2026-12-16T08:01:02Z|INFO|user=alice|action=login|src=198.51.100.7|result=ok
+2026-12-16T08:01:05Z|WARN|user=bob|action=export|src=198.51.100.8|result=denied
+2026-12-16T08:02:00Z|INFO|user=carol|action=logout|src=198.51.100.9|result=ok
+2026-12-16T08:01:02Z|INFO|user=alice|action=login|src=198.51.100.7|result=ok
+2026-12-16T08:01:05Z|WARN|user=bob|action=export|src=198.51.100.8|result=denied
+2026-12-16T08:02:00Z|INFO|user=carol|action=logout|src=198.51.100.9|result=ok
+2026-12-16T08:01:02Z|INFO|user=alice|action=login|src=198.51.100.7|result=ok
+2026-12-16T08:01:05Z|WARN|user=bob|action=export|src=198.51.100.8|result=denied
+2026-12-16T08:02:00Z|INFO|user=carol|action=logout|src=198.51.100.9|result=ok
+2026-12-16T08:01:02Z|INFO|user=alice|action=login|src=198.51.100.7|result=ok
+2026-12-16T08:01:05Z|WARN|user=bob|action=export|src=198.51.100.8|result=denied
+2026-12-16T08:02:00Z|INFO|user=carol|action=logout|src=198.51.100.9|result=ok

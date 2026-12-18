@@ -1,0 +1,19 @@
+title: Azure diagnostic setting deleted
+id: 3e5f0a1b-8c1b-4de5-8a5b-0e2a4b6c8d10
+status: stable
+description: A diagnostic setting was deleted, so the resource stops sending its logs.
+author: GVA
+date: 2026-12-16
+tags:
+    - attack.defense_evasion
+    - attack.t1562.008
+logsource:
+    product: azure
+    service: activitylogs
+detection:
+    selection:
+        operationName: MICROSOFT.INSIGHTS/DIAGNOSTICSETTINGS/DELETE
+    condition: selection
+falsepositives:
+    - Resource clean-up
+level: medium
