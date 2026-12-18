@@ -841,7 +841,7 @@ async def test_off_mode_calls_no_hook() -> None:
     assert watched.blind == {} and watched.outcomes == []
 
 
-async def test_failed_provider_is_missing_from_the_hooks() -> None:
+async def test_failed_provider_has_no_blind_hook_and_an_error_outcome() -> None:
     tool = FakeTool()
     scripts = {
         "broken": Script(blind=lambda data: RuntimeError("down")),
@@ -851,7 +851,12 @@ async def test_failed_provider_is_missing_from_the_hooks() -> None:
     watched = Watched(pipeline)
     ctx, _ = make_ctx(LLMMode.BLIND_REVEAL, ["broken", "good"])
     await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
-    assert set(watched.blind) == {"good"} and set(watched.outcomes[0]) == {"good"}
+    # The blind hook only hears from providers that answered; the outcome hook sees every
+    # provider, with the failed one carrying its error (the evals harness reads it from there).
+    assert set(watched.blind) == {"good"}
+    outcomes = watched.outcomes[0]
+    assert set(outcomes) == {"broken", "good"}
+    assert "down" in (outcomes["broken"].error or "") and outcomes["good"].error is None
 
 
 async def test_a_blind_hook_that_raises_fails_only_that_provider() -> None:
