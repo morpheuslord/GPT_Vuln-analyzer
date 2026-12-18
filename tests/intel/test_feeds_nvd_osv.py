@@ -101,7 +101,9 @@ async def test_nvd_rejected_cve_removed_and_incremental_window(client, store) ->
     }
     route = respx.get(NVD_URL).mock(side_effect=[httpx.Response(200, json=update)])
     await NvdLoader(client, api_key="", sleep=Sleeper()).update(store)
-    assert "lastModStartDate" in route.calls[0].request.url.params
+    # respx hands back the same route for the same URL, so its calls still hold the first
+    # load's requests; the incremental update is the last call.
+    assert "lastModStartDate" in route.calls.last.request.url.params
     assert q(store, "SELECT description FROM cve WHERE id='CVE-2021-44228'") == [("newer text",)]
     assert q(store, "SELECT * FROM cve WHERE id='CVE-2022-0001'") == []
     assert q(store, "SELECT * FROM cve_cpe WHERE cve_id='CVE-2021-44228'") == []
