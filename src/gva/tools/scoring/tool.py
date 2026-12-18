@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from gva.core.evidence import DeterministicReport, DetFinding, Fact, Severity
+from gva.core.evidence import Coverage, DeterministicReport, DetFinding, Fact, Severity
 from gva.core.findings import Claim, FindingSet, VerificationStatus
 from gva.core.progress import ProgressReporter
 from gva.core.tool import RawObservation, Tool, ToolSpec
@@ -32,6 +32,7 @@ from gva.intel.feeds.kev import CVE_RE
 from gva.intel.ssvc import MissionWellbeing, SsvcDecision, SsvcInputs, SsvcTree
 from gva.intel.store import IntelStore
 from gva.scope import SafetyTier
+from gva.tools import coverage_words as words
 from gva.tools.scoring.rule_defaults import CWE_SHAPE, RuleScoring
 from gva.tools.scoring.rules import RuleDrafter
 
@@ -416,7 +417,43 @@ class ScoreTool(Tool[ScoreInput]):
             self._score_item(item, obs, report)
         for number, (cpe, candidates) in enumerate(sorted(obs.candidates.items())):
             self._report_candidates(f"c{number}", cpe, candidates, report)
+        report.coverage = self.coverage(obs, report)
         return report
+
+    @staticmethod
+    def coverage(obs: ScoreObservation, report: DeterministicReport) -> Coverage:
+        """Findings and CVEs received, the tools they came from, intel lookups and how many were scored."""
+        findings = [i for i in obs.items if i.kind == "finding"]
+        cves = [i for i in obs.items if i.kind == "cve"]
+        sources: dict[str, int] = {}
+        for item in findings:
+            sources[item.tool or "unknown"] = sources.get(item.tool or "unknown", 0) + 1
+        all_cves = sorted({cve for item in obs.items for cve in item.cves})
+        known = sum(1 for cve in all_cves if (r := obs.records.get(cve)) is not None and r.known)
+        scored = sum(1 for f in report.findings if f.rule_id == ScoreTool.RULE_ID)
+        if obs.intel_available:
+            intel = f"local snapshot ({obs.intel_age_days} days old)" if obs.intel_age_days is not None else "local"
+            if obs.stale_sources:
+                intel += f"; stale or missing: {words.names(obs.stale_sources)}"
+        else:
+            intel = "not available; every CVE stays unknown"
+        items = [
+            words.item("findings received", words.count(len(findings) + obs.truncated)
+                       + (f" ({words.count(obs.truncated)} over the limit, not scored)" if obs.truncated else "")),
+            words.item("sources", words.mix(sources) if sources else "none"),
+            words.item("CVE ids given directly", words.count(len(cves))),
+            words.item("CPE strings matched", words.count(len(obs.candidates))),
+            words.item("intel", intel),
+            words.item("CVE lookups", f"{words.count(len(all_cves))} ({words.count(known)} known to the snapshot)"),
+            words.item("items scored", f"{words.count(scored)} of {words.count(len(obs.items))}"),
+        ]  # fmt: skip
+        summary = (
+            f"Received {words.plural(len(findings) + obs.truncated, 'finding')} from "
+            f"{words.plural(len(sources), 'tool')} and {words.plural(len(cves), 'CVE id')}; looked up "
+            f"{words.plural(len(all_cves), 'CVE')} ({words.count(known)} known) and scored {words.count(scored)}."
+        )
+        empty = None if obs.items or obs.candidates else "there was nothing to score"
+        return Coverage(summary=summary, items=items, empty_reason=empty)
 
     def _score_item(self, item: ScoredItem, obs: ScoreObservation, report: DeterministicReport) -> None:
         refs = ["intel:age"]
