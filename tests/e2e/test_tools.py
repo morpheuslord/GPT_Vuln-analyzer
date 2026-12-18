@@ -29,7 +29,12 @@ def test_tools_lists_every_tool_as_ok(gva: Gva) -> None:
     expected = {"api", "config", "correlate", "dns", "geo", "hashes", "http", "ingest", "jwt", "logs"}
     expected |= {"nmap", "pcap", "score", "subdomains", "tls"}
     assert expected <= names
-    broken = [line for line in result.stdout.splitlines() if "unavailable" in line and "pcap" not in line]
+    # A tool whose external program (nmap) is not installed here may say so; anything else is broken.
+    broken = [
+        line
+        for line in result.stdout.splitlines()
+        if "unavailable" in line and "pcap" not in line and "needs the program" not in line
+    ]
     assert not broken
 
 

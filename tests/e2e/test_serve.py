@@ -113,7 +113,7 @@ def test_api_passive_tool_with_a_file_input(api: httpx.Client, gva: Gva) -> None
 
 def test_api_refuses_bad_requests_cleanly(api: httpx.Client, tmp_path: Path) -> None:
     assert api.post("/scans", json={"tool": "nope"}).status_code == 404
-    refused = api.post("/scans", json={"tool": "nmap", "target": "192.0.2.10", "llm_mode": "off", "scope": {}})
+    refused = api.post("/scans", json={"tool": "http", "target": "https://192.0.2.10/", "llm_mode": "off", "scope": {}})
     assert refused.status_code in (400, 403, 422), refused.text
     assert "detail" in refused.json() or "error" in refused.json() or "code" in refused.json()
     assert api.get("/runs/does-not-exist").status_code == 404
