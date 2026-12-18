@@ -84,3 +84,53 @@ def test_cli_markup_in_error_text_printed_literally() -> None:
     respx.get(FEED_CLASSES["kev"].source.url).mock(side_effect=httpx.ConnectError("[bold red]boom[/]"))
     result = runner.invoke(intel_cli.app, ["update", "-s", "kev"])
     assert result.exit_code == 3 and "[bold red]" not in result.output and "FAILED" in result.output
+
+
+@respx.mock
+def test_cli_update_prints_progress_to_stderr_in_plain_mode() -> None:
+    mock_feeds(kev_status=500)
+    result = runner.invoke(intel_cli.app, ["update", "-s", "kev", "-s", "epss", "--progress", "plain"])
+    assert result.exit_code == 3
+    err = result.stderr
+    for expected in (
+        "started intel update",
+        "kev: updating (1/2)",
+        "warning: kev: failed (",
+        "epss: updating (2/2)",
+        "epss: downloading from epss.cyentia.com",
+        "epss download: done,",
+        "epss: decompressing ",
+        "epss: parsing ",
+        "epss: parsed ",
+        "epss: stored ",
+        "sources: done, 2 sources",
+        "finished intel update in ",
+    ):
+        assert expected in err, expected
+    assert err.index("kev: updating") < err.index("epss: updating") < err.index("finished intel update")
+    assert err.count("sources: done") == 1 and err.count("epss download: done") == 1
+    # Plain mode: no colour codes or cursor movement on stderr.
+    assert "\x1b[" not in err
+    # stdout keeps only the per-source summary, exactly as before.
+    lines = result.stdout.splitlines()
+    assert len(lines) == 1 and lines[0].startswith("epss: ok, ") and lines[0].endswith(" records")
+    assert "kev: FAILED" in err and "kev: FAILED" not in result.stdout
+    assert "updating" not in result.stdout
+
+
+@respx.mock
+def test_cli_update_progress_off_and_quiet_show_no_progress() -> None:
+    mock_feeds()
+    off = runner.invoke(intel_cli.app, ["update", "-s", "kev", "--progress", "off"])
+    assert off.exit_code == 0 and "updating" not in off.stderr and "kev: ok, 2 records" in off.stdout
+    quiet = runner.invoke(intel_cli.app, ["update", "-s", "kev", "--quiet"])
+    assert quiet.exit_code == 0 and quiet.stderr == ""
+
+
+@respx.mock
+def test_cli_update_no_color_and_verbose_progress() -> None:
+    mock_feeds()
+    result = runner.invoke(intel_cli.app, ["update", "-s", "kev", "--progress", "plain", "-v", "--no-color"])
+    assert result.exit_code == 0 and "\x1b[" not in result.stderr
+    assert "kev: parsed 2 records" in result.stderr and "kev download:" in result.stderr
+    assert result.stdout.strip() == "kev: ok, 2 records"

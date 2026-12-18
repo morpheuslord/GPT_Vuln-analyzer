@@ -11,7 +11,7 @@ from typing import Any, ClassVar
 import httpx
 
 from gva.errors import IntelUnavailable
-from gva.intel.feeds.base import FeedLoader, FeedSource, Rows
+from gva.intel.feeds.base import FeedLoader, FeedSource, Rows, move_to, size_text
 
 ECOSYSTEMS = ("PyPI", "npm", "Go", "Maven", "crates.io", "RubyGems", "NuGet", "Packagist")
 MAX_MEMBERS = 400_000
@@ -43,31 +43,65 @@ class OsvLoader(FeedLoader):
         """Download each ecosystem archive and keep only the fields scoring needs, one record per line."""
         lines: list[bytes] = []
         budget = self.source.max_expanded_bytes
-        for ecosystem in self.ecosystems:
-            data = await self.get(self.url.replace("{ecosystem}", ecosystem))
-            try:
-                with zipfile.ZipFile(io.BytesIO(data)) as zf:
-                    members = [m for m in zf.infolist() if m.filename.endswith(".json")]
-                    if len(members) > MAX_MEMBERS:
-                        raise IntelUnavailable(f"osv: {ecosystem} archive has too many entries")
-                    for member in members:
-                        if member.file_size > MAX_MEMBER_BYTES:
-                            self.skipped += 1
-                            continue
-                        with zf.open(member) as handle:
-                            record = self._compact(handle.read(MAX_MEMBER_BYTES + 1))
-                        if record is None:
-                            self.skipped += 1
-                            continue
-                        line = json.dumps(record).encode()
-                        budget -= len(line)
-                        if budget < 0:
-                            raise IntelUnavailable("osv: data expands beyond the allowed size")
-                        lines.append(line)
-            # RuntimeError: encrypted member; NotImplementedError: unsupported compression.
-            except (zipfile.BadZipFile, OSError, EOFError, zlib.error, RuntimeError, NotImplementedError) as exc:
-                raise IntelUnavailable(f"osv: could not read {ecosystem} archive ({type(exc).__name__})") from exc
+        archives = self.progress.task("osv archives", total=len(self.ecosystems), unit="archives")
+        await archives.start()
+        finished = False
+        try:
+            for position, ecosystem in enumerate(self.ecosystems, start=1):
+                await self.progress.stage(
+                    f"osv: downloading {ecosystem} archive ({position}/{len(self.ecosystems)})",
+                    source="osv",
+                    ecosystem=ecosystem,
+                )
+                data = await self.get(self.url.replace("{ecosystem}", ecosystem))
+                kept = len(lines)
+                budget = await self._read_archive(ecosystem, data, lines, budget)
+                await move_to(archives, position, item=ecosystem, message=f"{len(lines) - kept} advisories kept")
+            finished = True
+        finally:
+            await archives.done(f"{len(lines)} advisories kept" if finished else "stopped")
         return b"\n".join(lines)
+
+    async def _read_archive(self, ecosystem: str, data: bytes, lines: list[bytes], budget: int) -> int:
+        """Append one compact JSON line per usable advisory in ``data``; return the size budget left."""
+        reading = None
+        finished = False
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as zf:
+                members = [m for m in zf.infolist() if m.filename.endswith(".json")]
+                if len(members) > MAX_MEMBERS:
+                    raise IntelUnavailable(f"osv: {ecosystem} archive has too many entries")
+                await self.progress.stage(
+                    f"osv: reading {len(members)} {ecosystem} advisories from {size_text(len(data))}",
+                    source="osv",
+                    ecosystem=ecosystem,
+                    members=len(members),
+                )
+                reading = self.progress.task(f"osv {ecosystem} advisories", total=len(members), unit="records")
+                await reading.start()
+                for position, member in enumerate(members, start=1):
+                    await move_to(reading, position)
+                    if member.file_size > MAX_MEMBER_BYTES:
+                        self.skipped += 1
+                        continue
+                    with zf.open(member) as handle:
+                        record = self._compact(handle.read(MAX_MEMBER_BYTES + 1))
+                    if record is None:
+                        self.skipped += 1
+                        continue
+                    line = json.dumps(record).encode()
+                    budget -= len(line)
+                    if budget < 0:
+                        raise IntelUnavailable("osv: data expands beyond the allowed size")
+                    lines.append(line)
+                finished = True
+        # RuntimeError: encrypted member; NotImplementedError: unsupported compression.
+        except (zipfile.BadZipFile, OSError, EOFError, zlib.error, RuntimeError, NotImplementedError) as exc:
+            raise IntelUnavailable(f"osv: could not read {ecosystem} archive ({type(exc).__name__})") from exc
+        finally:
+            if reading is not None:
+                await reading.done("" if finished else "stopped")
+        return budget
 
     def _compact(self, raw: bytes) -> dict[str, Any] | None:
         try:

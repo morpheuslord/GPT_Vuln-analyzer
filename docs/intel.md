@@ -11,6 +11,25 @@ GVA scores and enriches findings from a local SQLite snapshot at `<data_dir>/int
 | `gva intel update --url kev=https://mirror.example/kev.json` | Use a mirror for one source. Only `https://` URLs are accepted. |
 | `gva intel status` | When each source was downloaded, how many records it holds, and whether it is stale or missing. `--json` gives the same as JSON. |
 
+### Progress output
+
+`gva intel update` shows what it is doing while it runs, on stderr, so the per-source summary on stdout stays clean for scripts. Each source reports its steps as it goes: which source of how many is running, the download (bytes so far, and the total when the server sends one), decompressing, parsing (announced before it starts, since a big feed can take a while), the record count once parsing finishes, and what was stored. A source that fails prints a warning and the run moves on to the next one.
+
+The two slow sources show more detail:
+
+- `nvd` shows pages done out of the expected total (and CVEs received so far), says whether it is a full load or an incremental update, announces each date window of an incremental update, and says how long it waits between pages (6 seconds without `NVD_API_KEY`) or before retrying after the server rate-limits it.
+- `osv` shows archives done out of the number of ecosystems, and for each archive how many advisories it has read out of the total.
+
+| Flag | Effect |
+|---|---|
+| `--progress bar` | Live bars and spinners (the default when stderr is a terminal). |
+| `--progress plain` | One line per step and at most one count line per task every few seconds, with no colour or cursor movement; the default when stderr is not a terminal, so CI logs stay readable. |
+| `--progress off` | No progress output; only the summary at the end. `--quiet` also turns it off. |
+| `-v`, `--verbose` | Every progress update and GVA's own log messages. |
+| `--no-color` | Plain, uncoloured text. |
+
+The defaults come from the `[settings.progress]` table (or `GVA_PROGRESS__MODE`, `GVA_PROGRESS__PLAIN_INTERVAL`, `GVA_PROGRESS__TIMESTAMPS` and so on); the flags win for one run.
+
 A source is stale when it is older than `intel_max_age_days` (setting `GVA_INTEL_MAX_AGE_DAYS`, default 7). Stale data is still used, but `score` adds a warning and lists the check as skipped.
 
 ## Sources
