@@ -9,6 +9,7 @@ from typing import Any
 
 from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack
 from gva.core.findings import Claim, VerificationStatus
+from gva.core.progress import ProgressReporter, heartbeat, progress_of
 from gva.core.run import RunContext
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.errors import ToolUnavailable
@@ -44,8 +45,17 @@ class TlsTool(Tool[TlsInput]):
         bracketed = f"[{host}]" if ":" in host else host
         ctx.guard.check_target(f"https://{bracketed}:{port}/")
         ctx.guard.check_port(port)
+        progress = progress_of(ctx)
+        if not self._is_ip(host):
+            await progress.stage(f"tls: resolving {host}", host=host)
         ips = [host] if self._is_ip(host) else await ctx.resolve(host)
-        obs, reason = await self._scan(inputs, host, port, ips)
+        obs, reason = await self._scan(inputs, host, port, ips, progress=progress)
+        offered = [name for name, on in obs.protocols.items() if on]
+        await progress.stage(
+            f"tls: {bracketed}:{port} scanned with {obs.engine}, offers {', '.join(offered) or 'no protocol'}",
+            engine=obs.engine,
+            protocols=offered,
+        )
         untrusted: dict[str, str] = {}
         if obs.certificate:
             # Certificate names are chosen by whoever runs the server. Keys follow the span convention:
@@ -72,8 +82,17 @@ class TlsTool(Tool[TlsInput]):
             collected_at=datetime.now(UTC),
         )
 
-    async def _scan(self, inputs: TlsInput, host: str, port: int, ips: list[str]) -> tuple[TlsObservation, str | None]:
+    async def _scan(
+        self,
+        inputs: TlsInput,
+        host: str,
+        port: int,
+        ips: list[str],
+        *,
+        progress: ProgressReporter | None = None,
+    ) -> tuple[TlsObservation, str | None]:
         """Pick the engine. ``auto`` falls back to the built-in prober and records why."""
+        progress = progress or ProgressReporter(None, "")
         runner = TestsslRunner(inputs.testssl_path)
         located = runner.locate()
         if inputs.engine == "testssl" and located is None:
@@ -81,21 +100,32 @@ class TlsTool(Tool[TlsInput]):
         reason: str | None = None
         if inputs.engine != "builtin":
             if located is not None:
+                target = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+                await progress.stage(
+                    f"tls: running testssl.sh on {target} (up to {inputs.testssl_timeout}s)",
+                    engine="testssl",
+                    starttls=inputs.starttls,
+                )
+                scan = progress.task("testssl.sh", total=1, unit="scans")
                 try:
-                    entries = await runner.run(
-                        host, port, inputs.testssl_timeout, inputs.starttls, ips[0] if ips else None
-                    )
+                    async with scan, heartbeat(scan):
+                        entries = await runner.run(
+                            host, port, inputs.testssl_timeout, inputs.starttls, ips[0] if ips else None
+                        )
+                        await scan.advance(item=target)
                     return TestsslParser().parse(entries), None
                 except TestsslError as exc:
                     if inputs.engine == "testssl":
                         raise
                     reason = f"testssl.sh failed ({exc}); the built-in engine was used"
+                    await progress.warning(f"tls: {reason}")
             else:
                 reason = "testssl.sh is not installed; the built-in engine was used"
+                await progress.stage(f"tls: {reason}")
         if inputs.starttls:
             raise ToolUnavailable(f"STARTTLS scans need testssl.sh: {INSTALL_HINT}.", INSTALL_HINT)
         prober = BuiltinProber(ProfileCatalog.get(inputs.profile), inputs.timeout)
-        return await prober.probe(host, port, ips), reason
+        return await prober.probe(host, port, ips, progress=progress), reason
 
     @staticmethod
     def _is_ip(text: str) -> bool:

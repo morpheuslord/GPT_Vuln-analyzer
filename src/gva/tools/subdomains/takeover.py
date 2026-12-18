@@ -112,6 +112,8 @@ class TakeoverProbe:
         self.timeout = timeout
         self.guard = guard
         self.pacer = pacer
+        # Hosts that were fetched but answered on no scheme, so progress can say so.
+        self.unreachable: list[str] = []
 
     def _allowed(self, url: str) -> bool:
         if self.guard is None:
@@ -125,6 +127,7 @@ class TakeoverProbe:
     async def fetch(self, host: str) -> tuple[int | None, str]:
         """Return ``(status, body)`` for the first allowed scheme that answers, or ``(None, "")``."""
         client = self.http or httpx.AsyncClient(timeout=self.timeout, follow_redirects=False)
+        tried = False
         try:
             for scheme in ("https", "http"):
                 url = f"{scheme}://{host}/"
@@ -141,7 +144,10 @@ class TakeoverProbe:
                                 break
                         return response.status_code, bytes(body[: self.MAX_BYTES]).decode("utf-8", "replace")
                 except httpx.HTTPError:
+                    tried = True
                     continue
+            if tried:
+                self.unreachable.append(host)
             return None, ""
         finally:
             if self.http is None:

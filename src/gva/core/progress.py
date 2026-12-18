@@ -26,8 +26,10 @@ printing anything.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from contextlib import suppress
 from types import TracebackType
 from typing import TYPE_CHECKING, Any
@@ -221,3 +223,39 @@ class ProgressTask:
         # Never let a progress failure hide the exception that ended the block.
         with suppress(Exception):
             await self.done("stopped")
+
+
+def progress_of(ctx: object) -> ProgressReporter:
+    """The run's reporter (``ctx.progress``), or a silent one for a stand-in context that has none."""
+    reporter = getattr(ctx, "progress", None)
+    return reporter if isinstance(reporter, ProgressReporter) else ProgressReporter(None, "")
+
+
+@contextlib.asynccontextmanager
+async def heartbeat(
+    task: ProgressTask, interval: float = 5.0, clock: Callable[[], float] = time.monotonic
+) -> AsyncIterator[None]:
+    """Re-report ``task`` every ``interval`` seconds with the time elapsed while the block runs.
+
+    For work that says nothing on its own for a long time, such as an external scanner, so a
+    display shows the run is alive. Nothing is sent when the reporter has no bus.
+    """
+    if not task.reporter.enabled or interval <= 0:
+        yield
+        return
+    start = clock()
+
+    async def beat() -> None:
+        while True:
+            await asyncio.sleep(interval)
+            if task.finished or (task.total is not None and task.current >= task.total):
+                continue
+            await task.set(task.current, message=f"{int(clock() - start)}s elapsed")
+
+    ticker = asyncio.create_task(beat())
+    try:
+        yield
+    finally:
+        ticker.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await ticker
