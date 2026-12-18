@@ -192,7 +192,7 @@ class ScanRun:
         if fail_on is not None:
             self.threshold = _parse_severity(fail_on)
         targets = self._split_target(target)
-        if spec.tier is SafetyTier.PASSIVE and not all(self._is_network_target(one) for one in targets):
+        if spec.tier is SafetyTier.PASSIVE and not all(Target.is_network_target(one) for one in targets):
             # A passive tool's primary input may be a file or a token rather than a host; such a
             # value contacts nothing and is not a target to check against scope.
             targets = []
@@ -227,20 +227,6 @@ class ScanRun:
         if isinstance(value, list) and all(isinstance(item, str) for item in value):
             return list(value)
         return [target]
-
-    @staticmethod
-    def _is_network_target(value: str) -> bool:
-        """True when ``value`` parses as an IP, CIDR, domain or URL and is not an existing file."""
-        try:
-            if Path(value).exists():
-                return False
-        except (OSError, ValueError):
-            pass
-        try:
-            Target.parse(value)
-        except ScopeViolation:
-            return False
-        return True
 
     @staticmethod
     def _primary_name(model: type[BaseModel]) -> str | None:
