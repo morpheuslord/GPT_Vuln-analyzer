@@ -94,14 +94,20 @@ class AttributeRetriever:
         return expanded
 
     def candidate_classes(self, fields: dict[str, list[JsonValue]], k: int = 3) -> list[int]:
-        """The ``k`` event classes the observed field names point to most."""
+        """The ``k`` event classes the observed field names point to most.
+
+        Each field votes at most once for a class's own words: a field such as ``method``
+        expands to several synonyms (``api``, ``operation``, ``event``), and letting each of
+        them count would hand one field three votes for the API activity class.
+        """
         scores: dict[int, float] = {}
-        names = self.expand(set().union(*(self.words(name) for name in fields)) if fields else set())
+        names = [self.expand(self.words(name)) for name in fields]
         for uid in CLASSES:
             if uid == 0:
                 continue
             best = sum(self._best(name, values, [uid]) for name, values in fields.items())
-            scores[uid] = best + 3 * len(names & self.CLASS_WORDS.get(uid, frozenset()))
+            words = self.CLASS_WORDS.get(uid, frozenset())
+            scores[uid] = best + 3 * sum(1 for expanded in names if expanded & words)
         ranked = sorted(scores, key=lambda uid: (-scores[uid], uid))
         return ranked[:k]
 
