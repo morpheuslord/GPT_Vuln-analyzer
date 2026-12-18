@@ -58,6 +58,23 @@ show what they are doing on stderr while stdout keeps only the report or table:
 The defaults come from `[settings.progress]` or `GVA_PROGRESS__*`; flags win for one run. See
 [Live progress](../concepts/progress.md) for the modes, the settings and the event format.
 
+## What was analysed
+
+After the findings, `gva scan`, `gva run` and `gva ingest` print what each tool read: a summary,
+the counts behind it (objects, files, hosts, records, formats, time range) and a few sample lines
+with secrets masked. A run with no findings prints no empty table; each report reads
+`No findings in <tool> on <subject>: <summary>`, and a dry run adds `Dry run: nothing was stored`.
+The last line is still `run <id>: N findings, M new`.
+
+| Option | What it does |
+|---|---|
+| `--coverage` / `--no-coverage` | Show or hide the block for this run (default: `[settings.coverage].show`). |
+| `-v, --verbose` | Also show every sample line, up to five. |
+| `--quiet` | Hides it, with everything else but errors. |
+
+Reports written with `-o` carry the same section. See [What was analysed](../concepts/coverage.md)
+for the settings (`GVA_COVERAGE__*`) and how sample lines are cleaned.
+
 ## Scope, findings and reports
 
 - `gva scope check TARGET --scope FILE` says whether a target is in scope and why.
