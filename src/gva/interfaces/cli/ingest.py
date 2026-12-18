@@ -43,6 +43,11 @@ app = typer.Typer(
     rich_markup_mode=None,
     invoke_without_command=True,
     no_args_is_help=True,
+    # ``ingest`` is a group (so the entry point can mount it), but it takes a URI and options
+    # like a plain command. A group stops reading options at its first positional argument and
+    # treats the rest as a sub-command name, so ``gva ingest s3://b/ --since 24h`` would fail
+    # with "No such command '--since'". Letting options follow the URI keeps them all ours.
+    context_settings={"allow_interspersed_args": True},
 )
 
 

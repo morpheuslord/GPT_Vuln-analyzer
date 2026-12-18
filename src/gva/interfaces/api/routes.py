@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated
 
@@ -29,6 +30,8 @@ from gva.interfaces.api.schemas import (
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
+
+log = logging.getLogger(__name__)
 
 PING_SECONDS = 15
 MAX_LIMIT = 500
@@ -100,7 +103,10 @@ class ApiRoutes:
         for name in registry.names():
             try:
                 spec = registry.get(name).spec
-            except Exception:
+            except Exception as exc:
+                # A plugin tool that cannot even be built is left out of the list, not allowed to
+                # break the endpoint; the log says which one and why.
+                log.warning("tool %r left out of /tools: %s", name, exc)
                 continue
             infos.append(
                 ToolInfo(

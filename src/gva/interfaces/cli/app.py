@@ -17,14 +17,12 @@ import asyncio
 import logging
 import sys
 from datetime import UTC, datetime
-from enum import IntEnum
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Annotated, Any
 
-import click
 import typer
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from typer.core import TyperGroup
 
 from gva import __version__
@@ -32,7 +30,7 @@ from gva.core.findings import FindingSet, Ledger, ReconciliationState, Severity
 from gva.core.results import Diff, RunResult
 from gva.core.run import Runner
 from gva.core.tool import registry
-from gva.errors import ConfigError, GVAError, PromptRequired, ScopeViolation, ToolUnavailable
+from gva.errors import ConfigError, ExitCode, GVAError, PromptRequired, ScopeViolation, ToolUnavailable
 from gva.interfaces.cli import serve
 from gva.interfaces.cli.console import Console
 from gva.report import get_writer
@@ -41,15 +39,6 @@ from gva.settings import LLMMode, Settings, load_settings
 from gva.store.findings_db import FindingsDB
 
 log = logging.getLogger(__name__)
-
-
-class ExitCode(IntEnum):
-    """Process exit codes shared by every command."""
-
-    OK = 0
-    FINDINGS = 1
-    USAGE = 2
-    RUNTIME = 3
 
 
 class GVAGroup(TyperGroup):
@@ -61,12 +50,23 @@ class GVAGroup(TyperGroup):
 
     USAGE_ERRORS = (ConfigError, ScopeViolation, ToolUnavailable, PromptRequired)
 
-    def invoke(self, ctx: click.Context) -> Any:
+    # typer's own control flow: exits, Ctrl-C prompts and usage errors such as a bad option value.
+    # These must reach typer untouched so it prints its usage message and picks the exit code.
+    # typer 0.29 and later ship their own copy of click, where every usage error derives from
+    # TyperException; older typer re-exports click's classes, whose usage errors share the base
+    # class of typer.BadParameter. Taking the base from typer itself works with both.
+    CONTROL_FLOW: tuple[type[BaseException], ...] = (
+        typer.Exit,
+        typer.Abort,
+        getattr(typer, "TyperException", typer.BadParameter.__mro__[2]),
+    )
+
+    # The context class lives in typer's private copy of click on newer releases and in click on
+    # older ones, so the parameter is left untyped rather than tied to either.
+    def invoke(self, ctx: Any) -> Any:
         try:
             return super().invoke(ctx)
-        except (click.exceptions.Exit, click.exceptions.Abort, click.ClickException, typer.Exit, typer.Abort):
-            # click's and typer's own control flow: exits, Ctrl-C prompts and usage errors. Newer typer
-            # versions no longer derive typer.Exit from click's, so both are named.
+        except self.CONTROL_FLOW:
             raise
         except GVAError as exc:
             Console().error(str(exc))
@@ -201,7 +201,7 @@ class ScanRun:
             parsed[key] = value
         return parsed
 
-    def _primary_field(self, model: type[Any]) -> str:
+    def _primary_field(self, model: type[BaseModel]) -> str:
         """The input field marked ``primary``; ``--target`` fills it."""
         for name, field in model.model_fields.items():
             extra = field.json_schema_extra
@@ -229,7 +229,8 @@ class ScanRun:
 
     def execute(self, llm_mode: LLMMode | None, providers: list[str] | None) -> RunResult:
         """Run the tool. Prompts are allowed only when a person is at the keyboard."""
-        assert self.guard is not None  # set by prepare()
+        if self.guard is None:
+            raise ConfigError("prepare() must run before execute()")
         runner = build_runner(self.settings)
         return asyncio.run(
             runner.run_tool(

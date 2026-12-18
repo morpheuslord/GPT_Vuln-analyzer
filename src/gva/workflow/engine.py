@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -32,15 +32,14 @@ from gva.core.results import RunResult
 from gva.core.run import EventBus, RunContext, RunEvent
 from gva.core.tool import FileRoot, ToolRegistry
 from gva.core.tool import registry as default_registry
-from gva.errors import ConfigError, PromptRequired, ScopeViolation, ToolUnavailable
-from gva.interfaces.cli.app import ExitCode
+from gva.errors import ConfigError, ExitCode, PromptRequired, ScopeViolation, ToolUnavailable
 from gva.report import get_writer
 from gva.scope import Scope, ScopeGuard
 from gva.settings import LLMMode
 from gva.store.findings_db import FindingsDB
 from gva.workflow.dag import DagPlanner
 from gva.workflow.expressions import ExpressionEvaluator
-from gva.workflow.llm import StepLlmStage, UsableProviders
+from gva.workflow.llm import StepLlmStage, StepPipeline, UsableProviders
 from gva.workflow.schema import Step, Workflow
 from gva.workflow.state import StateStore
 from gva.workflow.steps import ConcurrencyLimits, StepExecutor, StepResult, TargetChecker
@@ -119,7 +118,7 @@ class WorkflowEngine:
         runner: Runner,
         *,
         registry: ToolRegistry | None = None,
-        pipeline: Any = None,
+        pipeline: StepPipeline | None = None,
         guard_factory: Callable[[Scope, bool], ScopeGuard] = ScopeGuard,
         db_factory: Callable[[Path], FindingsDB] = FindingsDB,
         state_factory: Callable[[Path], StateStore] = StateStore,
@@ -137,7 +136,7 @@ class WorkflowEngine:
         self._settings = settings
         self._runner = runner
         self._registry = registry or getattr(runner, "registry", None) or default_registry
-        self._pipeline = pipeline if pipeline is not None else _LazyPipeline(lambda: runner.pipeline)
+        self._pipeline: StepPipeline = pipeline if pipeline is not None else _LazyPipeline(lambda: runner.pipeline)
         self._guard_factory = guard_factory
         self._db_factory = db_factory
         self._state_factory = state_factory
@@ -516,7 +515,7 @@ class WorkflowEngine:
         )
 
     @staticmethod
-    def _describe(errors: list[Exception | None]) -> str:
+    def _describe(errors: Sequence[Exception | None]) -> str:
         shown = [f"{type(e).__name__}: {e}" for e in errors[:MAX_ERRORS_SHOWN] if e is not None]
         extra = len(errors) - MAX_ERRORS_SHOWN
         return "; ".join(shown) + (f"; and {extra} more" if extra > 0 else "")

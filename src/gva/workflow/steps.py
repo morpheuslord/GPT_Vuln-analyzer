@@ -318,7 +318,9 @@ class StepExecutor:
                 last.__cause__ = exc
             except Exception as exc:
                 last = exc
-        assert last is not None
+        # The loop runs at least once, so ``last`` is always set here; the check keeps that explicit.
+        if last is None:
+            raise RuntimeError(f"step {step.id!r} ran no attempts")
         raise last
 
     def _attach_cursor(self, step: Step, inputs: Any) -> str | None:

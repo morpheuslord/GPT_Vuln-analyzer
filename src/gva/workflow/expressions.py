@@ -13,8 +13,9 @@ from collections.abc import Collection, Mapping
 from functools import lru_cache
 from typing import Any
 
-import jmespath
-from jmespath.exceptions import JMESPathError
+# jmespath ships no type hints and no stubs package is installed, so mypy is told to accept it.
+import jmespath  # type: ignore[import-untyped]
+from jmespath.exceptions import JMESPathError  # type: ignore[import-untyped]
 
 from gva.errors import ConfigError
 
@@ -164,8 +165,12 @@ class ExpressionEvaluator:
         chain = self._leading_fields(node)
         if chain and chain[0] == "steps":
             found.add(chain[1] if len(chain) > 1 else ALL_STEPS)
+        is_chain = node.get("type") == "subexpression"
         for child in node.get("children", []):
-            if isinstance(child, dict):
+            # Inside a dotted chain a bare field is just one name of the chain,
+            # already read above, so ``steps.a`` must not count as a lone
+            # ``steps`` (which would mean "every step").
+            if isinstance(child, dict) and not (is_chain and child.get("type") == "field"):
                 self._collect_steps(child, found)
 
     def _leading_fields(self, node: dict[str, Any]) -> list[str]:
@@ -173,10 +178,18 @@ class ExpressionEvaluator:
         if node.get("type") == "field":
             return [node["value"]]
         if node.get("type") == "subexpression":
-            left, right = node["children"]
-            chain = self._leading_fields(left)
-            if chain and right.get("type") == "field":
-                return [*chain, right["value"]]
+            # Older jmespath nests a dotted chain as pairs; newer releases
+            # flatten it into one node with every part as a child. Walk the
+            # children in order and stop at the first part that is not a
+            # plain field name.
+            children = [c for c in node.get("children", []) if isinstance(c, dict)]
+            if not children:
+                return []
+            chain = self._leading_fields(children[0])
+            for child in children[1:]:
+                if not chain or child.get("type") != "field":
+                    break
+                chain = [*chain, child["value"]]
             return chain
         if node.get("type") in {"index_expression", "projection", "filter_projection", "value_projection"}:
             children = node.get("children", [])

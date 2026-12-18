@@ -8,7 +8,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from pydantic import BaseModel, Field
@@ -149,7 +149,7 @@ class FakeScope:
 class FakeDB:
     """In-memory findings history shared by path, like the real SQLite file would be."""
 
-    stores: dict[str, dict[str, Any]] = {}
+    stores: ClassVar[dict[str, dict[str, Any]]] = {}
 
     def __init__(self, path: Path) -> None:
         self.runs = self.stores.setdefault(str(path), {"order": [], "results": {}})

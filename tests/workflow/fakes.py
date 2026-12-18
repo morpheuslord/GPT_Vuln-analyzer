@@ -103,7 +103,7 @@ class NothingIn(BaseModel):
 
 
 class FakeTool(Tool[Any]):
-    """Base for the fakes: no installs needed, one fact per observation, optional finding when the subject has 'vuln'."""
+    """Base for the fakes: no installs, one fact per observation, a finding when the subject has 'vuln'."""
 
     tracker: ClassVar[Tracker] = Tracker()
     subject_field: ClassVar[str] = "host"

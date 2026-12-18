@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from gva.core.findings import Ledger
 from gva.errors import GVAError
@@ -12,7 +12,6 @@ from gva.settings import LLMMode
 
 if TYPE_CHECKING:
     from gva.core.evidence import DeterministicReport
-    from gva.core.pipeline import HybridPipeline
     from gva.core.run import RunContext
     from gva.core.tool import RawObservation, Tool
     from gva.settings import Settings
@@ -21,6 +20,17 @@ if TYPE_CHECKING:
 
 # Splits provider names into usable ones and a reason for each unusable one (no key, unknown name).
 UsableProviders = Callable[[list[str]], tuple[list[str], dict[str, str]]]
+
+
+class StepPipeline(Protocol):
+    """What a step needs from the pipeline: observations in, one ledger out.
+
+    ``HybridPipeline`` is the real one; the engine may hand over a stand-in that builds it lazily.
+    """
+
+    async def run(
+        self, tool: Tool[Any], observations: list[tuple[RawObservation, DeterministicReport]], ctx: RunContext
+    ) -> Ledger: ...
 
 
 class StepLlmStage:
@@ -36,7 +46,7 @@ class StepLlmStage:
 
     def __init__(
         self,
-        pipeline: HybridPipeline,
+        pipeline: StepPipeline,
         settings: Settings,
         workflow_llm: LLMConfig,
         usable: UsableProviders | None = None,

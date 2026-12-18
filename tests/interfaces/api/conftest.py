@@ -137,7 +137,7 @@ class FakeRunner:
     async def run_tool(
         self, name: str, inputs: Any, guard: Any, *, events: EventBus, run_id: str, **kw: Any
     ) -> RunResult:
-        self.calls.append({"name": name, "inputs": inputs, **kw})
+        self.calls.append({"name": name, "inputs": inputs, "run_id": run_id, **kw})
         # The API must hand secrets over masked, never as a plain str.
         token = getattr(inputs, "mfa_token", None)
         assert token is None or isinstance(token, SecretStr), f"mfa_token arrived as {type(token).__name__}"

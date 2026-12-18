@@ -8,8 +8,7 @@ import pytest
 from pydantic import SecretStr
 
 from gva.core.findings import ReconciliationState, Severity
-from gva.errors import ConfigError, ScopeViolation, ToolUnavailable
-from gva.interfaces.cli.app import ExitCode
+from gva.errors import ConfigError, ExitCode, ScopeViolation, ToolUnavailable
 from gva.settings import LLMMode
 from gva.workflow.state import StateStore
 from tests.workflow.conftest import Rig

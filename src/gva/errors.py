@@ -1,5 +1,20 @@
 """Errors GVA raises on purpose. The CLI maps each one to a clear message and exit code."""
 
+from enum import IntEnum
+
+
+class ExitCode(IntEnum):
+    """Process exit codes shared by every command, and by workflow runs started from the API.
+
+    They live here rather than in the CLI so the workflow engine can use them without
+    importing the command-line app.
+    """
+
+    OK = 0
+    FINDINGS = 1
+    USAGE = 2
+    RUNTIME = 3
+
 
 class GVAError(Exception):
     """Base class for every error GVA raises deliberately."""
