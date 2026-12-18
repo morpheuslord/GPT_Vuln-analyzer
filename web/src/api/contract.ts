@@ -180,6 +180,27 @@ export interface RunAccepted {
   findings_url: string;
 }
 
+export interface CoverageItem {
+  label: string;
+  value: string;
+}
+
+export interface Coverage {
+  summary?: string;
+  items?: CoverageItem[];
+  sample?: string[];
+  empty_reason?: string | null;
+  stored?: boolean;
+}
+
+export interface ReportCoverage {
+  tool: string;
+  subject: string;
+  finding_count?: number;
+  fallback?: boolean;
+  coverage: Coverage;
+}
+
 export interface RunStatus {
   run_id: string;
   kind: RunKind;
@@ -193,6 +214,7 @@ export interface RunStatus {
   exit_code?: number | null;
   errors?: Record<string, string>;
   error?: ErrorBody | null;
+  coverage?: ReportCoverage[];
 }
 
 export interface FindingsPage {

@@ -30,6 +30,7 @@ __all__ = [
     "CoverageView",
     "clean",
     "clean_sample",
+    "cleaned",
     "describe",
     "fallback",
     "item_lines",
@@ -152,6 +153,19 @@ def sample_lines(coverage: Coverage, limit: int) -> list[str]:
     """Up to ``limit`` sample lines (at most ``COVERAGE_SAMPLE_LIMIT``), secrets masked and cleaned."""
     limit = max(0, min(limit, COVERAGE_SAMPLE_LIMIT))
     return [clean_sample(line) for line in coverage.sample[:limit]]
+
+
+def cleaned(coverage: Coverage, samples: int) -> Coverage:
+    """A copy safe to send to a client: every text cleaned, at most ``samples`` masked sample lines."""
+    return Coverage(
+        summary=clean(coverage.summary),
+        items=[
+            CoverageItem(label=clean(i.label, 80), value=clean(i.value, COVERAGE_TEXT_LIMIT)) for i in coverage.items
+        ],
+        sample=sample_lines(coverage, samples),
+        empty_reason=clean(coverage.empty_reason) if coverage.empty_reason else None,
+        stored=coverage.stored,
+    )
 
 
 def no_findings_line(view: CoverageView) -> str:

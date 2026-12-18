@@ -16,6 +16,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
+from gva.core.evidence import Coverage
 from gva.core.findings import Finding, FindingSet, ReconciliationState, Severity
 from gva.scope import SafetyTier, Scope
 from gva.settings import LLMMode
@@ -119,12 +120,29 @@ class RunAccepted(ApiModel):
     findings_url: str
 
 
+class ReportCoverage(ApiModel):
+    """What one tool analysed in a run (one per deterministic report).
+
+    ``coverage`` is the tool's own record, or one built from its report when ``fallback`` is
+    true. All text is cleaned and secrets in ``coverage.sample`` are masked; the number of
+    sample lines follows ``[settings.coverage].sample_lines``. ``finding_count`` counts the
+    tool's rule findings. ``coverage.stored`` is false for a dry run that kept nothing.
+    """
+
+    tool: str
+    subject: str
+    finding_count: int = Field(default=0, ge=0)
+    fallback: bool = False
+    coverage: Coverage
+
+
 class RunStatus(ApiModel):
     """Body of ``GET /runs/{id}``.
 
     ``finding_counts`` counts findings per reconciliation state; ``hypothesis_count`` counts
     hypotheses separately. ``exit_code`` follows the CLI codes once the run has finished.
-    ``errors`` maps provider or step ID to its error message.
+    ``errors`` maps provider or step ID to its error message. ``coverage`` says what each
+    tool analysed, once the run has finished.
     """
 
     run_id: str
@@ -139,6 +157,7 @@ class RunStatus(ApiModel):
     exit_code: int | None = None
     errors: dict[str, str] = Field(default_factory=dict)
     error: ErrorBody | None = None
+    coverage: list[ReportCoverage] = Field(default_factory=list)
 
 
 class FindingsPage(ApiModel):
