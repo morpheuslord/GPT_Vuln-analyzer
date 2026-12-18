@@ -29,12 +29,12 @@ The UI is served from the same origin as the API, at `/`. API routes keep their 
 | --- | --- |
 | Runs | Every run, newest first: state, when it started, finding counts by seal, hypotheses, exit code. Filter by state and kind. |
 | Launch | Run one tool or a workflow. The tool's inputs come from its JSON Schema. Choose a scope (one target, or your scope draft), model analysis mode and providers, and an optional MFA code. |
-| Run | Live progress as a stage-by-provider matrix (D, Q, B, R, V, A, O), then the ledger, the hypotheses and the disagreements on separate tabs. |
+| Run | Live progress as a stage-by-provider matrix (D, Q, B, R, V, A, O), a bar for each task that is counting (hosts, records, downloads, model batches; a sweeping bar while the total is unknown), finished tasks folded into one line, and a timed activity log of tool steps, provider results, warnings and errors, all fed by the run's event stream (see [Live progress](../concepts/progress.md)). Once the run ends, a "What was analysed" panel per report: its summary, the counts behind it, masked sample lines and a dry-run badge; an empty run reads "No findings in ..." (see [What was analysed](../concepts/coverage.md)). Then the ledger, the hypotheses and the disagreements on separate tabs. |
 | Finding detail | The measured result and each model's view side by side, the facts both cite, and the confidence numbers. |
 | Diff | New, resolved and unchanged findings of a run compared with the previous run of the same name. Hypotheses are never part of a diff. |
 | Scope | Write a scope file with line-numbered checks against the same schema the server uses. The draft stays in this browser and goes out with each tool run. |
 | Intel | How old the server's vulnerability intel snapshot is, and the command to update it. |
-| Settings | The API token for this tab, what the server can do, theme and shortcut preferences. |
+| Settings | The API token for this tab, what the server can do, theme, shortcut and live progress preferences (show the activity log, show every detail). |
 
 Where the REST API does not offer something a page would want (per-source intel dates,
 provider model names, fact values), the page says so in a short note instead of guessing.
@@ -80,8 +80,8 @@ a cookie or a URL, is sent only as `Authorization: Bearer ...`, and is forgotten
 closes. The field never shows a saved token back. MFA codes typed on the Launch page are sent
 once with that run and never stored.
 
-What the browser does keep in `localStorage`: the theme, the shortcut preference and the
-scope draft (a scope file is not a secret). The last launch's non-secret values are kept in
+What the browser does keep in `localStorage`: the theme, the shortcut preference, the two
+live progress switches (activity log, every detail) and the scope draft (a scope file is not a secret). The last launch's non-secret values are kept in
 `sessionStorage` so a repeat run needs no retyping.
 
 Everything a finding contains comes from scanned targets or from models that read them, so

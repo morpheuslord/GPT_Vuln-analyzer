@@ -20,16 +20,18 @@ writers: dict[str, type[ReportWriter]] = {
 }
 
 
-def get_writer(fmt: str) -> ReportWriter:
+def get_writer(fmt: str, *, coverage: bool | None = None) -> ReportWriter:
     """A writer instance for a format name (case-insensitive; ``md`` means ``markdown``).
 
+    ``coverage`` turns the "What was analysed" section on or off; None (the default) follows
+    ``[settings.coverage].in_reports``.
     Unknown formats raise ``ConfigError`` listing the known ones.
     """
     key = fmt.strip().lower()
     key = "markdown" if key == "md" else key
     if key not in writers:
         raise ConfigError(f"unknown report format {fmt!r}; choose one of: {', '.join(sorted(writers))}")
-    return writers[key]()
+    return writers[key](coverage=coverage)
 
 
 __all__ = ["HtmlWriter", "JsonWriter", "MarkdownWriter", "ReportWriter", "SarifWriter", "get_writer", "writers"]

@@ -46,6 +46,17 @@
   --radius-control: 4px;
   --radius-panel: 6px;
   --shadow-float: 0 12px 32px -8px var(--shade), 0 2px 6px var(--shade);
+
+  /* A progress bar whose size is not known yet: a short segment sweeps across the track. */
+  --animate-indeterminate: indeterminate 1.6s ease-in-out infinite;
+  @keyframes indeterminate {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(300%);
+    }
+  }
 }
 
 @layer base {

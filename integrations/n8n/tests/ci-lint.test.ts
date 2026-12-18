@@ -69,6 +69,17 @@ describe('action.yml', () => {
 		expect(text).toContain('ghcr.io/morpheuslord/gva@$IN_IMAGE_TAG');
 	});
 
+	it('offers progress and verbose inputs that default to the CLI behaviour', () => {
+		expect(action.inputs.progress.default).toBe('auto');
+		expect(action.inputs.verbose.default).toBe('false');
+		const run: string = action.runs.steps.find((s: { id?: string }) => s.id === 'run').run;
+		expect(run).toContain('^(auto|bar|plain|off)$');
+		expect(run).toContain('^(true|false)$');
+		// Passed as settings so an image that predates the progress flags still runs.
+		expect(run).toContain('GVA_PROGRESS__MODE="$IN_PROGRESS"');
+		expect(run).toContain('GVA_PROGRESS__VERBOSE=true');
+	});
+
 	it('collects reports before the gate step so SARIF survives a failing gate', () => {
 		const names: string[] = action.runs.steps.map((s: { id?: string; name: string }) => s.id ?? s.name);
 		expect(names.indexOf('collect')).toBeGreaterThan(names.indexOf('run'));
@@ -143,6 +154,8 @@ describe('GitLab template', () => {
 		}
 		expect(SEVERITIES).toContain(tpl.variables.GVA_FAIL_ON);
 		expect(tpl.variables.GVA_ALLOW_FINDINGS).toBe('false');
+		expect(tpl.variables.GVA_PROGRESS__MODE).toBe('auto');
+		expect(tpl.variables.GVA_PROGRESS__VERBOSE).toBe('false');
 		expect(tpl.gva.extends).toBe('.gva-base');
 	});
 

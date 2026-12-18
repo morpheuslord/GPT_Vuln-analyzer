@@ -12,6 +12,7 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 from gva.core.evidence import DeterministicReport, DetFinding, Fact, Severity
+from gva.tools.dns.coverage import DnsCoverage
 from gva.tools.dns.observation import DnsObservation
 from gva.tools.dns.spf import SpfAnalysis, SpfParser
 
@@ -337,6 +338,19 @@ class CheckSuite:
     def run(self, obs: DnsObservation, tool: str = "dns") -> DeterministicReport:
         out = Emitter(tool, obs.domain)
         skipped: list[str] = list(obs.skipped)
+        if obs.nonexistent():
+            # Only the raw answers are recorded; every "no X record" rule would be a false positive.
+            RecordsCheck().run(obs, out)
+            skipped.append("record_checks_nxdomain")
+            return DeterministicReport(
+                tool=tool,
+                subject=obs.domain,
+                facts=list(out.facts.values()),
+                findings=[],
+                warnings=list(obs.warnings),
+                checks_skipped=skipped,
+                coverage=DnsCoverage().build(obs),
+            )
         for check in self.checks:
             check.run(obs, out)
         if not obs.axfr_attempted and "zone_transfer" not in skipped:
@@ -352,4 +366,5 @@ class CheckSuite:
             findings=out.findings,
             warnings=list(obs.warnings),
             checks_skipped=skipped,
+            coverage=DnsCoverage().build(obs),
         )

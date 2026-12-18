@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack
 from gva.core.findings import Claim, VerificationStatus
+from gva.core.progress_thread import ThreadProgress
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.errors import ConfigError
 from gva.scope import SafetyTier
@@ -66,19 +67,49 @@ class ConfigAuditTool(Tool[ConfigAuditInput]):
         self._cache: tuple[RawObservation, list[ParsedFile]] | None = None
 
     async def collect(self, inputs: ConfigAuditInput, ctx: RunContext) -> RawObservation:
-        files = await asyncio.to_thread(lambda: [self._read(path, inputs.kind) for path in inputs.paths])
+        progress = ctx.progress
+        await progress.stage(f"config: reading {len(inputs.paths)} files", files=len(inputs.paths))
+        files: list[dict[str, str]] = []
+        async with progress.task("files", len(inputs.paths), "files") as task:
+            for path in inputs.paths:
+                files.append(await asyncio.to_thread(self._read, path, inputs.kind))
+                await task.advance(item=path.name)
         bf_result: dict[str, Any] | None = None
         bf_files = {f["name"]: f["text"] for f in files if f["kind"] == "batfish"}
         if bf_files:
             adapter = BatfishAdapter(host=inputs.batfish_host)
+            await progress.stage(
+                f"config: running Batfish on {len(bf_files)} files at {adapter.host}",
+                files=len(bf_files),
+                host=adapter.host,
+            )
             result: BatfishResult = await asyncio.to_thread(adapter.analyse, bf_files)
+            for warning in result.warnings:
+                await progress.warning(f"config: {warning}")
+            await progress.stage(f"config: Batfish found {len(result.anomalies)} anomalies")
             bf_result = result.model_dump()
-        return RawObservation(
+        raw = RawObservation(
             tool="config",
             subject=", ".join(f["name"] for f in files)[:200],
             data={"files": files, "batfish": bf_result, "max_rules_per_chain": inputs.max_rules_per_chain},
             collected_at=datetime.now(UTC),
         )
+        await self._check(raw, ctx)
+        return raw
+
+    async def _check(self, raw: RawObservation, ctx: RunContext) -> None:
+        """Parse and analyse now, with progress, and keep the result for ``analyse`` on this same observation.
+
+        The observation is not changed. If parsing fails here it is left to ``analyse``, which raises as before.
+        """
+        await ctx.progress.stage(f"config: parsing and checking {len(raw.data['files'])} files")
+        progress = ThreadProgress(ctx.progress)
+        try:
+            parsed = await progress.run(lambda: self._builder.parse(raw, progress=progress))
+        except Exception as exc:  # analyse() parses again and reports the failure the usual way
+            await ctx.progress.warning(f"config: checks could not run during collection ({type(exc).__name__})")
+            return
+        self._cache = (raw, parsed)
 
     @staticmethod
     def _read(path: Path, kind: str) -> dict[str, str]:

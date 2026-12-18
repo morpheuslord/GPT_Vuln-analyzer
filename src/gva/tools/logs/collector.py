@@ -19,7 +19,9 @@ from typing import IO
 
 from pydantic import BaseModel, Field
 
+from gva.core.progress_thread import ThreadProgress, ThreadTask
 from gva.errors import GVAError
+from gva.tools.coverage_words import sample_line
 from gva.tools.logs.grouping import ActionGrouper
 from gva.tools.logs.inputs import LogsInput
 from gva.tools.logs.parsers import ParserSelector
@@ -51,6 +53,12 @@ class LogScan(BaseModel):
     groups: list[dict[str, object]] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     complete: bool = True
+    # For the report's coverage: how much was read, over what time, and a few redacted example lines.
+    chars_read: int = 0
+    unrecognised: int = 0  # lines no parser understood (kept as raw syslog-like text)
+    first_ts: float | None = None
+    last_ts: float | None = None
+    samples: list[str] = Field(default_factory=list)
 
 
 class LogRedactor:
@@ -93,9 +101,14 @@ class LogCollector:
 
     MAX_DIRS = 10_000
     GZIP_MAGIC = b"\x1f\x8b"
+    MAX_SAMPLES = 5
 
-    def __init__(self, inputs: LogsInput, now: datetime) -> None:
+    def __init__(self, inputs: LogsInput, now: datetime, *, progress: ThreadProgress | None = None) -> None:
         self.inputs = inputs
+        # Progress shows file names and counts; line text never leaves the collector this way.
+        self.progress = progress or ThreadProgress()
+        self._line_task: ThreadTask | None = None
+        self._record_task: ThreadTask | None = None
         self.now = now
         self.redactor = LogRedactor()
         self.classifier = TemplateClassifier()
@@ -106,14 +119,32 @@ class LogCollector:
         self._bytes = 0
         self._stopped = False
         self._memo: dict[str, tuple[str | None, str | None]] = {}
+        self._sample_kinds: set[tuple[str, str | None]] = set()
 
     def run(self) -> LogScan:
         """Read every file under the caps and fold every line in."""
+        progress = self.progress
         self.cache.load()
-        for path in self._discover():
-            self._read_file(path)
-            if self._stopped:
-                break
+        root = self.inputs.path
+        progress.stage(f"logs: finding files in {root.name or root}", path=root.name or str(root))
+        paths = self._discover()
+        progress.stage(f"logs: reading {len(paths)} files", files=len(paths))
+        with (
+            progress.task("files", len(paths), "files") as files,
+            progress.task("lines", None, "lines") as lines,
+            progress.task("records", None, "records") as records,
+        ):
+            self._line_task, self._record_task = lines, records
+            try:
+                for path in paths:
+                    self._read_file(path)
+                    files.advance(item=path.name)
+                    if self._stopped:
+                        break
+            finally:
+                self._line_task = self._record_task = None
+            lines.done(f"{self.scan.truncated_lines} cut short" if self.scan.truncated_lines else "")
+            records.done(f"{self.scan.malformed} malformed" if self.scan.malformed else "")
         self._finish()
         return self.scan
 
@@ -158,6 +189,7 @@ class LogCollector:
     def _warn(self, text: str) -> None:
         if len(self.scan.warnings) < 50:
             self.scan.warnings.append(text)
+            self.progress.warning(f"logs: {text}")
 
     def _cap(self, text: str) -> None:
         self.scan.complete = False
@@ -198,6 +230,8 @@ class LogCollector:
                 self.scan.lines -= 1
                 self._stop(f"max_lines ({self.inputs.max_lines}) reached; later lines were not read")
                 return
+            if self._line_task is not None:
+                self._line_task.set(self.scan.lines)
             yield chunk
 
     def _count_bytes(self, n: int) -> bool:
@@ -232,9 +266,15 @@ class LogCollector:
 
     def _fold(self, record: LogRecord) -> None:
         self.scan.records += 1
+        if self._record_task is not None:
+            self._record_task.set(self.scan.records)
         self.scan.format_mix[record.kind] = self.scan.format_mix.get(record.kind, 0) + 1
         self.scan.malformed += record.malformed
         self.scan.truncated_lines += record.truncated
+        self.scan.unrecognised += record.malformed and not record.truncated and record.program is None
+        if record.ts is not None and record.ts > 0:
+            self.scan.first_ts = record.ts if self.scan.first_ts is None else min(self.scan.first_ts, record.ts)
+            self.scan.last_ts = record.ts if self.scan.last_ts is None else max(self.scan.last_ts, record.ts)
         category: str | None = None
         known = True
         sample: str | None = None
@@ -245,7 +285,25 @@ class LogCollector:
             sample = record.message
         elif record.signature:
             sample = self.redactor.redact(record.signature)
+        self._keep_sample(record)
         self.grouper.add(record, category, known, sample)
+
+    def _keep_sample(self, record: LogRecord) -> None:
+        """Keep one short, redacted example per kind of record (format and program), up to ``MAX_SAMPLES``.
+
+        Built from parsed fields after redaction; the samples are shown to people and never sent to a model.
+        """
+        key = (record.kind, record.program)
+        if len(self.scan.samples) >= self.MAX_SAMPLES or key in self._sample_kinds:
+            return
+        self._sample_kinds.add(key)
+        if record.kind == "syslog":
+            head = " ".join(p for p in (record.host, f"{record.program}:" if record.program else None) if p)
+            text = f"{head} {record.message}" if head else record.message
+        else:
+            ends = f"{record.src_ip or '?'}:{record.src_port or '-'} -> {record.dst_ip or '?'}:{record.dst_port or '-'}"
+            text = f"{record.kind} {record.proto or ''} {ends} {record.signature or record.program or ''}"
+        self.scan.samples.append(sample_line(f"{record.source_file}:{record.line_no} {self.redactor.redact(text)}"))
 
     def _label(self, pattern: str) -> tuple[str | None, bool]:
         """Rule category for a pattern (or None) and whether the template is known at all."""
@@ -257,17 +315,28 @@ class LogCollector:
         return rule, label is not None
 
     def _finish(self) -> None:
-        for t in self.miner.templates():
-            rule = self.classifier.classify(t.pattern)
-            cached = self.cache.known(t.template_id)
-            t = t.model_copy(update={"examples": [self.redactor.redact(e) for e in t.examples]})
-            if rule:
-                self.scan.templates.append(LabelledTemplate(template=t, category=rule, label_source="rule"))
-            elif cached:
-                self.scan.templates.append(
-                    LabelledTemplate(template=t, category=cached.category, label_source=cached.source)
-                )
-            else:
-                self.scan.templates.append(LabelledTemplate(template=t))
+        self.scan.chars_read = self._bytes
+        templates = self.miner.templates()
+        self.progress.stage(f"logs: evaluating rules on {len(templates)} templates", templates=len(templates))
+        labelled = 0
+        with self.progress.task("templates", len(templates), "templates") as task:
+            for t in templates:
+                rule = self.classifier.classify(t.pattern)
+                cached = self.cache.known(t.template_id)
+                t = t.model_copy(update={"examples": [self.redactor.redact(e) for e in t.examples]})
+                if rule:
+                    self.scan.templates.append(LabelledTemplate(template=t, category=rule, label_source="rule"))
+                elif cached:
+                    self.scan.templates.append(
+                        LabelledTemplate(template=t, category=cached.category, label_source=cached.source)
+                    )
+                else:
+                    self.scan.templates.append(LabelledTemplate(template=t))
+                labelled += bool(rule or cached)
+                task.advance()
+            task.done(f"{labelled} labelled")
+        self.progress.stage("logs: grouping actions")
         self.scan.groups = [g.model_dump(mode="json") for g in self.grouper.groups()]
         self.scan.warnings.extend(self.cache.warnings)
+        for text in self.cache.warnings:
+            self.progress.warning(f"logs: {text}")

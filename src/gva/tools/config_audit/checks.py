@@ -5,8 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
-from gva.core.evidence import DeterministicReport, DetFinding, Fact, Severity
+from gva.core.evidence import Coverage, DeterministicReport, DetFinding, Fact, Severity
+from gva.core.progress_thread import ThreadProgress, ThreadTask
 from gva.core.tool import RawObservation
+from gva.tools import coverage_words as words
 from gva.tools.config_audit.anomalies import AnalysisResult, Anomaly, FirewallAnalyzer
 from gva.tools.config_audit.batfish import BatfishResult
 from gva.tools.config_audit.model import FirewallPolicy, FwRule
@@ -69,8 +71,17 @@ class ConfigReportBuilder:
     def __init__(self) -> None:
         self._sshd_auditor = SshdAuditor()
 
-    def parse(self, raw: RawObservation) -> list[ParsedFile]:
+    def parse(self, raw: RawObservation, *, progress: ThreadProgress | None = None) -> list[ParsedFile]:
+        """Parse and analyse every file. ``progress`` gets file names and counts only."""
+        progress = progress or ThreadProgress()
         data: dict[str, Any] = raw.data
+        with progress.task("checks", len(data["files"]), "files") as task:
+            parsed = self._parse(data, task)
+            found = sum(len(p.anomalies) + len(p.issues) for p in parsed)
+            task.done(f"{found} anomalies and hardening gaps")
+        return parsed
+
+    def _parse(self, data: dict[str, Any], task: ThreadTask) -> list[ParsedFile]:
         analyzer = FirewallAnalyzer(max_rules_per_chain=int(data.get("max_rules_per_chain", 2000)))
         parsed: list[ParsedFile] = []
         batfish_done = False
@@ -93,6 +104,7 @@ class ConfigReportBuilder:
                 entry.anomalies, entry.batfish_lines, entry.warnings = bf.anomalies, bf.lines, bf.warnings
                 batfish_done = True
             parsed.append(entry)
+            task.advance(item=entry.name, message=entry.kind)
         return parsed
 
     def report(self, raw: RawObservation, parsed: list[ParsedFile]) -> DeterministicReport:
@@ -115,7 +127,58 @@ class ConfigReportBuilder:
             findings=findings,
             warnings=warnings,
             checks_skipped=skipped,
+            coverage=self.coverage(raw, parsed),
         )
+
+    def coverage(self, raw: RawObservation, parsed: list[ParsedFile]) -> Coverage:
+        """Files read, the config type of each, settings and rules evaluated, checks run and skipped."""
+        sizes = {i: len(str(f.get("text", "")).encode("utf-8", "replace")) for i, f in enumerate(raw.data["files"])}
+        kinds: dict[str, int] = {}
+        for entry in parsed:
+            kinds[entry.kind] = kinds.get(entry.kind, 0) + 1
+        items = [
+            words.item(
+                "files read",
+                words.names((f"{e.name} ({e.kind}, {words.size(sizes.get(e.index, 0))})" for e in parsed), 6),
+            ),
+            words.item("config types", words.mix(kinds)),
+        ]
+        sample: list[str] = []
+        firewalls = [e for e in parsed if e.policy is not None]
+        if firewalls:
+            rules = sum(e.policy.rule_count for e in firewalls if e.policy)
+            chains = sum(len(e.policy.chains) for e in firewalls if e.policy)
+            opaque = sum(1 for e in firewalls if e.policy for r in e.policy.rules() if r.opaque)
+            items.append(words.item("firewall rules evaluated", f"{words.count(rules)} in "
+                                    f"{words.plural(chains, 'chain')} ({words.count(opaque)} with matches "
+                                    "the model cannot represent)"))  # fmt: skip
+            items.append(words.item("firewall checks run", "shadowing, redundancy, correlation, generalisation"))
+            for e in firewalls:
+                for rule in list(e.policy.rules() if e.policy else [])[:2]:
+                    sample.append(words.sample_line(f"{e.name}:{rule.line_no} {rule.text}"))
+        sshd = [e for e in parsed if e.sshd is not None]
+        if sshd:
+            directives = sum(len(e.sshd.globals) for e in sshd if e.sshd)
+            matches = sum(len(e.sshd.matches) for e in sshd if e.sshd)
+            checks = len(SshdAuditor.CHECKS) + len(SshdAuditor.ALGORITHM_IDS) + 1
+            items.append(words.item("sshd settings read", f"{words.count(directives)} global, "
+                                    f"{words.plural(matches, 'Match block')}"))  # fmt: skip
+            items.append(words.item("sshd checks run", f"{words.count(checks)} per file (CIS-style hardening, "
+                                    "weak ciphers, MACs and key exchange, Match overrides)"))  # fmt: skip
+            for e in sshd:
+                for d in (e.sshd.globals if e.sshd else [])[:3]:
+                    sample.append(words.sample_line(f"{e.name}:{d.line_no} {d.keyword} {d.value}"))
+        if any(e.kind == "batfish" for e in parsed):
+            items.append(words.item("Batfish", "ran on the batfish files" if raw.data.get("batfish") else "not run"))
+        skipped = sum(len(e.skipped) for e in parsed)
+        items.append(words.item("checks skipped", f"{words.count(skipped + 1)} (irrelevance analysis always)"))
+        found = sum(len(e.anomalies) + len(e.issues) for e in parsed)
+        summary = (
+            f"Read {words.plural(len(parsed), 'config file')} ({words.mix(kinds, 4)}) and found "
+            f"{words.count(found)} anomalies or hardening gaps."
+        )
+        empty = None if parsed else "no config file was read"
+        return Coverage(summary=summary, items=items, sample=sample, empty_reason=empty)
 
     @staticmethod
     def _summary_fact(entry: ParsedFile) -> Fact:

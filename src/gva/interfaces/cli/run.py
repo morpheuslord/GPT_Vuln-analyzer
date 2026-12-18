@@ -10,6 +10,7 @@ Owned by workstream ``w9-workflow``.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import sys
 from pathlib import Path
@@ -18,6 +19,8 @@ from typing import Annotated, Any
 import typer
 
 from gva.errors import ConfigError, GVAError
+from gva.interfaces.cli.coverage import CoverageOption
+from gva.interfaces.cli.progress import ProgressOption, VerboseOption
 from gva.settings import LLMMode
 
 REPORT_FORMATS = ("json", "sarif", "markdown", "html")
@@ -37,6 +40,27 @@ def parse_pairs(pairs: list[str] | None) -> dict[str, Any]:
             raise ConfigError(f"input {key!r} is given more than once")
         parsed[key] = value
     return parsed
+
+
+def coerce_list_inputs(declared: dict[str, Any], given: dict[str, Any]) -> dict[str, Any]:
+    """Text given for an input whose default is a list becomes a list.
+
+    ``KEY=[...]`` is read as JSON; anything else is split on commas, so
+    ``-i captures=one.pcap,two.pcap`` feeds a ``for_each`` over ``inputs.captures``.
+    """
+    coerced = dict(given)
+    for key, value in given.items():
+        if not isinstance(declared.get(key), list) or not isinstance(value, str):
+            continue
+        text = value.strip()
+        if text.startswith("["):
+            try:
+                coerced[key] = json.loads(text)
+            except ValueError:
+                raise ConfigError(f"input {key!r} starts with '[' but is not a JSON list") from None
+        else:
+            coerced[key] = [part.strip() for part in text.split(",") if part.strip()]
+    return coerced
 
 
 def normalise_formats(names: list[str]) -> list[str]:
@@ -78,11 +102,15 @@ def register(app: typer.Typer) -> None:
         dry_run: Annotated[bool, typer.Option("--dry-run", help="Validate and print the plan; run nothing.")] = False,
         no_color: Annotated[bool, typer.Option("--no-color", help="Plain output.")] = False,
         quiet: Annotated[bool, typer.Option("--quiet", help="Only errors.")] = False,
+        progress: ProgressOption = None,
+        verbose: VerboseOption = False,
+        coverage: CoverageOption = None,
     ) -> None:
         """Run a workflow file. Flags override the same settings inside the file."""
         # Imported here so `gva --help` stays fast and the module imports without the engine's extras.
         from gva.interfaces.cli import app as cli_app
         from gva.interfaces.cli.console import Console
+        from gva.interfaces.cli.coverage import CoveragePrinter
         from gva.settings import load_settings
         from gva.workflow.engine import WorkflowEngine
         from gva.workflow.schema import Workflow
@@ -91,7 +119,7 @@ def register(app: typer.Typer) -> None:
         wf = _apply_overrides(
             Workflow.from_file(workflow), scope, state, out_dir, fail_on, fail_on_conflict, llm_mode, providers, output
         )
-        inputs = parse_pairs(input_pairs)
+        inputs = coerce_list_inputs(wf.inputs, parse_pairs(input_pairs))
         if "mfa_token" not in inputs and os.environ.get(MFA_ENV):
             inputs["mfa_token"] = os.environ[MFA_ENV]
         settings = load_settings()
@@ -100,16 +128,36 @@ def register(app: typer.Typer) -> None:
             for number, layer in enumerate(engine.plan(wf, inputs=inputs, allow_intrusive=allow_intrusive), 1):
                 console.message(f"layer {number}: {', '.join(layer)}")
             return
+        from gva.core.run import EventBus
+        from gva.interfaces.cli.progress import ProgressPrinter
+
+        bus = EventBus()
+        printer = ProgressPrinter.from_settings(
+            settings, mode=progress, verbose=verbose, quiet=quiet, no_color=no_color
+        )
         try:
-            outcome = asyncio.run(
-                engine.run_detailed(wf, inputs=inputs, interactive=sys.stdin.isatty(), allow_intrusive=allow_intrusive)
-            )
+            with printer.watch(bus):
+                outcome = asyncio.run(
+                    engine.run_detailed(
+                        wf,
+                        inputs=inputs,
+                        interactive=sys.stdin.isatty(),
+                        allow_intrusive=allow_intrusive,
+                        events=bus,
+                    )
+                )
         except KeyboardInterrupt:
             # Click would turn Ctrl-C into exit 1, which CI reads as "new findings". It is a runtime stop.
             raise GVAError("the run was interrupted; nothing was recorded and no ingest cursor moved") from None
-        console.finding_table(outcome.diff.new if outcome.diff is not None else outcome.result.ledger.findings)
-        for step_id, message in outcome.result.errors.items():
+        result = outcome.result
+        shown = outcome.diff.new if outcome.diff is not None else result.ledger.findings
+        if shown:
+            console.finding_table(shown)
+        for step_id, message in result.errors.items():
             console.error(f"step {step_id}: {message}")
+        CoveragePrinter.from_settings(settings, flag=coverage, verbose=verbose, quiet=quiet).print(console, result)
+        new = len(outcome.diff.new) if outcome.diff is not None else len(result.ledger.findings)
+        console.message(f"run {result.run_id}: {len(result.ledger.findings)} findings, {new} new")
         for path in outcome.report_paths:
             console.message(f"report: {path}")
         raise typer.Exit(int(outcome.exit_code))

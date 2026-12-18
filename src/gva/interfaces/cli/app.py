@@ -14,28 +14,32 @@ Owned by Foundation Task 12.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import sys
+import types
 from datetime import UTC, datetime
 from importlib.metadata import entry_points
-from pathlib import Path
-from typing import Annotated, Any
+from pathlib import Path, PurePath
+from typing import Annotated, Any, Union, get_args, get_origin
 
 import typer
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, SecretStr, ValidationError
 from typer.core import TyperGroup
 
 from gva import __version__
 from gva.core.findings import FindingSet, Ledger, ReconciliationState, Severity
 from gva.core.results import Diff, RunResult
-from gva.core.run import Runner
-from gva.core.tool import registry
+from gva.core.run import EventBus, Runner
+from gva.core.tool import ToolSpec, registry
 from gva.errors import ConfigError, ExitCode, GVAError, PromptRequired, ScopeViolation, ToolUnavailable
 from gva.interfaces.cli import serve
 from gva.interfaces.cli.console import Console
+from gva.interfaces.cli.coverage import CoverageOption, CoveragePrinter
+from gva.interfaces.cli.progress import ProgressOption, ProgressPrinter, VerboseOption
 from gva.report import get_writer
-from gva.scope import Scope, ScopeGuard
-from gva.settings import LLMMode, Settings, load_settings
+from gva.scope import SafetyTier, Scope, ScopeGuard, Target
+from gva.settings import LLMMode, ProgressMode, Settings, load_settings
 from gva.store.findings_db import FindingsDB
 
 log = logging.getLogger(__name__)
@@ -140,6 +144,22 @@ class ScanRun:
         self.findings_input: FindingSet | None = None
         self.guard: ScopeGuard | None = None
         self.threshold: Severity | None = None
+        # Live progress on stderr; off unless the command sets one up.
+        self.printer: ProgressPrinter = ProgressPrinter(ProgressMode.OFF)
+        # The "What was analysed" block after the findings; settings decide unless a command asks.
+        self.coverage: CoveragePrinter = CoveragePrinter.from_settings(self.settings)
+
+    def show_progress(self, mode: ProgressMode | None, verbose: bool, quiet: bool, no_color: bool) -> ProgressPrinter:
+        """Pick how live progress is shown: flags first, then ``[settings.progress]``."""
+        self.printer = ProgressPrinter.from_settings(
+            self.settings, mode=mode, verbose=verbose, quiet=quiet, no_color=no_color
+        )
+        return self.printer
+
+    def show_coverage(self, flag: bool | None, verbose: bool, quiet: bool) -> CoveragePrinter:
+        """Pick whether "What was analysed" is printed: ``--coverage/--no-coverage`` first, then settings."""
+        self.coverage = CoveragePrinter.from_settings(self.settings, flag=flag, verbose=verbose, quiet=quiet)
+        return self.coverage
 
     def prepare(
         self,
@@ -174,19 +194,90 @@ class ScanRun:
             if "cves" in self.inputs:
                 raise ConfigError("--cve and --target or --input cves=... both set 'cves'")
             self.inputs["cves"] = [part.strip() for value in cves for part in value.split(",") if part.strip()]
+        self.inputs = self._coerce_lists(spec.input_model, self.inputs)
         for fmt in formats:
             get_writer(fmt)
         if fail_on is not None:
             self.threshold = _parse_severity(fail_on)
+        targets = self._split_target(target)
+        if (
+            targets
+            and spec.tier is SafetyTier.PASSIVE
+            and (self._local_primary(spec) or not all(Target.is_network_target(one) for one in targets))
+        ):
+            # A passive tool's primary input may be a file or a token rather than a host; such a
+            # value contacts nothing, needs no scope and must not be echoed in a scope error.
+            targets = []
         if scope is not None:
             chosen = Scope.from_file(scope)
-        elif target is not None:
-            chosen = Scope.single_target(target)
+        elif len(targets) > 1:
+            raise ConfigError("several comma-separated targets need a --scope file that allows them")
+        elif targets:
+            chosen = Scope.single_target(targets[0])
         else:
             chosen = Scope.passive_only()
         self.guard = ScopeGuard(chosen, allow_intrusive_flag=allow_intrusive)
-        if target is not None:
-            self.guard.check_target(target)
+        for one in targets:
+            self.guard.check_target(one)
+
+    @staticmethod
+    def _is_list_field(annotation: Any) -> bool:
+        """True for ``list[...]`` fields, also when optional (``list[str] | None``)."""
+        if get_origin(annotation) is list:
+            return True
+        if get_origin(annotation) in (Union, types.UnionType):
+            return any(get_origin(arg) is list for arg in get_args(annotation))
+        return False
+
+    def _split_target(self, target: str | None) -> list[str]:
+        """The target(s) to check against scope: a list-typed primary field takes comma-separated values."""
+        if target is None:
+            return []
+        spec = registry.get(self.tool_name).spec
+        name = self._primary_name(spec.input_model)
+        value = self.inputs.get(name) if name is not None else None
+        if isinstance(value, list) and all(isinstance(item, str) for item in value):
+            return list(value)
+        return [target]
+
+    @staticmethod
+    def _primary_name(model: type[BaseModel]) -> str | None:
+        for name, field in model.model_fields.items():
+            extra = field.json_schema_extra
+            if isinstance(extra, dict) and extra.get("primary"):
+                return name
+        return None
+
+    @classmethod
+    def _coerce_lists(cls, model: type[BaseModel], inputs: dict[str, Any]) -> dict[str, Any]:
+        """Turn a text value for a list field into a list.
+
+        ``KEY=[...]`` is read as JSON; anything else is split on commas, so
+        ``--target 192.0.2.1,192.0.2.2`` or ``-i paths=a.conf,b.conf`` work for list inputs.
+        """
+        try:
+            model.model_validate(inputs)
+            return inputs
+        except ValidationError as exc:
+            # Only fields the model itself refused as "not a list"; a field with its own
+            # splitting validator (config's ``paths`` takes ``a:b``) is left alone.
+            refused = {err["loc"][0] for err in exc.errors() if err["type"] == "list_type" and len(err["loc"]) == 1}
+        coerced = dict(inputs)
+        for name, value in inputs.items():
+            field = model.model_fields.get(name)
+            if name not in refused or field is None or not isinstance(value, str):
+                continue
+            if not cls._is_list_field(field.annotation):
+                continue
+            text = value.strip()
+            if text.startswith("["):
+                try:
+                    coerced[name] = json.loads(text)
+                except ValueError:
+                    raise ConfigError(f"--input {name}=... starts with '[' but is not a JSON list") from None
+                continue
+            coerced[name] = [part.strip() for part in text.split(",") if part.strip()]
+        return coerced
 
     @staticmethod
     def _parse_pairs(pairs: list[str]) -> dict[str, Any]:
@@ -200,6 +291,17 @@ class ScanRun:
                 raise ConfigError(f"--input {key!r} given more than once")
             parsed[key] = value
         return parsed
+
+    def _local_primary(self, spec: ToolSpec) -> bool:
+        """True for a passive tool whose primary input is a path or a secret rather than a network target."""
+        if spec.tier != SafetyTier.PASSIVE:
+            return False
+        for field in spec.input_model.model_fields.values():
+            extra = field.json_schema_extra
+            if isinstance(extra, dict) and extra.get("primary"):
+                kinds = {field.annotation, *get_args(field.annotation)}
+                return any(isinstance(k, type) and issubclass(k, (PurePath, SecretStr)) for k in kinds)
+        return False
 
     def _primary_field(self, model: type[BaseModel]) -> str:
         """The input field marked ``primary``; ``--target`` fills it."""
@@ -232,17 +334,20 @@ class ScanRun:
         if self.guard is None:
             raise ConfigError("prepare() must run before execute()")
         runner = build_runner(self.settings)
-        return asyncio.run(
-            runner.run_tool(
-                self.tool_name,
-                self.inputs,
-                self.guard,
-                providers=providers,
-                llm_mode=llm_mode,
-                findings_input=self.findings_input,
-                interactive=sys.stdin.isatty(),
+        bus = EventBus()
+        with self.printer.watch(bus):
+            return asyncio.run(
+                runner.run_tool(
+                    self.tool_name,
+                    self.inputs,
+                    self.guard,
+                    providers=providers,
+                    llm_mode=llm_mode,
+                    findings_input=self.findings_input,
+                    interactive=sys.stdin.isatty(),
+                    events=bus,
+                )
             )
-        )
 
     def record(self, result: RunResult) -> Diff:
         """Diff against the last run of this tool, then store this one."""
@@ -252,11 +357,15 @@ class ScanRun:
         return diff
 
     def report(self, result: RunResult, diff: Diff, formats: list[str], out_dir: Path) -> None:
-        """Print the findings and any provider errors, then write each requested report."""
+        """Print any provider errors, the findings (no empty table) and what was analysed, then
+        write each requested report."""
         for name, reason in {**result.errors, **result.ledger.errors}.items():
             self.console.error(f"{name}: {reason}")
-        self.console.finding_table(result.ledger.findings)
+        if result.ledger.findings:
+            self.console.finding_table(result.ledger.findings)
+        self.coverage.print(self.console, result)
         self.console.message(f"run {result.run_id}: {len(result.ledger.findings)} findings, {len(diff.new)} new")
+        # Each writer follows [settings.coverage].in_reports for the "What was analysed" section.
         for fmt in formats:
             self.console.message(f"wrote {get_writer(fmt).write(result, diff, out_dir)}")
 
@@ -350,16 +459,22 @@ def scan_command(
     state: Annotated[Path | None, typer.Option("--state", help="Findings database (default: settings).")] = None,
     no_color: Annotated[bool, typer.Option("--no-color", help="Plain output.")] = False,
     quiet: Annotated[bool, typer.Option("--quiet", help="Only errors.")] = False,
+    progress: ProgressOption = None,
+    verbose: VerboseOption = False,
+    coverage: CoverageOption = None,
 ) -> None:
     """Run one tool and report its findings.
 
     ``--target`` fills the input field marked ``primary`` and, without ``--scope``, builds
-    ``Scope.single_target``. The run is recorded in the findings database; the exit code is
+    ``Scope.single_target``; for a passive tool whose primary input is a file or a token it is
+    only that input, never a scope. The run is recorded in the findings database; the exit code is
     ``FINDINGS`` when new findings (diffed against the last run of this tool) pass the gate.
     Prompts happen only when stdin is a TTY.
     """
     console = Console(no_color=no_color, quiet=quiet)
     run = ScanRun(console, tool, state)
+    run.show_progress(progress, verbose, quiet, no_color)
+    run.show_coverage(coverage, verbose, quiet)
     run.prepare(
         inputs or [], target, findings, scope, allow_intrusive, output or [], fail_on, run_id=run_id, cves=cves or []
     )

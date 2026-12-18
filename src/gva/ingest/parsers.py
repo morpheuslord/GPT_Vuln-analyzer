@@ -248,11 +248,21 @@ class JsonRecordsParser(RecordParser):
 
 
 class JsonLinesParser(RecordParser):
-    """One JSON object per line."""
+    """One JSON object per line, or one JSON array of objects.
+
+    The array form is what ``gcloud logging read --format=json`` and the Logs Explorer's JSON
+    download write (often pretty-printed). Its items are read one at a time, so an array cut
+    off by a size cap still yields every complete record before the cut.
+    """
 
     def parse(self, data: str | bytes) -> Iterator[ParsedRecord]:
+        text = self.as_text(data)
+        start = len(text) - len(text.lstrip(" \t\r\n\ufeff"))
+        if text.startswith("[", start):
+            yield from self.array_items(text, start + 1)
+            return
         index = 0
-        for number, line in self.lines(data):
+        for number, line in self.lines(text):
             record = self.load_json(line, f"line {number}")
             if record is None:
                 continue
@@ -261,6 +271,26 @@ class JsonLinesParser(RecordParser):
                 continue
             yield ParsedRecord(index, record, line)
             index += 1
+
+    def array_items(self, text: str, position: int) -> Iterator[ParsedRecord]:
+        decoder = json.JSONDecoder()
+        index = 0
+        while True:
+            while position < len(text) and text[position] in " \t\r\n,":
+                position += 1
+            if position >= len(text) or text[position] == "]":
+                return
+            try:
+                value, end = decoder.raw_decode(text, position)
+            except (ValueError, RecursionError):
+                self.fail(f"array item {index + 1}: not valid JSON (the array may be cut off)")
+                return
+            if not isinstance(value, dict):
+                self.fail(f"array item {index + 1}: not a JSON object")
+            elif self.depth_ok(value, text[position:end], f"array item {index + 1}"):
+                yield ParsedRecord(index, value, self.dump(value))
+                index += 1
+            position = end
 
 
 class HeaderDelimitedParser(RecordParser):

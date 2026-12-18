@@ -1185,6 +1185,92 @@ async def test_off_mode_events_skip_model_stages() -> None:
     assert all(e.provider is None for e in bus.events)
 
 
+# --- progress ------------------------------------------------------------------------------------
+
+
+def progress_of(events: list[RunEvent], task: str) -> list[RunEvent]:
+    return [e for e in events if e.kind == "progress" and e.data["task"] == task]
+
+
+async def test_progress_reports_batches_provider_calls_verify_and_findings() -> None:
+    tool = FakeTool()
+    scripts = {
+        "good": Script(reconcile=add_per_subject("Telnet open")),
+        "quiet": Script(),
+    }
+    pipeline, _ = make_pipeline(scripts, batch_hosts=2)
+    ctx, bus = make_ctx(LLMMode.BLIND_REVEAL, ["good", "quiet"])
+    subjects = ["10.0.0.1", "10.0.0.2", "10.0.0.3"]
+    ledger = await pipeline.run(tool, [tool.observe(s) for s in subjects], ctx)
+
+    built = progress_of(bus.events, "batches")
+    assert len(built) == 1 and built[0].data["current"] == built[0].data["total"] == 2
+    assert built[0].data["done"] and "3 subjects" in built[0].message
+
+    for provider in ("good", "quiet"):
+        calls = progress_of(bus.events, f"{provider} batches")
+        assert calls and all(e.provider == provider for e in calls)
+        assert calls[0].data["current"] == 0 and calls[0].data["total"] == 4  # blind + reconcile, two batches each
+        assert calls[-1].data["done"] and calls[-1].data["current"] == 4
+        items = [e.data["item"] for e in calls if e.data["item"]]
+        assert items and all(
+            item.split(":")[0] in {"blind 1/2", "blind 2/2", "reconcile 1/2", "reconcile 2/2"} for item in items
+        )
+        # Items name subjects, never evidence: no banner text, fact IDs or prompts.
+        assert not any("banner" in item or "{" in item for item in items)
+
+    checked = progress_of(bus.events, "verify claims")
+    assert checked[0].data["total"] == 3 and checked[-1].data["done"] and checked[-1].data["current"] == 3
+    assert {e.data["item"] for e in checked if e.data["item"]} <= {f"good: {s}" for s in subjects}
+
+    found = progress_of(bus.events, "findings")
+    assert len(found) == 1 and found[0].data["current"] == len(ledger.findings) and found[0].data["done"]
+    # The stage events the web UI and TUI read are unchanged.
+    stages = [(e.provider, e.data["stage"]) for e in bus.events if e.kind == "stage"]
+    assert [s for p, s in stages if p is None] == ["Q", "V", "A", "O"]
+    assert sorted(s for p, s in stages if p is not None) == ["B", "B", "R", "R"]
+
+
+async def test_failed_provider_counter_finishes_as_failed() -> None:
+    tool = FakeTool()
+    scripts = {"bad": Script(blind=lambda d: RuntimeError("down")), "good": Script()}
+    pipeline, _ = make_pipeline(scripts)
+    ctx, bus = make_ctx(LLMMode.BLIND_REVEAL, ["bad", "good"])
+    await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
+    bad = progress_of(bus.events, "bad batches")
+    assert bad[-1].data["done"] and bad[-1].message == "failed" and bad[-1].data["current"] == 0
+    assert sum(1 for e in bad if e.data["done"]) == 1
+    good = progress_of(bus.events, "good batches")
+    assert good[-1].data["done"] and good[-1].data["current"] == 2 and good[-1].message == ""
+
+
+async def test_validator_retries_show_as_a_warning() -> None:
+    tool = FakeTool()
+    answers = iter(
+        [
+            {"reasoning": "r", "claims": [make_claim("10.0.0.1", "x", ["invented"]).model_dump(mode="json")]},
+            BlindAnalysis(reasoning="fine", claims=[]),
+        ]
+    )
+    pipeline, _ = make_pipeline({"p": Script(blind=lambda d: next(answers))})
+    ctx, bus = make_ctx(LLMMode.BLIND_REVEAL, ["p"])
+    ledger = await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
+    assert ledger.errors == {}
+    warnings = [e for e in bus.events if e.kind == "warning"]
+    assert len(warnings) == 1 and warnings[0].provider == "p"
+    assert warnings[0].data == {"llm_pass": "blind", "batch": 1, "retries": 1}
+    assert "blind batch 1/1" in warnings[0].message and "1 time" in warnings[0].message
+    assert "invented" not in warnings[0].message
+
+
+async def test_off_mode_reports_findings_but_no_model_progress() -> None:
+    tool = FakeTool()
+    pipeline, _ = make_pipeline({})
+    ctx, bus = make_ctx(LLMMode.OFF, [])
+    await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
+    assert {e.data["task"] for e in bus.events if e.kind == "progress"} == {"findings"}
+
+
 # --- the real stack: Task 6 quarantine, Task 8 agents and validator, Task 7 standards ---------------
 
 

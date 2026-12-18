@@ -127,11 +127,14 @@ async def probe(flaws=(), inputs=None, planner_method="plan_read_probes", guard=
 
 
 class FakeCtx:
-    """The two RunContext members the tool uses: the guard and DNS resolution."""
+    """The RunContext members the tool uses: the guard, DNS resolution and the progress reporter."""
 
-    def __init__(self, guard=None):
+    def __init__(self, guard=None, progress=None):
+        from gva.core.progress import ProgressReporter
+
         self.guard = guard or FakeGuard()
         self.run_id = "run-test"
+        self.progress = progress or ProgressReporter(None, self.run_id)
 
     async def resolve(self, host):
         return ["10.0.0.5"]

@@ -21,8 +21,9 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from gva.core.evidence import DeterministicReport, DetFinding, Fact, Severity
+from gva.core.evidence import Coverage, DeterministicReport, DetFinding, Fact, Severity
 from gva.core.findings import Claim, FindingSet, VerificationStatus
+from gva.core.progress import ProgressReporter
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.errors import ConfigError, IntelUnavailable
 from gva.intel.cvss import CvssScorer, CvssVector
@@ -31,6 +32,7 @@ from gva.intel.feeds.kev import CVE_RE
 from gva.intel.ssvc import MissionWellbeing, SsvcDecision, SsvcInputs, SsvcTree
 from gva.intel.store import IntelStore
 from gva.scope import SafetyTier
+from gva.tools import coverage_words as words
 from gva.tools.scoring.rule_defaults import CWE_SHAPE, RuleScoring
 from gva.tools.scoring.rules import RuleDrafter
 
@@ -209,7 +211,15 @@ class ScoreTool(Tool[ScoreInput]):
         scoring = ctx.settings.scoring
         if scoring.rule_defaults is not None and not self._fixed_defaults:
             self.defaults = RuleScoring.load(scoring.rule_defaults)
+        progress = ctx.progress
         items, truncated = self._items(findings, inputs)
+        await progress.stage(
+            f"score: {len(items)} items to score, {len(inputs.cpes)} CPEs to match",
+            items=len(items),
+            cpes=len(inputs.cpes),
+        )
+        if truncated:
+            await progress.warning(f"score: only the first {MAX_ITEMS} items are scored; {truncated} were left out")
         if scoring.default_mission is not None:
             for item in items:
                 item.mission = item.mission or MissionWellbeing(scoring.default_mission)
@@ -227,9 +237,13 @@ class ScoreTool(Tool[ScoreInput]):
         except IntelUnavailable as exc:
             observation.intel_problem = str(exc)
             observation.records = {cve: self._unknown(cve, "no intel snapshot") for cve in self._all_cves(items)}
+            await progress.warning(f"score: no usable intel snapshot ({exc}); every CVE stays unknown")
         else:
+            await progress.stage(f"score: reading intel snapshot {Path(path).name}")
             try:
-                self._read_intel(store, observation, inputs.cpes, ctx.settings.intel_max_age_days)
+                await self._read_intel(
+                    store, observation, inputs.cpes, ctx.settings.intel_max_age_days, progress=progress
+                )
             finally:
                 store.close()
             observation.intel_db = str(path)
@@ -315,23 +329,61 @@ class ScoreTool(Tool[ScoreInput]):
     def _unknown(cve: str, why: str) -> CveRecord:
         return CveRecord(cve_id=cve, known=False, warnings=[f"{why}: unknown, requires lookup"])
 
-    def _read_intel(self, store: IntelStore, obs: ScoreObservation, cpes: list[str], max_age: int) -> None:
+    async def _read_intel(
+        self,
+        store: IntelStore,
+        obs: ScoreObservation,
+        cpes: list[str],
+        max_age: int,
+        *,
+        progress: ProgressReporter | None = None,
+    ) -> None:
+        progress = progress or ProgressReporter(None, "")
         service = EnrichmentService(store, max_age)
         obs.intel_available = True
         obs.stale_sources = service.stale_sources()
+        if obs.stale_sources:
+            await progress.warning("score: intel sources stale or missing: " + ", ".join(obs.stale_sources))
         snapshots = store.snapshots()
         if snapshots:
             oldest = min(snap.fetched_at for snap in snapshots.values())
             obs.intel_age_days = round(max((store.now() - oldest).total_seconds() / 86400, 0.0), 2)
+        all_cves = self._all_cves(obs.items)
         try:
-            obs.records = {cve: service.enrich(cve) for cve in self._all_cves(obs.items)}
+            records: dict[str, CveRecord] = {}
+            async with (
+                progress.task("findings", len(obs.items), "findings") as scored,
+                progress.task("intel lookups", len(all_cves), "CVEs") as lookups,
+            ):
+                # Each CVE is looked up once, item by item, so both counts move as the work does.
+                for item in obs.items:
+                    for cve in item.cves:
+                        if cve not in records:
+                            records[cve] = service.enrich(cve)
+                            await lookups.advance(item=cve)
+                    await scored.advance(item=self._label(item))
+                await lookups.done(f"{sum(r.known for r in records.values())} known")
+            obs.records = {cve: records[cve] for cve in all_cves}
             matcher = CpeMatcher(store)
-            obs.candidates = {cpe: matcher.match(cpe)[:MAX_CANDIDATES_PER_CPE] for cpe in cpes}
+            candidates: dict[str, list[CveCandidate]] = {}
+            async with progress.task("CPE matches", len(cpes), "CPEs") as matched:
+                for cpe in cpes:
+                    candidates[cpe] = matcher.match(cpe)[:MAX_CANDIDATES_PER_CPE]
+                    await matched.advance(item=cpe)
+            obs.candidates = candidates
         except Exception as exc:  # a damaged snapshot must read as "unknown", never crash the run
             obs.intel_available = False
             obs.intel_problem = f"intel snapshot could not be read ({type(exc).__name__})"
             obs.records = {cve: self._unknown(cve, "intel snapshot unreadable") for cve in self._all_cves(obs.items)}
             obs.candidates = {}
+            await progress.warning(f"score: {obs.intel_problem}; every CVE stays unknown")
+
+    @staticmethod
+    def _label(item: ScoredItem) -> str:
+        """What a progress line shows for an item: the tool and rule, or the CVE id; never a subject."""
+        if item.kind == "cve":
+            return item.subject
+        return f"{item.tool or 'finding'}:{item.rule_id or item.item_id}"
 
     # ---- analyse: pure scoring ------------------------------------------------------------------
 
@@ -365,7 +417,43 @@ class ScoreTool(Tool[ScoreInput]):
             self._score_item(item, obs, report)
         for number, (cpe, candidates) in enumerate(sorted(obs.candidates.items())):
             self._report_candidates(f"c{number}", cpe, candidates, report)
+        report.coverage = self.coverage(obs, report)
         return report
+
+    @staticmethod
+    def coverage(obs: ScoreObservation, report: DeterministicReport) -> Coverage:
+        """Findings and CVEs received, the tools they came from, intel lookups and how many were scored."""
+        findings = [i for i in obs.items if i.kind == "finding"]
+        cves = [i for i in obs.items if i.kind == "cve"]
+        sources: dict[str, int] = {}
+        for item in findings:
+            sources[item.tool or "unknown"] = sources.get(item.tool or "unknown", 0) + 1
+        all_cves = sorted({cve for item in obs.items for cve in item.cves})
+        known = sum(1 for cve in all_cves if (r := obs.records.get(cve)) is not None and r.known)
+        scored = sum(1 for f in report.findings if f.rule_id == ScoreTool.RULE_ID)
+        if obs.intel_available:
+            intel = f"local snapshot ({obs.intel_age_days} days old)" if obs.intel_age_days is not None else "local"
+            if obs.stale_sources:
+                intel += f"; stale or missing: {words.names(obs.stale_sources)}"
+        else:
+            intel = "not available; every CVE stays unknown"
+        items = [
+            words.item("findings received", words.count(len(findings) + obs.truncated)
+                       + (f" ({words.count(obs.truncated)} over the limit, not scored)" if obs.truncated else "")),
+            words.item("sources", words.mix(sources) if sources else "none"),
+            words.item("CVE ids given directly", words.count(len(cves))),
+            words.item("CPE strings matched", words.count(len(obs.candidates))),
+            words.item("intel", intel),
+            words.item("CVE lookups", f"{words.count(len(all_cves))} ({words.count(known)} known to the snapshot)"),
+            words.item("items scored", f"{words.count(scored)} of {words.count(len(obs.items))}"),
+        ]  # fmt: skip
+        summary = (
+            f"Received {words.plural(len(findings) + obs.truncated, 'finding')} from "
+            f"{words.plural(len(sources), 'tool')} and {words.plural(len(cves), 'CVE id')}; looked up "
+            f"{words.plural(len(all_cves), 'CVE')} ({words.count(known)} known) and scored {words.count(scored)}."
+        )
+        empty = None if obs.items or obs.candidates else "there was nothing to score"
+        return Coverage(summary=summary, items=items, empty_reason=empty)
 
     def _score_item(self, item: ScoredItem, obs: ScoreObservation, report: DeterministicReport) -> None:
         refs = ["intel:age"]

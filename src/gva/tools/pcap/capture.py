@@ -18,6 +18,7 @@ from collections import Counter
 from pathlib import Path
 from typing import IO, Any, ClassVar, NoReturn
 
+from gva.core.progress_thread import ThreadProgress
 from gva.errors import GVAError, ToolUnavailable
 from gva.tools.pcap.aggregates import CaptureAggregates, Conversation, DnsQueryStat, FanOut, PayloadSample
 from gva.tools.pcap.inputs import PcapInput
@@ -112,10 +113,13 @@ class CaptureReader:
     MAX_MACS_PER_IP = 16
     MAX_TRACKED_ADDRESSES = 1_000_000
     MAX_WARNINGS = 20
+    MAX_PACKET_WARNINGS = 5  # undecodable packets warned one by one; the rest are summed up at the end
     # Compared against parsed addresses only; nothing ever binds to these.
     UNSPECIFIED: ClassVar[frozenset[str]] = frozenset({"0.0.0.0", "::"})  # noqa: S104  (a lookup set, not a bind)
 
-    def __init__(self, inputs: PcapInput) -> None:
+    def __init__(self, inputs: PcapInput, *, progress: ThreadProgress | None = None) -> None:
+        # Progress shows the file name and counts; no address, port or payload goes out this way.
+        self.progress = progress or ThreadProgress()
         try:
             import scapy.all  # noqa: F401  # registers every layer and link type
         except ImportError as exc:
@@ -147,6 +151,9 @@ class CaptureReader:
 
         self._reset()
         path = self._check_path(self.inputs.path)
+        self.agg.file_name = self.inputs.path.name
+        self.agg.file_bytes = path.stat().st_size
+        self.progress.stage(f"pcap: reading {path.name}", file=path.name)
         try:
             stream = CaptureStream(path, self.inputs.max_bytes)
         except OSError as exc:
@@ -183,23 +190,33 @@ class CaptureReader:
     def _stream(self, reader: Any) -> None:
         index = 0
         iterator = iter(reader)
-        while True:
-            try:
-                pkt = next(iterator)
-            except StopIteration:
-                break
-            except Exception as exc:  # a damaged tail keeps what was read so far
-                self._truncate(f"capture damaged after packet {index}: {type(exc).__name__}")
-                break
-            if index >= self.inputs.max_packets:
-                self._truncate(f"max_packets ({self.inputs.max_packets}) reached; later packets are not counted")
-                break
-            index += 1
-            try:
-                self._fold(pkt, index)
-            except Exception:  # one odd packet is counted, not fatal
-                self._fold_errors += 1
-                self.agg.unparsed_packets += 1
+        with (
+            self.progress.task("packets", None, "packets") as packets,
+            self.progress.task("flows", None, "flows") as flows,
+        ):
+            while True:
+                try:
+                    pkt = next(iterator)
+                except StopIteration:
+                    break
+                except Exception as exc:  # a damaged tail keeps what was read so far
+                    self._truncate(f"capture damaged after packet {index}: {type(exc).__name__}")
+                    break
+                if index >= self.inputs.max_packets:
+                    self._truncate(f"max_packets ({self.inputs.max_packets}) reached; later packets are not counted")
+                    break
+                index += 1
+                try:
+                    self._fold(pkt, index)
+                except Exception as exc:  # one odd packet is counted, not fatal
+                    self._fold_errors += 1
+                    self.agg.unparsed_packets += 1
+                    if self._fold_errors <= self.MAX_PACKET_WARNINGS:
+                        self.progress.warning(f"pcap: packet {index} could not be decoded ({type(exc).__name__})")
+                packets.set(index)
+                flows.set(len(self._convs))
+            packets.done(f"{self.agg.unparsed_packets} undecodable" if self.agg.unparsed_packets else "")
+            flows.done(f"{self._overflow} packets past the flow cap" if self._overflow else "")
         self.agg.packets = index
 
     def _truncate(self, warning: str) -> None:
@@ -209,6 +226,7 @@ class CaptureReader:
     def _warn(self, warning: str) -> None:
         if len(self.agg.warnings) < self.MAX_WARNINGS and warning not in self.agg.warnings:
             self.agg.warnings.append(warning)
+            self.progress.warning(f"pcap: {warning}")
 
     def _fold(self, pkt: Any, frame: int) -> None:
         from scapy.layers.inet import ICMP, IP, TCP, UDP

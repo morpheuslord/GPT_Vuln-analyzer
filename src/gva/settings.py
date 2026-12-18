@@ -65,6 +65,54 @@ class ScoringSettings(BaseModel):
     rule_defaults: Path | None = None
 
 
+class ProgressMode(StrEnum):
+    """How the command line shows live progress.
+
+    ``auto`` draws live bars when stderr is a terminal and plain lines otherwise (CI logs,
+    pipes). ``bar`` and ``plain`` force one or the other; ``off`` shows nothing until the end.
+    """
+
+    AUTO = "auto"
+    BAR = "bar"
+    PLAIN = "plain"
+    OFF = "off"
+
+
+class ProgressSettings(BaseModel):
+    """Live progress output. Set in ``[settings.progress]`` or as ``GVA_PROGRESS__<NAME>``.
+
+    Command-line flags (``--progress``, ``--verbose``, ``--quiet``) beat these for one run.
+    """
+
+    mode: ProgressMode = ProgressMode.AUTO
+    # Show every event: each finding as it is found, every item a tool works on, debug logs.
+    verbose: bool = False
+    # In plain mode, the fewest seconds between two lines about the same task (0 prints all).
+    plain_interval: float = Field(default=2.0, ge=0.0)
+    # Fewest seconds between two progress events about the same task, so a fast loop over
+    # thousands of items does not flood the API stream or the terminal. Final counts always go out.
+    event_interval: float = Field(default=0.2, ge=0.0)
+    # Print each finding the moment it is confirmed, not only in the final table.
+    show_findings: bool = False
+    # Prefix every line with the seconds since the command started.
+    timestamps: bool = True
+
+
+class CoverageSettings(BaseModel):
+    """The "What was analysed" block after a run. Set in ``[settings.coverage]`` or as
+    ``GVA_COVERAGE__<NAME>``.
+
+    ``--coverage`` / ``--no-coverage`` beat ``show`` for one run, and ``--quiet`` hides it.
+    """
+
+    # Print what each tool read (objects, files, hosts, records, time range) after the findings.
+    show: bool = True
+    # How many short, redacted sample lines of the input to show (0 shows none unless -v).
+    sample_lines: int = Field(default=3, ge=0, le=5)
+    # Add a "What was analysed" section to Markdown, HTML, JSON and SARIF reports.
+    in_reports: bool = True
+
+
 class LegacyEnvSource(PydanticBaseSettingsSource):
     """Reads the names GVA 2.x used and maps them onto provider settings.
 
@@ -145,6 +193,8 @@ class Settings(BaseSettings):
     ollama: ProviderSettings = Field(default_factory=ProviderSettings)
     geo: GeoSettings = Field(default_factory=GeoSettings)
     scoring: ScoringSettings = Field(default_factory=ScoringSettings)
+    progress: ProgressSettings = Field(default_factory=ProgressSettings)
+    coverage: CoverageSettings = Field(default_factory=CoverageSettings)
 
     # None means auto: blind-reveal if any provider is usable, otherwise off.
     llm_mode: LLMMode | None = None

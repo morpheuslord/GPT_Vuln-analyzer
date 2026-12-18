@@ -65,7 +65,7 @@ gva tools                                   # what is available and what each to
 gva intel update                            # local CVE, KEV, EPSS and CWE snapshots (once)
 gva scan dns --target example.com           # one explicit target is an implicit scope
 gva scan tls --target example.com -o markdown
-gva run workflows/external-surface.yaml --scope scope.yaml --fail-on high
+gva run integrations/workflows/external-attack-surface.yaml -i domain=example.com --scope scope.yaml --fail-on high
 ```
 
 Add a model whenever you want the second opinion:

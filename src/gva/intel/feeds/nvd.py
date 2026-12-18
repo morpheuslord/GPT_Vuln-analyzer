@@ -21,7 +21,7 @@ from urllib.parse import urlencode
 import httpx
 
 from gva.errors import IntelUnavailable
-from gva.intel.feeds.base import FeedLoader, FeedRateLimited, FeedSource, Rows
+from gva.intel.feeds.base import FeedLoader, FeedRateLimited, FeedSource, Rows, move_to
 from gva.intel.feeds.kev import CVE_RE
 from gva.intel.store import IntelStore, Snapshot
 
@@ -153,12 +153,18 @@ class NvdLoader(FeedLoader):
     async def _page(self, params: dict[str, str]) -> bytes:
         headers = {"apiKey": self.api_key} if self.api_key else None
         url = f"{self.url}?{urlencode(params)}"
-        for wait in (*RETRY_WAITS, None):
+        for attempt, wait in enumerate((*RETRY_WAITS, None), start=1):
             try:
                 return await self.get(url, headers=headers)
             except FeedRateLimited:
                 if wait is None:
                     raise
+                await self.progress.stage(
+                    f"nvd: rate limited by the server, retrying in {wait:.0f}s (retry {attempt} of {len(RETRY_WAITS)})",
+                    source="nvd",
+                    wait_seconds=wait,
+                    retry=attempt,
+                )
                 await self.sleep(wait)
         raise IntelUnavailable("nvd: unreachable")  # pragma: no cover
 
@@ -182,6 +188,23 @@ class NvdLoader(FeedLoader):
         digest = hashlib.sha256()
         total = 0
         self.rejected = []
+        windows = self._windows(since, started)
+        if since is None:
+            await self.progress.stage("nvd: full download (no previous snapshot)", source="nvd")
+        else:
+            await self.progress.stage(
+                f"nvd: incremental update of CVEs changed since {since:%Y-%m-%d %H:%M} UTC"
+                f" ({len(windows)} date window{'s' if len(windows) != 1 else ''})",
+                source="nvd",
+                windows=len(windows),
+            )
+        if not self.api_key:
+            await self.progress.stage(
+                f"nvd: no API key, waiting {spacing:.0f}s between pages as NVD asks (set NVD_API_KEY to go faster)",
+                source="nvd",
+                wait_seconds=spacing,
+            )
+        pager = self.progress.task("nvd pages", unit="pages")
         try:
             with store.transaction():
                 if since is None:
@@ -189,8 +212,19 @@ class NvdLoader(FeedLoader):
                         store.conn.execute(f"DELETE FROM {table}")  # noqa: S608
                 first = True
                 pages = 0
-                for window in self._windows(since, started):
+                await pager.start()
+                for number, window in enumerate(windows, start=1):
+                    if len(windows) > 1:
+                        await self.progress.stage(
+                            f"nvd: date window {number}/{len(windows)}"
+                            f" ({window['lastModStartDate'][:10]} to {window['lastModEndDate'][:10]})",
+                            source="nvd",
+                            window=number,
+                            windows=len(windows),
+                        )
                     index = 0
+                    window_start = pages
+                    per_page = 0
                     while True:
                         if not first:
                             await self.sleep(spacing)
@@ -204,11 +238,24 @@ class NvdLoader(FeedLoader):
                         rows = self.parse_page(payload)
                         total += self._store_page(store, rows, upsert=since is not None)
                         info = json.loads(payload)
-                        index += len(info["vulnerabilities"])
-                        if not info["vulnerabilities"] or index >= int(info.get("totalResults", 0)):
+                        received = len(info["vulnerabilities"])
+                        index += received
+                        results = int(info.get("totalResults", 0))
+                        last_page = not received or index >= results
+                        per_page = per_page or received
+                        if number == len(windows):
+                            # Pages are only predictable inside the last window; earlier ones leave it open.
+                            # A page count that was guessed too low never claims the task finished early.
+                            seen = pages - window_start
+                            guess = math.ceil(results / per_page) if per_page else seen
+                            pager.total = window_start + max(guess, seen if last_page else seen + 1)
+                        await move_to(pager, pages, item=f"{min(index, results)} of {results} CVEs")
+                        if last_page:
                             break
                 if total == 0 and since is None:
                     raise IntelUnavailable("nvd: feed held no usable records; keeping previous data")
+                await pager.done(f"{total} CVEs loaded")
+                await self.progress.stage(f"nvd: {total} CVEs received, recording snapshot", source="nvd")
                 count = store.conn.execute("SELECT COUNT(*) FROM cve").fetchone()[0]
                 snap = Snapshot(
                     source="nvd",
@@ -223,6 +270,8 @@ class NvdLoader(FeedLoader):
             raise
         except Exception as exc:
             raise IntelUnavailable(f"nvd: update failed ({type(exc).__name__})") from exc
+        finally:
+            await pager.done("stopped")  # no-op after the successful done() above
         return snap
 
     def parse_page(self, payload: bytes) -> Rows:

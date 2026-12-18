@@ -126,6 +126,7 @@ export const RUN_WORKFLOW = "r-7f3a91c2";
 export const RUN_RUNNING = "r-2c81d0e4";
 export const RUN_LLM_OFF = "r-90bb1277";
 export const RUN_FAILED = "r-e5410c3b";
+export const RUN_DRY_INGEST = "r-41d0c7aa";
 
 export const RUNS: RunStatus[] = [
   {
@@ -169,6 +170,24 @@ export const RUNS: RunStatus[] = [
     exit_code: 0,
     errors: {},
     error: null,
+    coverage: [
+      {
+        tool: "nmap",
+        subject: "10.20.0.0/28",
+        finding_count: 3,
+        fallback: false,
+        coverage: {
+          summary: "Parsed nmap XML for 16 hosts: 4 up, 9 open ports",
+          items: [
+            { label: "hosts", value: "16 scanned, 4 up" },
+            { label: "ports", value: "9 open of 100 probed per host" },
+          ],
+          sample: [],
+          empty_reason: null,
+          stored: true,
+        },
+      },
+    ],
   },
   {
     run_id: RUN_FAILED,
@@ -183,6 +202,42 @@ export const RUNS: RunStatus[] = [
     exit_code: 2,
     errors: {},
     error: { code: "prompt_required", detail: "The S3 source needs an MFA code. Send mfa_token with the run." },
+  },
+  {
+    run_id: RUN_DRY_INGEST,
+    kind: "tool",
+    name: "ingest",
+    state: "succeeded",
+    created: "2026-12-14T09:12:40Z",
+    started: "2026-12-14T09:12:40Z",
+    finished: "2026-12-14T09:13:02Z",
+    finding_counts: {},
+    hypothesis_count: 0,
+    exit_code: 0,
+    errors: {},
+    error: null,
+    coverage: [
+      {
+        tool: "ingest",
+        subject: "s3://flow-logs/",
+        finding_count: 0,
+        fallback: false,
+        coverage: {
+          summary: "Read 50 S3 objects (12.3 MB): 48,210 VPC flow records",
+          items: [
+            { label: "objects read", value: "50 of 312" },
+            { label: "formats", value: "aws_vpc_flow (50)" },
+            { label: "time range", value: "2026-12-13 09:00 to 2026-12-14 09:00 UTC" },
+          ],
+          sample: [
+            "2 123456789010 eni-0a1 10.0.1.5 10.0.2.9 443 49152 6 10 840 ACCEPT OK",
+            '<img src=x onerror="alert(1)"> token=REDACTED',
+          ],
+          empty_reason: null,
+          stored: false,
+        },
+      },
+    ],
   },
 ];
 
@@ -483,6 +538,19 @@ export const DIFF: Record<"new" | "unchanged" | "resolved", Finding[]> = {
 };
 
 let seq = 0;
+/** The data of a `progress` event, as `gva.core.progress.ProgressReporter.update` sends it. */
+function progress(
+  task: string,
+  current: number,
+  total: number | null,
+  unit: string,
+  extra: { item?: string; done?: boolean } = {},
+): Record<string, unknown> {
+  const done = extra.done ?? (total !== null && current >= total);
+  const percent = total ? Math.round(Math.min(current / total, 1) * 1000) / 10 : done ? 100 : null;
+  return { task, current, total, unit, item: extra.item ?? null, done, percent };
+}
+
 function event(kind: RunEvent["kind"], extra: Partial<RunEvent> = {}): RunEvent {
   seq += 1;
   const second = String(seq % 60).padStart(2, "0");
@@ -496,12 +564,19 @@ function event(kind: RunEvent["kind"], extra: Partial<RunEvent> = {}): RunEvent 
 export const WORKFLOW_EVENTS: RunEvent[] = [
   event("run_started", { message: "external-attack-surface" }),
   event("step_started", { step_id: "subs", message: "subdomains" }),
-  event("stage", { step_id: "subs", data: { stage: "D" } }),
+  event("stage", { step_id: "subs", message: "subfinder: collecting", data: { stage: "D" } }),
+  event("stage", { step_id: "subs", message: "resolving example.com", data: { host: "example.com" } }),
+  event("progress", { step_id: "subs", data: progress("hosts", 0, 3, "hosts") }),
+  event("progress", { step_id: "subs", data: progress("hosts", 2, 3, "hosts", { item: "api.example.com" }) }),
+  event("progress", { step_id: "subs", data: progress("hosts", 3, 3, "hosts", { done: true }) }),
+  event("stage", { step_id: "subs", message: "subfinder: analysing what was collected" }),
   event("stage", { step_id: "subs", data: { stage: "Q" } }),
   event("stage", { step_id: "subs", provider: "claude", data: { stage: "B" } }),
   event("stage", { step_id: "subs", provider: "openai", data: { stage: "B" } }),
+  event("progress", { step_id: "subs", provider: "claude", data: progress("batches", 1, 2, "batches") }),
   event("stage", { step_id: "subs", provider: "claude", data: { stage: "R" } }),
   event("stage", { step_id: "subs", provider: "openai", data: { stage: "R" } }),
+  event("progress", { step_id: "subs", provider: "claude", data: progress("batches", 2, 2, "batches", { done: true }) }),
   event("stage", { step_id: "subs", provider: "claude", data: { stage: "V" } }),
   event("stage", { step_id: "subs", provider: "openai", data: { stage: "V" } }),
   event("provider_done", { step_id: "subs", provider: "claude" }),
@@ -511,6 +586,9 @@ export const WORKFLOW_EVENTS: RunEvent[] = [
   event("finding", { step_id: "subs", data: { finding: LEDGER[4] } }),
   event("step_started", { step_id: "tls", message: "tls" }),
   event("stage", { step_id: "tls", data: { stage: "D" } }),
+  event("stage", { step_id: "tls", message: "nvd: downloading", data: { source: "nvd" } }),
+  event("progress", { step_id: "tls", data: progress("nvd download", 524_288, null, "bytes", { item: "nvd" }) }),
+  event("progress", { step_id: "tls", data: progress("nvd download", 2_097_152, 2_097_152, "bytes", { done: true }) }),
   event("stage", { step_id: "tls", data: { stage: "Q" } }),
   event("stage", { step_id: "tls", provider: "claude", data: { stage: "B" } }),
   event("stage", { step_id: "tls", provider: "openai", data: { stage: "B" } }),

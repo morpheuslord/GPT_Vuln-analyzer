@@ -188,7 +188,7 @@ export class MockApi {
 
   private stream(runId: string, lastEventId: string | null) {
     if (!this.run(runId)) return this.error(404, "not_found", `No run with id ${runId}.`);
-    const history = runId === RUN_RUNNING ? WORKFLOW_EVENTS.slice(0, 8) : (this.events.get(runId) ?? []);
+    const history = runId === RUN_RUNNING ? WORKFLOW_EVENTS.slice(0, 14) : (this.events.get(runId) ?? []);
     const start = Math.max(0, Number(lastEventId ?? 0) || 0);
     const pause = this.options.eventDelayMs;
     const encoder = new TextEncoder();

@@ -23,6 +23,9 @@ variables:
   GVA_STATE_DIR: ".gva"
   GVA_REPORT_DIR: "gva-report"
   GVA_ALLOW_FINDINGS: "false" # "true" keeps the pipeline green when new findings are found
+  # Live progress in the job log (stderr). GVA reads these two itself, as [settings.progress].
+  GVA_PROGRESS__MODE: "auto"     # auto | bar | plain | off; auto prints plain lines, a job log is no terminal
+  GVA_PROGRESS__VERBOSE: "false" # "true" shows every host, feed or object and each finding as found
 
 .gva-base:
   image:

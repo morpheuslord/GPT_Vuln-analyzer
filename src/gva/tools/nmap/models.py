@@ -98,6 +98,16 @@ class HostResult(BaseModel):
     status: str = "up"
     os_matches: list[str] = []
     services: list[ServiceFinding] = []
+    # Ports nmap summarised instead of listing (``<extraports>``): state -> count, e.g. {"closed": 98}.
+    extra_ports: dict[str, int] = {}
+
+
+class ScanInfo(BaseModel):
+    """One ``<scaninfo>`` line: the scan type, the protocol and how many ports it covered."""
+
+    scan_type: str
+    protocol: str
+    services: int | None = None
 
 
 class ScanResult(BaseModel):
@@ -108,6 +118,11 @@ class ScanResult(BaseModel):
     args: str | None = None
     elapsed: float | None = None
     warnings: list[str] = []
+    scan_info: list[ScanInfo] = []
+    # From ``<runstats><hosts>``; None when the XML did not say.
+    hosts_up: int | None = None
+    hosts_down: int | None = None
+    hosts_total: int | None = None
 
 
 class CandidateCVE(BaseModel):

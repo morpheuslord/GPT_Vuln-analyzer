@@ -90,3 +90,46 @@ def test_status_marks_stale_and_missing(settings) -> None:  # type: ignore[no-un
     assert not rows["kev"].stale and rows["kev"].age_days == pytest.approx(1)
     assert rows["epss"].stale
     assert rows["nvd"].missing and not rows["nvd"].stale
+
+
+@respx.mock
+async def test_update_publishes_progress_events(settings, client) -> None:  # type: ignore[no-untyped-def]
+    from gva.core.run import EventBus, RunEvent
+
+    respx.get(KEV_URL).respond(200, content=(FIX / "kev.json").read_bytes())
+    respx.get(EPSS_URL).respond(500)
+    bus = EventBus()
+    events: list[RunEvent] = []
+    bus.subscribe(events.append)
+    report = await IntelUpdater(settings, client).update(["kev", "epss"], events=bus, run_id="intel-test")
+    assert not report.all_ok
+    assert all(e.run_id == "intel-test" for e in events)
+    assert events[0].kind == "run_started" and events[0].message == "intel update"
+    assert events[-1].kind == "run_finished" and events[-1].data == {"exit_code": 3}
+    sources = [e.data for e in events if e.kind == "progress" and e.data["task"] == "sources"]
+    assert (sources[0]["current"], sources[0]["total"], sources[0]["done"]) == (0, 2, False)
+    assert sources[-1]["done"] and sources[-1]["current"] == 2 and sources[-1]["unit"] == "sources"
+    assert sum(1 for s in sources if s["done"]) == 1
+    stages = [e.message for e in events if e.kind == "stage"]
+    assert stages[:2] == ["kev: updating (1/2)", "kev: downloading from www.cisa.gov"]
+    assert "kev: stored 2 records" in stages and "epss: updating (2/2)" in stages
+    kev_stages = [e for e in events if e.kind == "stage" and e.data.get("source") == "kev"]
+    assert len(kev_stages) >= 4
+    warnings = [e for e in events if e.kind == "warning"]
+    assert len(warnings) == 1 and warnings[0].message.startswith("epss: failed (") and "500" in warnings[0].message
+    assert warnings[0].data == {"source": "epss"}
+    downloads = [e.data for e in events if e.kind == "progress" and e.data["task"] == "kev download"]
+    assert downloads and downloads[-1]["done"]
+
+
+@respx.mock
+async def test_update_all_ok_finishes_with_exit_code_zero(settings, client) -> None:  # type: ignore[no-untyped-def]
+    from gva.core.run import EventBus, RunEvent
+
+    respx.get(KEV_URL).respond(200, content=(FIX / "kev.json").read_bytes())
+    bus = EventBus()
+    events: list[RunEvent] = []
+    bus.subscribe(events.append)
+    await IntelUpdater(settings, client).update(["kev"], events=bus)
+    assert events[-1].kind == "run_finished" and events[-1].data == {"exit_code": 0}
+    assert events[0].run_id.startswith("intel-") and not any(e.kind == "warning" for e in events)

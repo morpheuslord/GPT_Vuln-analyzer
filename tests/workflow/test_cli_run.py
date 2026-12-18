@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 
 from gva.core.findings import Finding
 from gva.errors import ConfigError, GVAError, ScopeViolation
-from gva.interfaces.cli.run import normalise_formats, parse_pairs, register
+from gva.interfaces.cli.run import coerce_list_inputs, normalise_formats, parse_pairs, register
 from tests.workflow.conftest import Rig
 from tests.workflow.fakes import ListerTool, ProbeTool
 
@@ -191,3 +191,13 @@ def test_without_output_flag_the_file_formats_are_used(rig: Rig, cli: Any) -> No
 )
 def test_normalise_formats(names: list[str], expected: list[str]) -> None:
     assert normalise_formats(names) == expected
+
+
+def test_list_input_from_text_is_split_or_read_as_json() -> None:
+    """pcap-batch's captures is a list; -i captures=a,b must reach for_each as a list."""
+    declared = {"captures": ["one.pcap"], "domain": "example.com"}
+    assert coerce_list_inputs(declared, {"captures": "a.pcap, b.pcap,"}) == {"captures": ["a.pcap", "b.pcap"]}
+    assert coerce_list_inputs(declared, {"captures": '["a,1.pcap"]'}) == {"captures": ["a,1.pcap"]}
+    assert coerce_list_inputs(declared, {"domain": "a,b"}) == {"domain": "a,b"}
+    with pytest.raises(ConfigError):
+        coerce_list_inputs(declared, {"captures": "[broken"})

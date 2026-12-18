@@ -22,12 +22,13 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from gva.core.evidence import DeterministicReport, DetFinding, Fact, Severity
+from gva.core.evidence import Coverage, DeterministicReport, DetFinding, Fact, Severity
 from gva.core.findings import Claim, Finding, FindingSet, ReconciliationState, VerificationStatus
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.errors import ConfigError
 from gva.intel.feeds.kev import CVE_RE
 from gva.scope import SafetyTier
+from gva.tools import coverage_words as words
 
 if TYPE_CHECKING:
     from gva.core.run import RunContext
@@ -215,25 +216,43 @@ class CorrelateTool(Tool[CorrelateInput]):
         findings = inputs.findings if inputs.findings is not None else ctx.findings_input
         if findings is None:
             raise ConfigError("correlate needs findings: use --findings FILE or --run ID.")
+        progress = ctx.progress
+        source = inputs.rules_file.name if inputs.rules_file is not None else "the shipped rules"
+        await progress.stage(f"correlate: loading correlation rules from {source}")
         rules = RuleBook.load(inputs.rules_file)
+        await progress.stage(
+            f"correlate: reading {len(findings.findings)} findings for {len(rules)} rules",
+            findings=len(findings.findings),
+            rules=len(rules),
+        )
         members: list[Member] = []
         skipped = 0
-        for finding in findings.findings:
-            if not finding.rule_id or finding.state in self.IGNORED_STATES:
-                skipped += 1
-                continue
-            members.append(
-                Member(
-                    fingerprint=finding.fingerprint[:64],
-                    tool=finding.tool[:64],
-                    subject=finding.subject[:2048],
-                    rule_id=finding.rule_id[:120],
-                    severity=finding.severity,
-                    cves=[c for c in finding.cves[:50] if CVE_RE.match(c)],
+        async with progress.task("findings", len(findings.findings), "findings") as task:
+            for finding in findings.findings:
+                # Tool and rule only: a subject can be a full URL, so it is never shown.
+                label = f"{finding.tool[:64]}:{(finding.rule_id or 'no rule')[:120]}"
+                if not finding.rule_id or finding.state in self.IGNORED_STATES:
+                    skipped += 1
+                    await task.advance(item=label)
+                    continue
+                members.append(
+                    Member(
+                        fingerprint=finding.fingerprint[:64],
+                        tool=finding.tool[:64],
+                        subject=finding.subject[:2048],
+                        rule_id=finding.rule_id[:120],
+                        severity=finding.severity,
+                        cves=[c for c in finding.cves[:50] if CVE_RE.match(c)],
+                    )
                 )
-            )
+                await task.advance(item=label)
+            await task.done(f"{len(members)} kept, {skipped} without a rule id or unverified")
         members = self._unique(members)  # sorted and deduplicated, so a cut never depends on input order
         truncated = max(len(members) - MAX_FINDINGS, 0)
+        if truncated:
+            await progress.warning(
+                f"correlate: only the first {MAX_FINDINGS} findings are correlated; {truncated} left out"
+            )
         data = CorrelationData(members=members[:MAX_FINDINGS], rules=rules, skipped=skipped, truncated=truncated)
         return RawObservation(
             tool=self.spec.name,
@@ -263,7 +282,41 @@ class CorrelateTool(Tool[CorrelateInput]):
                 matched = [m for m in index[(kind, key)] if rule.relevant(m.rule_id)]
                 if matched and rule.satisfied(matched):
                     self._link(rule, key, matched, report)
+        report.coverage = self.coverage(data, index, report)
         return report
+
+    @staticmethod
+    def coverage(
+        data: CorrelationData, index: dict[tuple[str, str], list[Member]], report: DeterministicReport
+    ) -> Coverage:
+        """Findings received, the tools they came from, join keys found, rules evaluated and links made."""
+        members = CorrelateTool._unique(data.members)
+        received = len(data.members) + data.skipped + data.truncated
+        sources: dict[str, int] = {}
+        for member in members:
+            sources[member.tool] = sources.get(member.tool, 0) + 1
+        keys: dict[str, int] = {}
+        for kind, _ in index:
+            keys[kind] = keys.get(kind, 0) + 1
+        linked = {ref.rsplit(":", 1)[-1] for f in report.findings for ref in f.fact_refs}
+        left_out = f"{words.count(data.skipped)} without a rule id or unverified"
+        left_out += f", {words.count(data.truncated)} over the limit"
+        links = f"{words.count(len(report.findings))} linking {words.plural(len(linked), 'finding')}"
+        items = [
+            words.item("findings received", words.count(received)),
+            words.item("sources", words.mix(sources) if sources else "none"),
+            words.item("findings correlated", f"{words.count(len(members))} ({left_out})"),
+            words.item("join keys found", words.mix(keys) if keys else "none"),
+            words.item("correlation rules evaluated", words.count(len(data.rules))),
+            words.item("links made", links),
+        ]
+        summary = (
+            f"Received {words.plural(received, 'finding')} from {words.plural(len(sources), 'tool')}; correlated "
+            f"{words.count(len(members))} with {words.plural(len(data.rules), 'rule')} and made "
+            f"{words.plural(len(report.findings), 'link')}."
+        )
+        empty = None if received else "no findings were given to correlate"
+        return Coverage(summary=summary, items=items, empty_reason=empty)
 
     @staticmethod
     def _unique(members: list[Member]) -> list[Member]:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import ipaddress
 import re
 from datetime import UTC, datetime
@@ -12,11 +13,13 @@ from pydantic_ai import Tool as AgentTool
 
 from gva.core.evidence import DeterministicReport
 from gva.core.findings import Claim, VerificationStatus
+from gva.core.progress import heartbeat, progress_of
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.errors import ConfigError
 from gva.intel.enrichment import CpeMatcher
 from gva.intel.lookup import IntelLookup, LocalIntel
 from gva.scope import SafetyTier, ScopeRules, Target
+from gva.tools.nmap.coverage import NmapCoverage
 from gva.tools.nmap.matcher import CandidateMatcher, CpeIndex
 from gva.tools.nmap.models import CandidateCVE, NmapInputs, ScanResult
 from gva.tools.nmap.parser import NmapXmlParser
@@ -73,20 +76,27 @@ class NmapTool(Tool[NmapInputs]):
         target = ctx.guard.check_target(inputs.target)
         ctx.guard.check_tier(profile.tier)
         plan = PortPlan(ctx.guard.check_port)
+        progress = progress_of(ctx)
         targets = await self._scan_targets(target, ctx)
 
         if inputs.xml_file is not None:
             for port in inputs.port_numbers():  # nothing is sent, but named ports must still be in scope
                 ctx.guard.check_port(port)
+            await progress.stage(f"nmap: reading recorded XML {inputs.xml_file.name}", file=inputs.xml_file.name)
             documents = [self._read_recorded(inputs.xml_file)]
         else:
             scan_args = plan.scan_args(profile, inputs.ports)
             use_sudo = self.runner.needs_sudo(profile)
-            documents = [
-                await self.runner.run(inputs, group, use_sudo=use_sudo, scan_args=scan_args)
-                for group in self._by_family(targets)
-            ]
+            documents = []
+            for group in self._by_family(targets):
+                documents.append(await self._run_group(inputs, profile, group, scan_args, use_sudo, ctx))
         scan = self.parser.parse_many(documents)  # refuses hostile XML before anything else sees it
+        open_ports = sum(1 for host in scan.hosts for svc in host.services if svc.state == "open")
+        await progress.stage(
+            f"nmap: {len(scan.hosts)} host(s) up, {open_ports} open port(s)",
+            hosts=len(scan.hosts),
+            open_ports=open_ports,
+        )
         return RawObservation(
             tool="nmap",
             subject=inputs.target,
@@ -94,6 +104,51 @@ class NmapTool(Tool[NmapInputs]):
             untrusted_strings=self._untrusted(scan),
             collected_at=datetime.now(UTC),
         )
+
+    async def _run_group(
+        self,
+        inputs: NmapInputs,
+        profile: NmapProfile,
+        group: list[str],
+        scan_args: list[str],
+        use_sudo: bool,
+        ctx: RunContext,
+    ) -> str:
+        """Run nmap over one address family, reporting each finished host and the time elapsed."""
+        progress = progress_of(ctx)
+        family = "IPv6" if NmapRunner.family(group) == 6 else "IPv4"
+        total = sum(ipaddress.ip_network(item, strict=False).num_addresses for item in group)
+        await progress.stage(
+            f"nmap: running profile {profile.number} ({profile.name}) on {total} {family} address(es)"
+            + (" with sudo" if use_sudo else ""),
+            profile=profile.number,
+            profile_name=profile.name,
+            family=family,
+            addresses=total,
+            args=" ".join(scan_args),
+            sudo=use_sudo,
+        )
+        hosts = progress.task(f"nmap hosts ({family})", total=total, unit="hosts")
+        await hosts.start()
+        try:
+            async with heartbeat(hosts):
+                if self._runner_reports_hosts():
+                    xml = await self.runner.run(inputs, group, use_sudo=use_sudo, scan_args=scan_args, hosts=hosts)
+                else:
+                    xml = await self.runner.run(inputs, group, use_sudo=use_sudo, scan_args=scan_args)
+        except BaseException:
+            await hosts.done("stopped")
+            raise
+        await hosts.done(f"{hosts.current} host(s) up")
+        return xml
+
+    def _runner_reports_hosts(self) -> bool:
+        """True when the runner's ``run`` takes ``hosts``; a stand-in runner may not."""
+        try:
+            params = inspect.signature(self.runner.run).parameters
+        except (TypeError, ValueError):
+            return False
+        return "hosts" in params or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
 
     def _use_local_intel(self, path: Path) -> None:
         """Match versions against the local snapshot; with no usable snapshot, candidates are skipped and said so."""
@@ -123,7 +178,12 @@ class NmapTool(Tool[NmapInputs]):
         literal = ScopeRules.parse_ip(host)
         if literal is not None:  # an IP, or a URL whose host is an IP literal: nothing to resolve
             return [str(literal)]
+        progress = progress_of(ctx)
+        await progress.stage(f"nmap: resolving {host}", host=host)
         addresses = list(dict.fromkeys(await ctx.resolve(host)))
+        await progress.stage(
+            f"nmap: {host} resolved to {len(addresses)} address(es)", host=host, addresses=len(addresses)
+        )
         if len(addresses) > limit:
             raise ConfigError(f"{host} resolved to {len(addresses)} addresses, above the scope limit of {limit}")
         return addresses
@@ -185,8 +245,16 @@ class NmapTool(Tool[NmapInputs]):
         flags = (scan.args or "").split()
         if "-O" not in flags and "-A" not in flags:
             skipped.append("os_detection")
+        targets = raw.data.get("targets") or [raw.subject]
+        coverage = NmapCoverage().build(scan, [str(t) for t in targets], raw.data.get("profile"))
         return DeterministicReport(
-            tool="nmap", subject=raw.subject, facts=facts, findings=findings, warnings=warnings, checks_skipped=skipped
+            tool="nmap",
+            subject=raw.subject,
+            facts=facts,
+            findings=findings,
+            warnings=warnings,
+            checks_skipped=skipped,
+            coverage=coverage,
         )
 
     # ---- LLM side ----------------------------------------------------------

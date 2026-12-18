@@ -8,9 +8,11 @@ from typing import Annotated
 
 import typer
 
+from gva.core.run import EventBus
 from gva.errors import ConfigError, ExitCode, GVAError
 from gva.intel.updater import IntelUpdater
 from gva.interfaces.cli.console import Console
+from gva.interfaces.cli.progress import ProgressOption, ProgressPrinter, VerboseOption
 from gva.settings import load_settings
 
 app = typer.Typer(
@@ -45,11 +47,24 @@ def update_command(
     source: Annotated[list[str] | None, typer.Option("--source", "-s", help="Source to update; repeatable.")] = None,
     url: Annotated[list[str] | None, typer.Option("--url", help="Override a source URL as NAME=URL (https).")] = None,
     quiet: Annotated[bool, typer.Option("--quiet", help="Only errors.")] = False,
+    no_color: Annotated[bool, typer.Option("--no-color", help="Plain output.")] = False,
+    progress: ProgressOption = None,
+    verbose: VerboseOption = False,
 ) -> None:
-    """Download the selected sources (all by default) into the local intel database."""
-    console = Console(quiet=quiet)
+    """Download the selected sources (all by default) into the local intel database.
+
+    Shows each source as it downloads (bytes so far), parses and stores, on stderr.
+    """
+    console = Console(no_color=no_color, quiet=quiet)
+    bus = EventBus()
     try:
-        report = asyncio.run(build_updater().update(source, parse_overrides(url)))
+        # Inside the try: loading settings can fail with a ConfigError, which exits 2.
+        updater = build_updater()
+        printer = ProgressPrinter.from_settings(
+            updater.settings, mode=progress, verbose=verbose, quiet=quiet, no_color=no_color
+        )
+        with printer.watch(bus):
+            report = asyncio.run(updater.update(source, parse_overrides(url), events=bus))
     except GVAError as exc:
         raise fail(console, exc) from exc
     for name, result in report.results.items():

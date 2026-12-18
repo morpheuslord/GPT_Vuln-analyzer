@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack, Fact
+from gva.core.evidence import Coverage, DeterministicReport, DetFinding, EvidencePack, Fact
+from gva.core.progress_thread import ThreadProgress
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.scope import SafetyTier
+from gva.tools import coverage_words as words
 from gva.tools.logs.checks import LogChecks
 from gva.tools.logs.collector import LogCollector, LogScan
 from gva.tools.logs.evidence import LogsEvidenceBuilder
@@ -58,9 +59,15 @@ class LogsTool(Tool[LogsInput]):
         suppression_file = inputs.suppression_file
         suppression_text = FalsePositiveList.read_user_file(suppression_file) if suppression_file else None
         fps = FalsePositiveList(user_text=suppression_text)  # a bad rule file fails here, before any reading
-        collector = LogCollector(inputs, datetime.now(UTC))
-        scan = await asyncio.to_thread(collector.run)
+        progress = ThreadProgress(ctx.progress)
+        collector = LogCollector(inputs, datetime.now(UTC), progress=progress)
+        scan = await progress.run(collector.run)
         self._cache = collector.cache
+        await ctx.progress.stage(
+            f"logs: scoring {len(scan.groups)} action groups from {scan.records} records",
+            groups=len(scan.groups),
+            records=scan.records,
+        )
         checks = LogChecks(scan, fps)
         untrusted: dict[str, str] = {}
         for group, _ in checks.ranked_groups()[: LogChecks.MAX_GROUP_FACTS]:
@@ -71,7 +78,11 @@ class LogsTool(Tool[LogsInput]):
         return RawObservation(
             tool="logs",
             subject=str(inputs.path.name or inputs.path),
-            data={"scan": scan.model_dump(mode="json"), "suppression_toml": suppression_text},
+            data={
+                "scan": scan.model_dump(mode="json"),
+                "suppression_toml": suppression_text,
+                "window_seconds": inputs.window_seconds,
+            },
             untrusted_strings={k: v for k, v in untrusted.items() if v},
             collected_at=datetime.now(UTC),
         )
@@ -79,11 +90,66 @@ class LogsTool(Tool[LogsInput]):
     def analyse(self, raw: RawObservation) -> DeterministicReport:
         scan = LogScan.model_validate(raw.data["scan"])
         fps = FalsePositiveList(user_text=raw.data["suppression_toml"])
-        facts, findings, warnings = LogChecks(scan, fps).run(raw.collected_at.date())
+        checks = LogChecks(scan, fps)
+        facts, findings, warnings = checks.run(raw.collected_at.date())
         skipped = ["whole-input aggregates (a read cap was reached)"] if not scan.complete else []
         return DeterministicReport(
-            tool="logs", subject=raw.subject, facts=facts, findings=findings, warnings=warnings, checks_skipped=skipped
+            tool="logs",
+            subject=raw.subject,
+            facts=facts,
+            findings=findings,
+            warnings=warnings,
+            checks_skipped=skipped,
+            coverage=self.coverage(scan, fps, raw.data.get("window_seconds")),
         )
+
+    @staticmethod
+    def coverage(scan: LogScan, fps: FalsePositiveList, window: int | None = None) -> Coverage:
+        """Files, lines, formats, time range, parse failures and the rules run; samples are redacted lines."""
+        labelled = sum(1 for t in scan.templates if t.category is not None)
+        formats = dict(scan.format_mix)
+        if scan.unrecognised:
+            formats["syslog"] = formats.get("syslog", 0) - scan.unrecognised
+            formats = {k: v for k, v in formats.items() if v > 0}
+            formats["unrecognised format"] = scan.unrecognised
+        time_range = words.time_range(scan.first_ts, scan.last_ts)
+        rules = [
+            f"template classifier ({words.count(labelled)} of {words.plural(len(scan.templates), 'template')} "
+            "labelled)",
+            "action grouping" + (f" ({window} s window)" if window else ""),
+            "severity policy",
+            f"false-positive list ({words.plural(len(fps.rules), 'rule')})",
+        ]
+        items = [
+            words.item("files read", f"{len(scan.files)}: {words.names(scan.files, 6)}"),
+            words.item("data read", words.size(scan.chars_read)),
+            words.item("lines read", words.count(scan.lines)),
+            words.item("records parsed", words.count(scan.records)),
+            words.item("formats", words.mix(formats)),
+            words.item("time range", time_range or "no timestamps found"),
+            words.item(
+                "parse failures",
+                f"{words.count(scan.malformed)} malformed"
+                + (f", {words.count(scan.truncated_lines)} cut short" if scan.truncated_lines else ""),
+            ),
+            words.item("action groups", words.count(len(scan.groups))),
+            words.item("detectors run", "; ".join(rules)),
+        ]
+        if not scan.complete:
+            items.append(words.item("read cap", "a cap was reached; later data was not read"))
+        summary = (
+            f"Read {words.plural(scan.lines, 'line')} ({words.size(scan.chars_read)}) from "
+            f"{words.plural(len(scan.files), 'file')}: {words.plural(scan.records, 'record')} "
+            f"({words.mix(formats, 4)})" + (f" from {time_range}" if time_range else "") + "."
+        )
+        if scan.records and scan.unrecognised == scan.records:
+            summary += " No line matched a supported format (syslog, Zeek, Suricata EVE)."
+        empty = None
+        if not scan.files:
+            empty = "no readable log file was found at the path"
+        elif not scan.records:
+            empty = "the files held no log lines"
+        return Coverage(summary=summary, items=items, sample=list(scan.samples), empty_reason=empty)
 
     def evidence_pack(
         self, report: DeterministicReport, raw: RawObservation, quarantine: Quarantine

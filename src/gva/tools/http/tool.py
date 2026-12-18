@@ -5,9 +5,11 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack, Severity
 from gva.core.findings import Claim, VerificationStatus
+from gva.core.progress import ProgressReporter, progress_of
 from gva.core.run import RunContext
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.intel.standards import Standards
@@ -15,6 +17,7 @@ from gva.llm.quarantine import Quarantine
 from gva.scope import SafetyTier
 from gva.tools.http.checks import BODY_SPAN, HttpChecker
 from gva.tools.http.cors import CorsProber, CorsResult
+from gva.tools.http.coverage import HttpCoverage
 from gva.tools.http.evidence import INSTRUCTIONS, HttpEvidenceBuilder
 from gva.tools.http.fetcher import FetchError, SafeFetcher
 from gva.tools.http.models import HttpInput, HttpResponseRecord
@@ -57,19 +60,36 @@ class HttpTool(Tool[HttpInput]):
         )
         data: dict[str, Any] = {"url": url, "check_hosts": inputs.check_jsonp_hosts, "error": None}
         untrusted: dict[str, str] = {}
+        progress = progress_of(ctx)
+        shown = self.display_url(url)
+        await progress.stage(f"http: fetching {shown}", url=shown)
         try:
             primary = await fetcher.fetch("GET", url)
         except FetchError as exc:
             data["error"] = str(exc)
+            await progress.warning(f"http: {shown} could not be fetched ({type(exc.__cause__ or exc).__name__})")
             return self._observation(url, data, untrusted)
+        await progress.stage(
+            f"http: {shown} answered {primary.status} after {len(primary.redirect_chain)} redirect(s)",
+            status=primary.status,
+            redirects=len(primary.redirect_chain),
+        )
         data["primary"] = primary.model_dump()
         if primary.body_excerpt:
             untrusted["http.body"] = primary.body_excerpt[:BODY_SPAN]
-        data["second"] = await self._second(fetcher, url, primary)
+        data["second"] = await self._second(fetcher, url, primary, progress)
         data["cors"] = None
         if inputs.cors_probes:
-            data["cors"] = (await CorsProber(fetcher).probe(url, inputs.extra_origins)).model_dump()
+            cors = await CorsProber(fetcher).probe(url, inputs.extra_origins, progress=progress)
+            data["cors"] = cors.model_dump()
         return self._observation(url, data, untrusted)
+
+    @staticmethod
+    def display_url(url: str) -> str:
+        """The URL as shown in progress: scheme, host and path only, so a query-string token never shows."""
+        parts = urlsplit(url)
+        netloc = parts.netloc.rsplit("@", 1)[-1]  # never show user:password@
+        return f"{parts.scheme}://{netloc}{parts.path or '/'}"
 
     @staticmethod
     def _rate(ctx: RunContext) -> float:
@@ -77,13 +97,18 @@ class HttpTool(Tool[HttpInput]):
         return float(ctx.guard.limits.requests_per_second)
 
     @staticmethod
-    async def _second(fetcher: SafeFetcher, url: str, primary: HttpResponseRecord) -> dict[str, Any] | None:
+    async def _second(
+        fetcher: SafeFetcher, url: str, primary: HttpResponseRecord, progress: ProgressReporter | None = None
+    ) -> dict[str, Any] | None:
         """A second GET only when the policy uses nonces, to detect a nonce that never changes."""
         if not any("nonce-" in value.lower() for value in primary.header_values("content-security-policy")):
             return None
+        progress = progress or ProgressReporter(None, "")
+        await progress.stage("http: second GET to check whether the CSP nonce changes")
         try:
             return (await fetcher.fetch("GET", url)).model_dump()
-        except FetchError:
+        except FetchError as exc:
+            await progress.warning(f"http: the second GET failed ({type(exc.__cause__ or exc).__name__})")
             return None
 
     @staticmethod
@@ -106,13 +131,16 @@ class HttpTool(Tool[HttpInput]):
                 [fid],
                 remediation="Check that the URL is reachable from this machine and that TLS validates.",
             )
+            out.cover(HttpCoverage().build(data))
             return out.build()
         primary = HttpResponseRecord.model_validate(data["primary"])
         second = HttpResponseRecord.model_validate(data["second"]) if data.get("second") else None
         cors = CorsResult.model_validate(data["cors"]) if data.get("cors") else None
-        return HttpChecker(raw.collected_at, self.standards, data.get("check_hosts", True)).check(
+        report = HttpChecker(raw.collected_at, self.standards, data.get("check_hosts", True)).check(
             raw.subject, primary, second, cors
         )
+        report.coverage = HttpCoverage().build(data)
+        return report
 
     def evidence_pack(
         self, report: DeterministicReport, raw: RawObservation, quarantine: Quarantine

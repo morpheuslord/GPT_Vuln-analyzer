@@ -1,5 +1,5 @@
 import type { GvaClient } from "./client";
-import type { RunEvent } from "./contract";
+import type { EventKind, RunEvent } from "./contract";
 
 export interface SseFrame {
   id?: string;
@@ -113,16 +113,19 @@ export interface StreamOptions {
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
 
-const KINDS = new Set([
-  "run_started",
-  "step_started",
-  "stage",
-  "provider_done",
-  "finding",
-  "warning",
-  "error",
-  "run_finished",
-]);
+// A record, not a list, so the compiler flags a kind added to the contract but not here.
+const KNOWN_KINDS: Record<EventKind, true> = {
+  run_started: true,
+  step_started: true,
+  stage: true,
+  progress: true,
+  provider_done: true,
+  finding: true,
+  warning: true,
+  error: true,
+  run_finished: true,
+};
+const KINDS: ReadonlySet<string> = new Set(Object.keys(KNOWN_KINDS));
 
 function defaultSleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {

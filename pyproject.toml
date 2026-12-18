@@ -139,5 +139,6 @@ testpaths = ["tests"]
 markers = [
     "network: tests that need real network access",
     "slow: slow tests",
+    "e2e: end-to-end tests that drive the real gva command against local targets (tests/e2e)",
 ]
 addopts = "-m 'not network'"

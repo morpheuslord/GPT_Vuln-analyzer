@@ -285,16 +285,38 @@ async def test_forced_format(monkeypatch: pytest.MonkeyPatch, settings: Settings
         await collect(settings, formats=["no_such_format"])
 
 
-async def test_dry_run_reads_little_and_stores_nothing(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
+async def test_preview_dry_run_reads_little_and_stores_nothing(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
+    use_source(monkeypatch, MemorySource({"a.json": SCENARIO, "b.json": SCENARIO}))
+    tool = IngestTool()
+    raw = await collect(settings, tool, dry_run=True, dry_run_detect=False, cursor="0")
+    obs = observation(raw)
+    assert obs.dry_run and obs.preview and obs.store_path is None and obs.hits == [] and obs.records == 0
+    assert obs.formats["cloudtrail"].objects == 2
+    assert obs.next_cursor == "0"
+    assert not (settings.data_dir / "ingest" / "runs").exists()
+    report = tool.analyse(raw)
+    assert report.findings == []
+    assert "format-only dry run" in report.coverage.summary and not report.coverage.stored
+    assert report.coverage.sample and SECRET_KEY_ID not in json.dumps(report.coverage.model_dump())
+
+
+async def test_dry_run_detects_but_keeps_nothing(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
     use_source(monkeypatch, MemorySource({"a.json": SCENARIO, "b.json": SCENARIO}))
     tool = IngestTool()
     raw = await collect(settings, tool, dry_run=True, cursor="0")
     obs = observation(raw)
-    assert obs.dry_run and obs.store_path is None and obs.hits == [] and obs.records == 0
-    assert obs.formats["cloudtrail"].objects == 2
-    assert obs.next_cursor == "0"
+    assert obs.dry_run and not obs.preview and obs.store_path is None
+    assert obs.records == 18 and obs.hits and obs.next_cursor == "0"
     assert not (settings.data_dir / "ingest" / "runs").exists()
-    assert tool.analyse(raw).findings == []
+    # The throwaway store is gone, and no baseline was started for the source.
+    assert {p.name for p in (settings.data_dir / "ingest").iterdir()} <= {"specs"}
+    assert any("a dry run does not create one" in check for check in obs.skipped_checks)
+    report = tool.analyse(raw)
+    assert {f.rule_id for f in report.findings} >= {"GVA-ING-002", NO_MFA_RULE}
+    assert report.coverage.stored is False and "dry run, nothing stored" in report.coverage.summary
+    assert tool.llm_tools(report, raw) == [] and tool.recheck(Claim.model_construct(), report, raw) is None
 
 
 async def test_empty_source(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
@@ -346,6 +368,128 @@ async def test_failed_automap_is_tried_once_per_structure(monkeypatch: pytest.Mo
     obs = observation(raw)
     assert len(obs.automap) == 1 and obs.automap[0].spec is None
     assert obs.formats["unknown"].objects == 2 and len(model.prompts) == settings.llm_max_retries + 1
+
+
+# -- progress ---------------------------------------------------------------------------------
+
+
+def watched(settings: Settings, **changes: Any) -> tuple[RunContext, list[RunEvent]]:
+    events: list[RunEvent] = []
+    ctx = make_ctx(settings, **changes)
+    ctx.events.subscribe(events.append)
+    return ctx, events
+
+
+def last(events: list[RunEvent], task: str) -> RunEvent:
+    found = [e for e in events if e.kind == "progress" and e.data["task"] == task]
+    assert found, f"no progress for {task}"
+    assert sum(1 for e in found if e.data["done"]) == 1 and found[-1].data["done"]
+    return found[-1]
+
+
+async def test_progress_counts_objects_bytes_records_and_detections(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
+    use_source(monkeypatch, MemorySource({"a.json": SCENARIO, "b.json": SCENARIO}))
+    ctx, events = watched(settings)
+    raw = await collect(settings, ctx=ctx)
+    obs = observation(raw)
+    # The old stage messages are still there.
+    assert any(e.kind == "stage" and e.message.startswith("Reading as ") for e in events)
+    listed = last(events, "objects listed")
+    assert listed.data["current"] == listed.data["total"] == 2 and listed.data["percent"] == 100.0
+    assert last(events, "objects read").data["current"] == 2
+    assert last(events, "bytes read").data["current"] == obs.bytes_read > 0
+    assert last(events, "records parsed").data["current"] == obs.records == 18
+    assert last(events, "records stored").data["current"] == obs.formats["cloudtrail"].records
+    detections = [e for e in events if e.kind == "progress" and e.data["task"] == "detections"]
+    assert detections[0].data["total"] == 4 and detections[-1].data["current"] == 4
+    assert {e.data["item"] for e in detections if e.data["item"]} <= {
+        "sigma rules",
+        "error bursts",
+        "logging gaps",
+        "first seen",
+    }
+    items = {e.data["item"] for e in events if e.kind == "progress" and e.data["task"].startswith("objects")}
+    assert items - {None} <= {"a.json", "b.json"}
+    # Progress carries keys and counts only, never what the logs hold.
+    published = json.dumps([e.model_dump(mode="json") for e in events])
+    assert SECRET_KEY_ID not in published and "ConsoleLogin" not in published
+    assert not any(e.kind == "progress" and e.data["task"] == "automap" for e in events)
+
+
+async def test_listing_cut_short_leaves_the_total_open(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
+    use_source(monkeypatch, MemorySource({key: SCENARIO for key in ("a.json", "b.json", "c.json", "d.json")}))
+    ctx, events = watched(settings)
+    raw = await collect(settings, ctx=ctx, limits=ReadLimits(max_objects=2), count_unread=0)
+    listed = last(events, "objects listed")
+    assert listed.data["total"] is None and listed.data["current"] == 3
+    assert last(events, "objects read").data["current"] == 2
+    obs = observation(raw)
+    assert obs.objects_unread == 1 and not obs.unread_counted_all
+
+
+async def test_listing_goes_on_to_count_what_was_left(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
+    use_source(monkeypatch, MemorySource({key: SCENARIO for key in ("a.json", "b.json", "c.json", "d.json")}))
+    ctx, events = watched(settings)
+    raw = await collect(settings, ctx=ctx, limits=ReadLimits(max_objects=2))
+    listed = last(events, "objects listed")
+    assert listed.data["total"] == listed.data["current"] == 4
+    obs = observation(raw)
+    assert obs.objects_read == 2 and obs.objects_unread == 2 and obs.unread_counted_all
+    assert obs.next_cursor == "b.json"  # counting never moves the cursor
+    coverage = IngestTool().analyse(raw).coverage
+    values = {item.label: item.value for item in coverage.items}
+    assert values["files read"] == "2 of 4"
+    assert values["files not read"] == "not read: over the max-objects limit (2): 2"
+
+
+async def test_dry_run_progress_stores_nothing(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
+    use_source(monkeypatch, MemorySource({"a.json": SCENARIO}))
+    ctx, events = watched(settings)
+    await collect(settings, ctx=ctx, dry_run=True)
+    stored = last(events, "records stored")
+    assert stored.data["current"] == 0 and stored.message == "dry run: nothing stored"
+    assert last(events, "records parsed").data["current"] == 9
+    assert last(events, "detections").data["current"] == 4
+    await collect(settings, ctx=ctx, dry_run=True, dry_run_detect=False)
+    assert last(events, "detections")  # only the first run's detections
+
+
+async def test_automap_calls_are_counted(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
+    from test_ingest_automap import ScriptedModel, good_spec
+
+    audit = (FIXTURES / "unknown/audit.json").read_bytes()
+    use_source(monkeypatch, MemorySource({"a/audit.json": audit, "b/audit.json": audit}))
+    ctx, events = watched(settings, llm_mode=LLMMode.SEEDED, providers=["local"])
+    await collect(settings, IngestTool(agent_builder=ScriptedModel([good_spec()]).build), ctx)
+    calls = [e for e in events if e.kind == "progress" and e.data["task"] == "automap"]
+    advanced = [e for e in calls if e.data["item"]]
+    assert [e.data["item"] for e in advanced] == ["a/audit.json"]  # the second object reuses the spec
+    assert advanced[0].message == "mapped as audit_app (1 model call)"
+    assert calls[-1].data["done"] and calls[-1].data["current"] == 1
+
+
+async def test_failed_automap_progress_names_no_error_text(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
+    from test_ingest_automap import ScriptedModel, good_spec
+
+    model = ScriptedModel([good_spec(name="cloudtrail")] * 10)
+    audit = (FIXTURES / "unknown/audit.json").read_bytes()
+    use_source(monkeypatch, MemorySource({"a.json": audit}))
+    ctx, events = watched(settings, llm_mode=LLMMode.SEEDED, providers=["local"])
+    await collect(settings, IngestTool(agent_builder=model.build), ctx)
+    attempts = settings.llm_max_retries + 1
+    advanced = [e for e in events if e.kind == "progress" and e.data["task"] == "automap" and e.data["item"]]
+    assert [e.message for e in advanced] == [f"not mapped ({attempts} model calls); stored raw"]
+
+
+async def test_progress_never_carries_the_mfa_code(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
+    monkeypatch.setattr("gva.ingest.tool.source_for", lambda *a, **k: MemorySource({"a.json": SCENARIO}))
+    ctx, events = watched(settings)
+    inputs = IngestInput(uri="s3://bucket/prefix/", mfa_token=SecretStr("481516"), role_arn="arn:aws:iam::1:role/r")
+    await IngestTool().collect(inputs, ctx)
+    published = json.dumps([e.model_dump(mode="json") for e in events])
+    assert "481516" not in published and "role/r" not in published
 
 
 # -- secrets and hostile inputs ------------------------------------------------------------------

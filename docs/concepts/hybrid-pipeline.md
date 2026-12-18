@@ -30,8 +30,7 @@ flowchart LR
 
 A model shown a deterministic verdict tends to agree with it, and its explanation rarely admits that it did.
 A model allowed to override a strong detector makes more errors than it fixes. So the model gets the **facts**
-freely (is port 443 open, what does the `Server` header say) and sees the **verdicts** only after it has committed to its own claims. The
-evidence is summarised in the [research summary](../research.md).
+freely (is port 443 open, what does the `Server` header say) and sees the **verdicts** only after it has committed to its own claims.
 
 The mode is a setting, so you can measure the effect yourself ([evaluation](../evaluation.md)):
 

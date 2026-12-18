@@ -98,6 +98,18 @@ describe("SettingsView", () => {
     expect(window.localStorage.getItem("gva.shortcuts.single")).toBe("off");
   });
 
+  it("remembers the live progress choices in this browser", async () => {
+    const { user } = renderRoute("/settings");
+    const log = screen.getByRole("checkbox", { name: "Show the activity log" });
+    const verbose = screen.getByRole("checkbox", { name: "Show every detail" });
+    expect(log).toBeChecked();
+    expect(verbose).not.toBeChecked();
+    await user.click(log);
+    await user.click(verbose);
+    expect(window.localStorage.getItem("gva.progress.activity")).toBe("off");
+    expect(window.localStorage.getItem("gva.progress.verbose")).toBe("on");
+  });
+
   it("has no axe violations", async () => {
     window.sessionStorage.setItem("gva.token", TOKEN);
     const { container } = renderRoute("/settings");

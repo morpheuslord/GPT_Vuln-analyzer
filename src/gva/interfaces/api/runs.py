@@ -22,6 +22,7 @@ from gva.interfaces.api.auth import ApiError
 from gva.interfaces.api.events import EventHub
 from gva.interfaces.api.schemas import (
     ErrorBody,
+    ReportCoverage,
     RunAccepted,
     RunOptions,
     RunState,
@@ -29,7 +30,7 @@ from gva.interfaces.api.schemas import (
     ScanRequest,
     WorkflowRunRequest,
 )
-from gva.scope import Scope, ScopeGuard
+from gva.scope import SafetyTier, Scope, ScopeGuard, Target
 from gva.workflow.schema import Workflow
 
 if TYPE_CHECKING:
@@ -93,6 +94,36 @@ class ErrorMapper:
         return ErrorBody(code=code, detail=detail)
 
 
+def report_coverage(result: RunResult, samples: int, secrets_: tuple[str, ...] = ()) -> list[ReportCoverage]:
+    """What each tool analysed, cleaned for clients and with any run secret blanked out."""
+    from gva.report import coverage as cov
+
+    shown: list[ReportCoverage] = []
+    for view in cov.views(result):
+        data = cov.cleaned(view.coverage, samples)
+        if secrets_:
+            data = data.model_copy(
+                update={
+                    "summary": ErrorMapper.clean(data.summary, secrets_),
+                    "items": [
+                        item.model_copy(update={"value": ErrorMapper.clean(item.value, secrets_)})
+                        for item in data.items
+                    ],
+                    "sample": [ErrorMapper.clean(line, secrets_) for line in data.sample],
+                }
+            )
+        shown.append(
+            ReportCoverage(
+                tool=ErrorMapper.clean(view.tool, secrets_),
+                subject=ErrorMapper.clean(view.subject, secrets_),
+                finding_count=view.finding_count,
+                fallback=view.fallback,
+                coverage=data,
+            )
+        )
+    return shown
+
+
 @dataclass
 class RunRecord:
     """Everything the API remembers about one run."""
@@ -111,6 +142,7 @@ class RunRecord:
     error: ErrorBody | None = None
     exit_code: int | None = None
     task: asyncio.Task[None] | None = None
+    coverage: list[ReportCoverage] = field(default_factory=list)
 
     @property
     def active(self) -> bool:
@@ -136,6 +168,7 @@ class RunRecord:
             exit_code=self.exit_code,
             errors=self.errors,
             error=self.error,
+            coverage=self.coverage,
         )
 
 
@@ -218,11 +251,21 @@ class RunManager:
             self._file_root.check(request.tool, validated)
         except ConfigError as exc:
             raise ApiError(400, "config_error", str(exc)) from None
-        scope = request.scope if request.scope is not None else Scope.single_target(self._single_target(request.target))
+        # A passive tool's file or token input is not a host: it needs no scope and is not checked as one.
+        target = request.target
+        passive = tool.spec.tier is SafetyTier.PASSIVE
+        if passive and (target is None or not Target.is_network_target(target)):
+            target = None
+        if request.scope is not None:
+            scope = request.scope
+        elif passive and target is None:
+            scope = Scope.passive_only()
+        else:
+            scope = Scope.single_target(self._single_target(target))
         guard = self._guard_factory(scope, request.allow_intrusive)
         guard.check_tier(tool.spec.tier)
-        if request.target is not None:
-            guard.check_target(request.target)
+        if target is not None:
+            guard.check_target(target)
         if (request.findings is not None or request.findings_run_id is not None) and not tool.spec.consumes_findings:
             raise ApiError(422, "validation_error", f"tool {request.tool!r} does not take findings")
         findings_input = await self._findings_input(request)
@@ -389,6 +432,8 @@ class RunManager:
             record.findings = list(result.ledger.findings)
             record.hypotheses = list(result.ledger.hypotheses)
             record.errors = {k: ErrorMapper.clean(v, secrets_) for k, v in result.errors.items()}
+            samples = int(getattr(getattr(self.settings, "coverage", None), "sample_lines", 3))
+            record.coverage = report_coverage(result, samples, secrets_)
             record.state, record.exit_code = "succeeded", 0
         except asyncio.CancelledError:
             self._mark_cancelled(record)

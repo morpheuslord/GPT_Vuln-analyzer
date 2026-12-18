@@ -7,12 +7,15 @@ import { useRun, useRunFindings } from "@/api/queries";
 import { ErrorNote, Note } from "@/components/Notice";
 import { PageHeader } from "@/components/PageHeader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CoverageText } from "@/domain/coverage";
 import { LedgerView } from "@/domain/ledger";
 import { Timestamp } from "@/lib/time";
 
+import { CoveragePanel } from "./CoveragePanel";
 import { DisagreementsPanel } from "./DisagreementsPanel";
 import { HypothesesPanel } from "./HypothesesPanel";
 import { LedgerPanel } from "./LedgerPanel";
+import { LiveProgress } from "./LiveProgress";
 import { ProgressMatrix } from "./ProgressMatrix";
 import { useRunProgress } from "./useRunProgress";
 
@@ -42,7 +45,7 @@ function split(items: readonly Finding[], hypotheses: readonly Finding[]): { led
 const linkClass = "text-pencil underline underline-offset-[3px]";
 
 /**
- * One run: its header, the live progress matrix, and the ledger, hypotheses and
+ * One run: its header, the live progress matrix and task bars, and the ledger, hypotheses and
  * disagreements. While the run is going the ledger fills from `finding` events (the
  * findings endpoint answers 409 until it is over); afterwards it comes from the API.
  */
@@ -101,6 +104,8 @@ export function RunView() {
   const status = run.data;
   const providerRows = progress.rows().length - 1;
   const errors = Object.entries(status?.errors ?? {});
+  const coverage = finished ? (status?.coverage ?? []) : [];
+  const noFindings = finished && storedData !== undefined && lists.ledger.length === 0;
   // No provider row in the stream, and no stored finding carries a model view: nothing was asked.
   const modelOff =
     finished &&
@@ -137,6 +142,7 @@ export function RunView() {
       ) : null}
 
       <ProgressMatrix progress={progress} runFinished={finished} />
+      <LiveProgress progress={progress} runFinished={finished} />
       {modelOff ? (
         <p className="mt-2 text-graphite">Model analysis was off for this run.</p>
       ) : null}
@@ -153,6 +159,8 @@ export function RunView() {
           </ul>
         </section>
       ) : null}
+
+      <CoveragePanel coverage={coverage} noFindings={noFindings} />
 
       {stored.error && !notReadyYet ? <ErrorNote className="mt-6" error={stored.error} /> : null}
       {storedData?.truncated ? <p className="mt-6 text-sm text-graphite">Showing the first 20 000 findings.</p> : null}
@@ -181,7 +189,19 @@ export function RunView() {
             idPrefix="ledger"
             empty={
               <Note title={finished ? "No findings." : "No findings yet."}>
-                {finished ? "No rule or verified model claim raised anything in this run." : "Findings appear here as the run reports them."}
+                {finished && coverage.length ? (
+                  <ul className="grid gap-0.5">
+                    {coverage.map((report, index) => (
+                      <li key={`${report.tool}-${index}`}>
+                        <bdi>{new CoverageText(report).noFindings()}</bdi>
+                      </li>
+                    ))}
+                  </ul>
+                ) : finished ? (
+                  "No rule or verified model claim raised anything in this run."
+                ) : (
+                  "Findings appear here as the run reports them."
+                )}
               </Note>
             }
           />

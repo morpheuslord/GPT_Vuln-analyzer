@@ -15,11 +15,13 @@ import httpx
 
 from gva.core.evidence import DeterministicReport, DetFinding, Fact, Severity
 from gva.core.findings import Claim, VerificationStatus
+from gva.core.progress import ProgressReporter, ProgressTask, progress_of
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.errors import ConfigError
 from gva.scope import SafetyTier, ScopeRules
 from gva.tools.geo.classify import RangeClassifier
 from gva.tools.geo.consensus import GeoConsensus
+from gva.tools.geo.coverage import GeoCoverage
 from gva.tools.geo.models import AsnInfo, GeoInputs, GeoReading, GeoVerdict
 from gva.tools.geo.network_info import NetworkInfoClient
 from gva.tools.geo.providers import GeoProvider, GeoSourceError
@@ -74,32 +76,50 @@ class GeoTool(Tool[GeoInputs]):
         Several targets can name the same address (a host name and its IP, or two names on one
         server); the address is looked up once and keeps every name that led to it.
         """
+        progress = progress_of(ctx)
         names_by_ip: dict[str, list[str]] = {}
-        for name in inputs.targets:
-            target = ctx.guard.check_target(name)
-            if target.kind == "cidr":
-                raise ConfigError(f"geo takes addresses or host names, not the range {name}")
-            literal = ScopeRules.parse_ip(target.host or target.value)
-            ips = [str(literal)] if literal is not None else await ctx.resolve(target.host or target.value)
-            for ip in ips:
-                names = names_by_ip.setdefault(str(ipaddress.ip_address(ip)), [])
-                if name not in names:
-                    names.append(name)
+        await progress.stage(
+            f"geo: checking and resolving {len(inputs.targets)} target(s)", targets=len(inputs.targets)
+        )
+        async with progress.task("targets resolved", total=len(inputs.targets), unit="targets") as resolved:
+            for name in inputs.targets:
+                target = ctx.guard.check_target(name)
+                if target.kind == "cidr":
+                    raise ConfigError(f"geo takes addresses or host names, not the range {name}")
+                literal = ScopeRules.parse_ip(target.host or target.value)
+                ips = [str(literal)] if literal is not None else await ctx.resolve(target.host or target.value)
+                for ip in ips:
+                    names = names_by_ip.setdefault(str(ipaddress.ip_address(ip)), [])
+                    if name not in names:
+                        names.append(name)
+                await resolved.advance(item=name)
 
         providers = self.providers if self.providers is not None else GeoProvider.available(ctx.settings.geo)
+        public = [ip for ip in names_by_ip if not self.classifier.special_use(ipaddress.ip_address(ip))]
+        await progress.stage(
+            f"geo: asking {len(providers)} source(s) ({', '.join(p.name for p in providers) or 'none'}) about "
+            f"{len(public)} public address(es) of {len(names_by_ip)}",
+            providers=[p.name for p in providers],
+            addresses=len(names_by_ip),
+            public=len(public),
+        )
         semaphore = asyncio.Semaphore(inputs.max_concurrency)
-        async with httpx.AsyncClient() as client:
+        addresses = progress.task("addresses", total=len(names_by_ip), unit="addresses")
+        lookups = progress.task("provider lookups", total=len(public) * len(providers), unit="lookups")
+        async with addresses, lookups, httpx.AsyncClient() as client:
             network = NetworkInfoClient(client)
 
             async def one(ip: str, names: list[str]) -> dict[str, Any]:
                 async with semaphore:
-                    return await self._entry(ip, names, providers, client, network)
+                    entry = await self._entry(ip, names, providers, client, network, progress=progress, lookups=lookups)
+                await addresses.advance(item=ip)
+                return entry
 
             entries = await asyncio.gather(*(one(ip, names) for ip, names in names_by_ip.items()))
         return RawObservation(
             tool="geo",
             subject=", ".join(inputs.targets)[:200],
-            data={"entries": list(entries)},
+            data={"entries": list(entries), "providers": [p.name for p in providers]},
             untrusted_strings={k: v for e in entries for k, v in e["untrusted"].items()},
             collected_at=datetime.now(UTC),
         )
@@ -111,7 +131,11 @@ class GeoTool(Tool[GeoInputs]):
         providers: list[GeoProvider],
         client: httpx.AsyncClient,
         network: NetworkInfoClient,
+        *,
+        progress: ProgressReporter | None = None,
+        lookups: ProgressTask | None = None,
     ) -> dict[str, Any]:
+        progress = progress or ProgressReporter(None, "")
         entry: dict[str, Any] = {
             "ip": ip, "names": names, "readings": [], "errors": [], "asn": AsnInfo().model_dump(),
             "rdns": None, "flags": [], "untrusted": {},
@@ -120,16 +144,27 @@ class GeoTool(Tool[GeoInputs]):
         if special:  # private and reserved addresses never leave the machine
             entry["flags"] = special
             return entry
-        results = await asyncio.gather(*(p.lookup(ip, client) for p in providers), return_exceptions=True)
+
+        async def ask(provider: GeoProvider) -> GeoReading:
+            try:
+                return await provider.lookup(ip, client)
+            finally:
+                if lookups is not None:
+                    await lookups.advance(item=f"{provider.name}: {ip}")
+
+        results = await asyncio.gather(*(ask(p) for p in providers), return_exceptions=True)
         for result in results:
             if isinstance(result, GeoReading):
                 entry["readings"].append(result.model_dump())
             elif isinstance(result, GeoSourceError):
                 entry["errors"].append(str(result))
+                await progress.warning(f"geo: {result} for {ip}", source=result.source, ip=ip)
             elif isinstance(result, BaseException):
                 raise result
         hint = next((r["asn"] for r in entry["readings"] if r["asn"]), None)
         info = await network.lookup(ip, hint)
+        for warning in info.warnings:
+            await progress.warning(f"geo: {warning} for {ip}", ip=ip)
         entry["asn"] = info.model_dump()
         entry["rdns"] = await self.reverse(ip)
         entry["flags"] = self.classifier.classify(ip, info, entry["rdns"])
@@ -161,6 +196,7 @@ class GeoTool(Tool[GeoInputs]):
         facts: list[Fact] = []
         findings: list[DetFinding] = []
         warnings: list[str] = []
+        verdicts: dict[str, dict[str, Any]] = {}
         for entry in raw.data["entries"]:
             ip = entry["ip"]
             readings: list[GeoReading] = []
@@ -199,9 +235,17 @@ class GeoTool(Tool[GeoInputs]):
                 facts.append(Fact(fact_id=fid, kind="range_flag", subject=ip, value=flag, source="gva"))
             verdict_id = f"geo:{ip}:verdict"
             verdict_value = verdict.model_dump(mode="json")
+            verdicts[ip] = verdict_value
             facts.append(Fact(fact_id=verdict_id, kind="geo_verdict", subject=ip, source="gva", value=verdict_value))
             findings += self._findings(ip, verdict, verdict_id, flag_refs)
-        return DeterministicReport(tool="geo", subject=raw.subject, facts=facts, findings=findings, warnings=warnings)
+        return DeterministicReport(
+            tool="geo",
+            subject=raw.subject,
+            facts=facts,
+            findings=findings,
+            warnings=warnings,
+            coverage=GeoCoverage().build(raw.data, verdicts),
+        )
 
     def _findings(self, ip: str, verdict: GeoVerdict, verdict_id: str, flag_refs: list[str]) -> list[DetFinding]:
         def make(rule: str, title: str, refs: list[str], description: str) -> DetFinding:

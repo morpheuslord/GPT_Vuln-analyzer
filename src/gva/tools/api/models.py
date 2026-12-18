@@ -11,10 +11,12 @@ import re
 from pathlib import Path
 from typing import Any, ClassVar, Literal
 
+import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 LABEL_PATTERN = re.compile(r"^[a-z0-9_-]{1,32}$")
 ENV_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
+MAX_LIST_TEXT = 64 * 1024  # a list given as text on the command line
 
 
 class Identity(BaseModel):
@@ -73,6 +75,24 @@ class ApiInputs(BaseModel):
     version_prefixes: list[str] = Field(default_factory=list)
     extra_deny_paths: list[str] = Field(default_factory=list)
 
+    @field_validator("identities", "version_prefixes", "extra_deny_paths", mode="before")
+    @classmethod
+    def _list_from_text(cls, value: Any) -> Any:
+        """Accept the text the CLI hands over (``-i identities=[...]``): a JSON or YAML flow list, or for the
+        plain string lists a comma-separated value. Anything already a list is left alone."""
+        if not isinstance(value, str):
+            return value
+        text = value.strip()
+        if len(text) > MAX_LIST_TEXT:
+            raise ValueError("list value is too long")
+        if text.startswith(("[", "{")):
+            try:
+                loaded = yaml.safe_load(text)
+            except yaml.YAMLError:
+                raise ValueError("not a valid JSON or YAML list") from None
+            return [loaded] if isinstance(loaded, dict) else loaded
+        return [part.strip() for part in text.split(",") if part.strip()]
+
     @field_validator("version_prefixes")
     @classmethod
     def _prefixes_are_clean(cls, value: list[str]) -> list[str]:
@@ -120,6 +140,7 @@ class ApiSpec(BaseModel):
     """A parsed API description."""
 
     kind: Literal["openapi", "graphql"] = "openapi"
+    version: str = ""  # the document's own "openapi" or "swagger" value, e.g. "3.0.3"
     servers: list[str] = Field(default_factory=list)
     operations: list[Operation] = Field(default_factory=list)
     security_schemes: list[str] = Field(default_factory=list)

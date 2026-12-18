@@ -45,6 +45,13 @@ class SubdomainObservation(BaseModel):
     dangling_ns: list[DanglingNs] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     skipped: list[str] = Field(default_factory=list)
+    # For the coverage record: names each source offered, how each resolution ended, and the
+    # takeover pass (hosts checked, hosts fetched over HTTP, hosts that did not answer).
+    source_counts: dict[str, int] = Field(default_factory=dict)
+    resolve_counts: dict[str, int] = Field(default_factory=dict)
+    takeover_checked: int = 0
+    takeover_probed: int = 0
+    takeover_unreachable: int = 0
 
     def untrusted(self) -> dict[str, str]:
         """HTTP body excerpts, keyed by the takeover fact that carries them."""

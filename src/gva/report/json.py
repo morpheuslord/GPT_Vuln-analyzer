@@ -1,4 +1,6 @@
-"""JSON report: ``{"schema": "gva.report/1", "run", "findings", "hypotheses", "diff", "errors"}``.
+"""JSON report: ``{"schema": "gva.report/1", "run", "findings", "hypotheses", "diff", "errors", "coverage"}``.
+
+``coverage`` lists what each tool analysed (empty when ``[settings.coverage].in_reports`` is off).
 
 Owned by Foundation Task 11.
 """
@@ -35,5 +37,6 @@ class JsonWriter(ReportWriter):
             "hypotheses": [f.model_dump(mode="json") for f in result.ledger.hypotheses],
             "diff": diff.model_dump(mode="json") if diff else None,
             "errors": self.errors(result),
+            "coverage": [self.coverage_record(view) for view in self.coverage_views(result)],
         }
         return json.dumps(document, indent=2, ensure_ascii=False)

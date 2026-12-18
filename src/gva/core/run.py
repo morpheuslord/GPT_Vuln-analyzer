@@ -18,7 +18,7 @@ import ipaddress
 import logging
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -38,6 +38,7 @@ from gva.settings import LLMMode
 if TYPE_CHECKING:
     from gva.core.findings import FindingSet
     from gva.core.pipeline import HybridPipeline
+    from gva.core.progress import ProgressReporter
     from gva.scope import ScopeGuard
     from gva.settings import Settings
 
@@ -47,6 +48,7 @@ EventKind = Literal[
     "run_started",
     "step_started",
     "stage",
+    "progress",
     "provider_done",
     "finding",
     "warning",
@@ -61,7 +63,9 @@ class RunEvent(BaseModel):
     ``kind`` says what happened. ``step_id`` is set inside workflows, ``provider`` for
     per-provider LLM events. ``data`` carries the details, for example
     ``{"stage": "B"}`` for a stage event, a serialised ``Finding`` for a finding event,
-    or ``{"exit_code": 0}`` for ``run_finished``. Never put secrets in ``message`` or ``data``.
+    ``{"task": "hosts", "current": 3, "total": 10, "unit": "hosts", ...}`` for a progress
+    event (see ``gva.core.progress``), or ``{"exit_code": 0}`` for ``run_finished``.
+    Never put secrets in ``message`` or ``data``.
     """
 
     run_id: str
@@ -125,6 +129,21 @@ class RunContext:
     events: EventBus
     findings_input: FindingSet | None = None
     interactive: bool = False
+    _reporter: ProgressReporter | None = field(default=None, init=False, repr=False, compare=False)
+
+    @property
+    def progress(self) -> ProgressReporter:
+        """This run's progress reporter: ``await ctx.progress.stage("resolving")``.
+
+        Tools report what they are working on and how far they got; every interface shows it.
+        """
+        if self._reporter is None:
+            from gva.core.progress import DEFAULT_EVENT_INTERVAL, ProgressReporter
+
+            # Tests and embedders sometimes pass a stand-in for Settings; fall back to the default.
+            interval = getattr(getattr(self.settings, "progress", None), "event_interval", DEFAULT_EVENT_INTERVAL)
+            self._reporter = ProgressReporter(self.events, self.run_id, min_interval=interval)
+        return self._reporter
 
     async def resolve(self, host: str) -> list[str]:
         """Resolve a hostname with dnspython's async resolver, then apply ``guard.check_resolved``.
@@ -272,7 +291,9 @@ class Runner:
         started = datetime.now(UTC)
         await bus.publish(RunEvent(run_id=rid, kind="run_started", message=name))
         try:
+            await bus.publish(RunEvent(run_id=rid, kind="stage", message=f"{name}: collecting", data={"stage": "D"}))
             raw = await tool.collect(model_inputs, ctx)
+            await bus.publish(RunEvent(run_id=rid, kind="stage", message=f"{name}: analysing what was collected"))
             report = tool.analyse(raw)
             ledger = await self.pipeline.run(tool, [(raw, report)], ctx)
         except Exception as exc:

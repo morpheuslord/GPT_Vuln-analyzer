@@ -512,3 +512,16 @@ class TestGuardAccessors:
     def test_absurd_limits_are_refused(self, bad: dict[str, float]) -> None:
         with pytest.raises(ValueError):
             Limits(**bad)  # type: ignore[arg-type]
+
+
+def test_is_network_target_tells_hosts_from_files_and_tokens(tmp_path) -> None:
+    """Passive tools take files and tokens as their main input; only hosts are scope-checked."""
+    from gva.scope import Target
+
+    log_file = tmp_path / "auth.log"
+    log_file.write_text("x\n")
+    assert Target.is_network_target("127.0.0.1")
+    assert Target.is_network_target("https://a.example.com/x")
+    assert not Target.is_network_target(str(log_file))
+    assert not Target.is_network_target("/no/such/dir/capture.pcap")
+    assert not Target.is_network_target("eyJhbGciOiJub25lIn0." + "a" * 80 + ".")

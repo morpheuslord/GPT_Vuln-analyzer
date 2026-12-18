@@ -57,6 +57,10 @@ pip install "gpt-vuln-analyzer[all]"        # or: docker run ghcr.io/morpheuslor
 gva run .gva/external-surface.yaml --scope .gva/scope.yaml --fail-on high -o sarif --out-dir gva-report
 ```
 
+Progress goes to stderr. A CI log is not a terminal, so GVA prints plain progress lines there by default;
+`--progress plain|off` or `GVA_PROGRESS__MODE` choose explicitly and `-v` adds detail. See
+[Live progress](../concepts/progress.md).
+
 ## What fails the build
 
 - Exit code `1` means new findings at or above `--fail-on` (`info < low < medium < high < critical`).

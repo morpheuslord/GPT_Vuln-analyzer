@@ -117,7 +117,9 @@ async def test_run_tool_end_to_end_off_mode(settings: Settings) -> None:
     assert [r.subject for r in result.reports] == ["example.com"]
     assert result.errors == {"openai": "429"}
     assert FakeTool.seen_ctx.llm_mode is LLMMode.OFF
-    assert [e.kind for e in bus.events] == ["run_started", "run_finished"]
+    assert [e.kind for e in bus.events if e.kind not in {"stage", "progress"}] == ["run_started", "run_finished"]
+    collecting = next(e for e in bus.events if e.kind == "stage")
+    assert collecting.data == {"stage": "D"}
     assert all(e.run_id == result.run_id for e in bus.events)
     assert len(pipe.calls) == 1
 
@@ -233,7 +235,7 @@ async def test_deterministic_failure_raises_gva_error(settings: Settings, stage:
         await runner.run_tool("fake", {"target": "a"}, FakeGuard(), llm_mode=LLMMode.OFF, events=bus)
     assert "fake" in str(info.value)
     assert isinstance(info.value.__cause__, (RuntimeError, ValueError))
-    assert [e.kind for e in bus.events] == ["run_started", "error"]
+    assert [e.kind for e in bus.events if e.kind not in {"stage", "progress"}] == ["run_started", "error"]
 
 
 async def test_gva_error_from_collect_passes_through_unchanged(

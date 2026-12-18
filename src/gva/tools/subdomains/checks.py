@@ -7,6 +7,7 @@ from collections import Counter
 
 from gva.core.evidence import DeterministicReport, Severity
 from gva.tools.dns.checks import Emitter
+from gva.tools.subdomains.coverage import SubdomainCoverage
 from gva.tools.subdomains.observation import SubdomainObservation
 
 MAX_HOST_FACTS = 1000
@@ -186,4 +187,5 @@ class SubdomainSuite:
         return DeterministicReport(
             tool=tool, subject=obs.domain, facts=list(out.facts.values()), findings=out.findings,
             warnings=list(obs.warnings), checks_skipped=list(obs.skipped),
+            coverage=SubdomainCoverage().build(obs),
         )  # fmt: skip

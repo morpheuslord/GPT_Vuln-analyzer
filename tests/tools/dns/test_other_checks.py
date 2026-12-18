@@ -1,4 +1,5 @@
 import base64
+from typing import ClassVar
 
 import dns.dnssec
 import dns.name
@@ -222,3 +223,25 @@ class TestSpfCheck:
     def test_report_is_valid_and_facts_cited(self):
         r = report(self.txt("v=spf1 +all"))
         assert all(ref in {f.fact_id for f in r.facts} for f in r.findings for ref in f.fact_refs)
+
+
+class TestNonexistentDomain:
+    """A domain that answers NXDOMAIN at the apex has no records to judge, so no "missing record" findings."""
+
+    NX: ClassVar[dict[str, str]] = {
+        "A": "nxdomain",
+        "NS": "nxdomain",
+        "SOA": "nxdomain",
+        "TXT": "nxdomain",
+        "CAA": "nxdomain",
+    }
+
+    def test_nxdomain_apex_reports_no_findings(self):
+        out = report(build("gone.example", statuses=dict(self.NX)))
+        assert out.findings == []
+        assert "record_checks_nxdomain" in out.checks_skipped
+        assert any(fact.kind == "dns_records" for fact in out.facts)
+
+    def test_existing_domain_still_checked(self):
+        statuses = dict(self.NX, A="ok")
+        assert "GVA-DNS-SPF-001" in rule_ids(build("live.example", records={"A": ["192.0.2.1"]}, statuses=statuses))

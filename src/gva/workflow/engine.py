@@ -42,11 +42,12 @@ from gva.workflow.expressions import ExpressionEvaluator
 from gva.workflow.llm import StepLlmStage, StepPipeline, UsableProviders
 from gva.workflow.schema import Step, Workflow
 from gva.workflow.state import StateStore
-from gva.workflow.steps import ConcurrencyLimits, StepExecutor, StepResult, TargetChecker
+from gva.workflow.steps import ConcurrencyLimits, StepExecutor, StepResult, TargetChecker, step_context
 
 if TYPE_CHECKING:
     from gva.core.evidence import DeterministicReport
     from gva.core.pipeline import HybridPipeline
+    from gva.core.progress import ProgressTask
     from gva.core.results import Diff
     from gva.core.run import Runner
     from gva.core.tool import RawObservation, Tool
@@ -322,11 +323,15 @@ class WorkflowEngine:
         tolerated: dict[str, str] = {}
         pending = [s.id for s in prep.workflow.steps]
         running: dict[asyncio.Task[tuple[StepResult, Ledger | None, Exception | None]], str] = {}
+        # Run-level progress: steps that are over (done, skipped or failed) out of all of them.
+        counter = ctx.progress.task("steps", len(steps), "steps")
+        await counter.start()
         try:
             while pending or running:
                 self._start_ready(
                     pending, running, results, deps, bool(fatal), steps, prep, executor, stage, ctx, bus, ledgers
                 )
+                await self._count_steps(counter, results)
                 if not running:
                     break
                 done, _ = await asyncio.wait(running, return_when=asyncio.FIRST_COMPLETED)
@@ -342,11 +347,26 @@ class WorkflowEngine:
                         await bus.publish(RunEvent(run_id=ctx.run_id, kind="error", step_id=step_id, message=message))
                     elif error is not None or result.errors:
                         tolerated[step_id] = prep.redact(self._describe([error] if error else result.errors))
+                    await self._count_steps(counter, results, f"{step_id}: {result.status}")
+            await counter.done(self._tally(results))
         finally:
             for task in running:
                 task.cancel()
             await asyncio.gather(*running, return_exceptions=True)
         return results, ledgers, fatal, tolerated
+
+    @classmethod
+    async def _count_steps(cls, counter: ProgressTask, results: dict[str, StepResult], item: str | None = None) -> None:
+        """Move the run's step counter to the number of steps that are over."""
+        if len(results) != counter.current or item is not None:
+            await counter.set(len(results), item=item, message=cls._tally(results))
+
+    @staticmethod
+    def _tally(results: dict[str, StepResult]) -> str:
+        counts = {status: 0 for status in ("ok", "skipped", "failed")}
+        for result in results.values():
+            counts[result.status] += 1
+        return f"{counts['ok']} done, {counts['skipped']} skipped, {counts['failed']} failed"
 
     def _start_ready(
         self,
@@ -415,7 +435,8 @@ class WorkflowEngine:
         ledger = None
         if result.tool is not None and result.status == "ok":
             try:
-                ledger = await stage.run(step, result.tool, result.observations, ctx)
+                # The LLM stages' events carry this step's ID, like the tool's own.
+                ledger = await stage.run(step, result.tool, result.observations, step_context(ctx, step.id))
             except Exception as exc:
                 # The deterministic findings of this step are lost, so this is never tolerated.
                 return StepResult(step.id, "failed", output=result.output, items=result.items), None, exc

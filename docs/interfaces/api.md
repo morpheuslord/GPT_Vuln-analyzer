@@ -40,6 +40,15 @@ With a token set, any `Host` is accepted and the content-type rule is off: nothi
 
 Errors always look like `{"code": "...", "detail": "..."}`. Codes: `config_error` 400, `unauthorized` 401, `scope_violation` 403, `not_found` 404, `run_not_finished` 409, `payload_too_large` 413, `unsupported_media_type` 415, `validation_error` 422, `prompt_required` 428, `too_many_runs` 429, `internal_error` 500, `tool_unavailable` 503. Validation errors name the field and the problem but never repeat the value that was sent. A scan whose target or tier the scope refuses gets 403 before anything runs.
 
+## What was analysed
+
+Once a run has finished, `GET /runs/{id}` (and each entry of `GET /runs`) carries `coverage`: one
+entry per tool report with `tool`, `subject`, `finding_count`, `fallback` (true when GVA built the
+record from the report's facts because the tool gave none) and `coverage` with `summary`, `items`
+(`label`, `value`), `sample`, `empty_reason` and `stored` (false for a dry run). Every text is
+cleaned, secrets in sample lines are masked, and `[settings.coverage].sample_lines` caps the samples.
+See [What was analysed](../concepts/coverage.md).
+
 ## Findings paging and diff
 
 `limit` (1 to 500, default 100) and `offset` page the results; `next_offset` is null on the last page. Filters: `state`, `min_severity`, `include_hypotheses`. `diff=new|unchanged|resolved` compares the run with the previous run of the same name. Findings are sorted by severity, then fingerprint. A run that has not finished returns 409.
@@ -50,7 +59,7 @@ Errors always look like `{"code": "...", "detail": "..."}`. Codes: `config_error
 curl -N -H "Authorization: Bearer $GVA_API_TOKEN" http://127.0.0.1:8000/runs/$RUN/events
 ```
 
-Each frame has `id` (sequence from 1), `event` (the `RunEvent.kind`) and `data` (the event as one line of JSON). Late clients get the history first; send `Last-Event-ID` to resume. The stream ends after `run_finished`, which is sent only once the run's status, findings and exit code are final, so `GET /runs/{id}` and its findings are ready the moment it arrives; its `data` holds `exit_code` and `finding_counts`. A `: ping` comment is sent every 15 seconds. A client that disconnects does not stop the run.
+Each frame has `id` (sequence from 1), `event` (the `RunEvent.kind`: `stage`, `progress`, `warning`, `finding`, ...) and `data` (the event as one line of JSON). `progress` frames carry `task`, `current`, `total`, `unit`, `item`, `done` and `percent`; see [Live progress](../concepts/progress.md) for every field. `gva serve` names this route on stderr when it starts. Late clients get the history first; send `Last-Event-ID` to resume. The stream ends after `run_finished`, which is sent only once the run's status, findings and exit code are final, so `GET /runs/{id}` and its findings are ready the moment it arrives; its `data` holds `exit_code` and `finding_counts`. A `: ping` comment is sent every 15 seconds. A client that disconnects does not stop the run.
 
 ## Limits and safety
 
