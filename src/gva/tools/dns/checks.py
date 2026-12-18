@@ -337,6 +337,18 @@ class CheckSuite:
     def run(self, obs: DnsObservation, tool: str = "dns") -> DeterministicReport:
         out = Emitter(tool, obs.domain)
         skipped: list[str] = list(obs.skipped)
+        if obs.nonexistent():
+            # Only the raw answers are recorded; every "no X record" rule would be a false positive.
+            RecordsCheck().run(obs, out)
+            skipped.append("record_checks_nxdomain")
+            return DeterministicReport(
+                tool=tool,
+                subject=obs.domain,
+                facts=list(out.facts.values()),
+                findings=[],
+                warnings=list(obs.warnings),
+                checks_skipped=skipped,
+            )
         for check in self.checks:
             check.run(obs, out)
         if not obs.axfr_attempted and "zone_transfer" not in skipped:
