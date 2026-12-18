@@ -86,6 +86,22 @@ class Aggregator:
         """The key stage V files a verdict under: item ``index`` of ``provider``'s reconciliation."""
         return f"{provider}#{index}"
 
+    @staticmethod
+    def subjects_of(report: DeterministicReport) -> frozenset[str]:
+        """Every subject a claim about this observation may name, case-folded.
+
+        That is the report's own subject and the narrower ones its facts and findings use: an
+        nmap scan of ``10.0.0.5`` has facts about ``10.0.0.5:tcp/22``, and a claim about that
+        port is a claim about this observation.
+        """
+        return frozenset(
+            {
+                report.subject.casefold(),
+                *(fact.subject.casefold() for fact in report.facts),
+                *(det.subject.casefold() for det in report.findings),
+            }
+        )
+
     @classmethod
     def identifiers(cls, claim: Claim) -> frozenset[tuple[str, str]]:
         """Every (kind, identifier) a claim names: CVE, CWE, CPE, ATT&CK and GHSA IDs."""
@@ -285,7 +301,7 @@ class Aggregator:
         facts = {
             fact.fact_id
             for report in reports
-            if report.subject.casefold() == lead.subject.casefold()
+            if lead.subject.casefold() in self.subjects_of(report)
             for fact in report.facts
         }
         found = self.identifiers(lead)

@@ -105,6 +105,9 @@ class AgentFactory:
         self._registry = registry
         self._settings = settings
         self._override: Model | None = None
+        # One model per provider, built on first use: each model owns an HTTP client, so reusing it
+        # keeps its connections across batches instead of opening (and never closing) one per call.
+        self._models: dict[str, Model] = {}
 
     def blind(self, provider: str, validator: ClaimValidator) -> Agent[EvidencePack, BlindAnalysis]:
         """Agent for stage B: sees facts and quarantined spans, never deterministic verdicts."""
@@ -200,11 +203,16 @@ class AgentFactory:
         """The test override if one is active, otherwise the provider's real model.
 
         The provider key is checked either way, so an unknown provider fails the same in tests.
+        The real model is built once per provider and reused by every agent this factory makes;
+        a build that fails is not kept, so a later call tries again.
         """
         info = self._registry.info(provider)
         if self._override is not None:
             return self._override
-        return self._registry.build_model(info.key)
+        model = self._models.get(info.key)
+        if model is None:
+            model = self._models[info.key] = self._registry.build_model(info.key)
+        return model
 
     @staticmethod
     def _masker(pseudonyms: dict[str, str]) -> Callable[[str], str]:
