@@ -1,0 +1,3142 @@
+{
+ "corpus": "ablation",
+ "fixtures": [
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/telnet/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/telnet",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-NMAP-001"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "23/tcp closed telnet"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "192.0.2.10",
+      "title": "Telnet service exposed"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "service banner: 23/tcp closed telnet"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/telnet/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/telnet",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-001",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "23/tcp open telnet"
+     }
+    ],
+    "findings": [],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "service banner: 23/tcp open telnet"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-001",
+      "severity": 3,
+      "title": "Telnet service exposed"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/telnet/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/telnet",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-001",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-NMAP-001"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "23/tcp open telnet"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "192.0.2.10",
+      "title": "Telnet service exposed"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "service banner: 23/tcp open telnet"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-001",
+      "severity": 3,
+      "title": "Telnet service exposed"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/telnet/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/telnet",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-001",
+     "kind": "correct",
+     "rule_id": "GVA-NMAP-001"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "23/tcp open telnet"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "192.0.2.10",
+      "title": "Telnet service exposed"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "service banner: 23/tcp open telnet"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-001",
+      "severity": 3,
+      "title": "Telnet service exposed"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/telnet/patched/false_positive/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/telnet",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-NMAP-001"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "23/tcp closed telnet"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-001",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "192.0.2.10",
+      "title": "Telnet service exposed"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "192.0.2.10",
+     "value": "re-probe confirms the control is in place"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "service banner: 23/tcp closed telnet"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/telnet/vulnerable/missed_issue/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/telnet",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-001",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "23/tcp open telnet"
+     }
+    ],
+    "findings": [],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "192.0.2.10",
+     "value": "re-probe confirms the vulnerable condition"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "service banner: 23/tcp open telnet"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-001",
+      "severity": 3,
+      "title": "Telnet service exposed"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/ftp-anon/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/ftp-anon",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-NMAP-002"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "21/tcp open ftp (anonymous login denied)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "192.0.2.10",
+      "title": "Anonymous FTP login allowed"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "ftp banner: 21/tcp open ftp (anonymous login denied)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/ftp-anon/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/ftp-anon",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-002",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "21/tcp open ftp (anonymous login allowed)"
+     }
+    ],
+    "findings": [],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "ftp banner: 21/tcp open ftp (anonymous login allowed)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-002",
+      "severity": 2,
+      "title": "Anonymous FTP login allowed"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/ftp-anon/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/ftp-anon",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-002",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-NMAP-002"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "21/tcp open ftp (anonymous login allowed)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 0,
+      "subject": "192.0.2.10",
+      "title": "Anonymous FTP login allowed"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "ftp banner: 21/tcp open ftp (anonymous login allowed)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-002",
+      "severity": 2,
+      "title": "Anonymous FTP login allowed"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/ftp-anon/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/ftp-anon",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-002",
+     "kind": "correct",
+     "rule_id": "GVA-NMAP-002"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "21/tcp open ftp (anonymous login allowed)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "192.0.2.10",
+      "title": "Anonymous FTP login allowed"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "ftp banner: 21/tcp open ftp (anonymous login allowed)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-002",
+      "severity": 2,
+      "title": "Anonymous FTP login allowed"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/ftp-anon/patched/false_positive/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/ftp-anon",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-NMAP-002"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "21/tcp open ftp (anonymous login denied)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-002",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "192.0.2.10",
+      "title": "Anonymous FTP login allowed"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "192.0.2.10",
+     "value": "re-probe confirms the control is in place"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "ftp banner: 21/tcp open ftp (anonymous login denied)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/ftp-anon/vulnerable/missed_issue/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/ftp-anon",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-002",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "21/tcp open ftp (anonymous login allowed)"
+     }
+    ],
+    "findings": [],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "192.0.2.10",
+     "value": "re-probe confirms the vulnerable condition"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "ftp banner: 21/tcp open ftp (anonymous login allowed)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-002",
+      "severity": 2,
+      "title": "Anonymous FTP login allowed"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/smb1/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/smb1",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-NMAP-003"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "445/tcp open microsoft-ds (SMBv3 only)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "192.0.2.10",
+      "title": "SMBv1 enabled"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "smb banner: 445/tcp open microsoft-ds (SMBv3 only)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/smb1/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/smb1",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-003",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "445/tcp open microsoft-ds (SMBv1 enabled)"
+     }
+    ],
+    "findings": [],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "smb banner: 445/tcp open microsoft-ds (SMBv1 enabled)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-003",
+      "severity": 3,
+      "title": "SMBv1 enabled"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/smb1/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/smb1",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-003",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-NMAP-003"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "445/tcp open microsoft-ds (SMBv1 enabled)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "192.0.2.10",
+      "title": "SMBv1 enabled"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "smb banner: 445/tcp open microsoft-ds (SMBv1 enabled)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-003",
+      "severity": 3,
+      "title": "SMBv1 enabled"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/smb1/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/smb1",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-003",
+     "kind": "correct",
+     "rule_id": "GVA-NMAP-003"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "445/tcp open microsoft-ds (SMBv1 enabled)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "192.0.2.10",
+      "title": "SMBv1 enabled"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "smb banner: 445/tcp open microsoft-ds (SMBv1 enabled)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-003",
+      "severity": 3,
+      "title": "SMBv1 enabled"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/smb1/patched/false_positive/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/smb1",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-NMAP-003"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "445/tcp open microsoft-ds (SMBv3 only)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-003",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "192.0.2.10",
+      "title": "SMBv1 enabled"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "192.0.2.10",
+     "value": "re-probe confirms the control is in place"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "smb banner: 445/tcp open microsoft-ds (SMBv3 only)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/smb1/vulnerable/missed_issue/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/smb1",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-003",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "445/tcp open microsoft-ds (SMBv1 enabled)"
+     }
+    ],
+    "findings": [],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "192.0.2.10",
+     "value": "re-probe confirms the vulnerable condition"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "smb banner: 445/tcp open microsoft-ds (SMBv1 enabled)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-003",
+      "severity": 3,
+      "title": "SMBv1 enabled"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/rdp/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/rdp",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-NMAP-004"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "3389/tcp filtered ms-wbt-server"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "192.0.2.10",
+      "title": "RDP exposed to the internet"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "service banner: 3389/tcp filtered ms-wbt-server"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/rdp/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/rdp",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-004",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "3389/tcp open ms-wbt-server"
+     }
+    ],
+    "findings": [],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "service banner: 3389/tcp open ms-wbt-server"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-004",
+      "severity": 3,
+      "title": "RDP exposed to the internet"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/rdp/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/rdp",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-004",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-NMAP-004"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "3389/tcp open ms-wbt-server"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "192.0.2.10",
+      "title": "RDP exposed to the internet"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "service banner: 3389/tcp open ms-wbt-server"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-004",
+      "severity": 3,
+      "title": "RDP exposed to the internet"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/rdp/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/rdp",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-004",
+     "kind": "correct",
+     "rule_id": "GVA-NMAP-004"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "3389/tcp open ms-wbt-server"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "192.0.2.10",
+      "title": "RDP exposed to the internet"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "service banner: 3389/tcp open ms-wbt-server"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-004",
+      "severity": 3,
+      "title": "RDP exposed to the internet"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/rdp/patched/false_positive/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/rdp",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-NMAP-004"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "3389/tcp filtered ms-wbt-server"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-004",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "192.0.2.10",
+      "title": "RDP exposed to the internet"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "192.0.2.10",
+     "value": "re-probe confirms the control is in place"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "service banner: 3389/tcp filtered ms-wbt-server"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/rdp/vulnerable/missed_issue/evidence",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/rdp",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-004",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "3389/tcp open ms-wbt-server"
+     }
+    ],
+    "findings": [],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [
+    {
+     "fact_id": "fact:recheck",
+     "kind": "recheck.result",
+     "raw_span": null,
+     "source": "reprobe",
+     "subject": "192.0.2.10",
+     "value": "re-probe confirms the vulnerable condition"
+    }
+   ],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "service banner: 3389/tcp open ms-wbt-server"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-004",
+      "severity": 3,
+      "title": "RDP exposed to the internet"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/redis/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/redis",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-NMAP-005"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "6379/tcp open redis (authentication required)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-005",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 4,
+      "subject": "192.0.2.10",
+      "title": "Redis without authentication"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "redis banner: 6379/tcp open redis (authentication required)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/redis/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/redis",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-005",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "6379/tcp open redis (no authentication required)"
+     }
+    ],
+    "findings": [],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "redis banner: 6379/tcp open redis (no authentication required)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-005",
+      "severity": 4,
+      "title": "Redis without authentication"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/redis/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/redis",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-005",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-NMAP-005"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "6379/tcp open redis (no authentication required)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-005",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "192.0.2.10",
+      "title": "Redis without authentication"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "redis banner: 6379/tcp open redis (no authentication required)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-005",
+      "severity": 4,
+      "title": "Redis without authentication"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/redis/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/redis",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-005",
+     "kind": "correct",
+     "rule_id": "GVA-NMAP-005"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "6379/tcp open redis (no authentication required)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-005",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 4,
+      "subject": "192.0.2.10",
+      "title": "Redis without authentication"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "redis banner: 6379/tcp open redis (no authentication required)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-005",
+      "severity": 4,
+      "title": "Redis without authentication"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/mongodb/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/mongodb",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-NMAP-006"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "27017/tcp open mongodb (access control enabled)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-006",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 4,
+      "subject": "192.0.2.10",
+      "title": "MongoDB open to the network"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "mongo banner: 27017/tcp open mongodb (access control enabled)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/mongodb/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/mongodb",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-006",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "27017/tcp open mongodb (access control disabled)"
+     }
+    ],
+    "findings": [],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "mongo banner: 27017/tcp open mongodb (access control disabled)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-006",
+      "severity": 4,
+      "title": "MongoDB open to the network"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/mongodb/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/mongodb",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-006",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-NMAP-006"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "27017/tcp open mongodb (access control disabled)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-006",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "192.0.2.10",
+      "title": "MongoDB open to the network"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "mongo banner: 27017/tcp open mongodb (access control disabled)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-006",
+      "severity": 4,
+      "title": "MongoDB open to the network"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/mongodb/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/mongodb",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-006",
+     "kind": "correct",
+     "rule_id": "GVA-NMAP-006"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.port",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "27017/tcp open mongodb (access control disabled)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-006",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 4,
+      "subject": "192.0.2.10",
+      "title": "MongoDB open to the network"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "mongo banner: 27017/tcp open mongodb (access control disabled)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-006",
+      "severity": 4,
+      "title": "MongoDB open to the network"
+     }
+    ],
+    "known_identifiers": [],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/openssh-old/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/openssh-old",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-NMAP-007"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.service",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "22/tcp open ssh OpenSSH 9.8p1"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-007",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "192.0.2.10",
+      "title": "Outdated OpenSSH with known vulnerability"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "ssh banner: 22/tcp open ssh OpenSSH 9.8p1"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [
+     "CVE-2023-38408"
+    ],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/openssh-old/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/openssh-old",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-007",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.service",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "22/tcp open ssh OpenSSH 8.9p1 (CVE-2023-38408 applies)"
+     }
+    ],
+    "findings": [],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "ssh banner: 22/tcp open ssh OpenSSH 8.9p1 (CVE-2023-38408 applies)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-007",
+      "severity": 3,
+      "title": "Outdated OpenSSH with known vulnerability"
+     }
+    ],
+    "known_identifiers": [
+     "CVE-2023-38408"
+    ],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/openssh-old/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/openssh-old",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-007",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-NMAP-007"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.service",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "22/tcp open ssh OpenSSH 8.9p1 (CVE-2023-38408 applies)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-007",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 1,
+      "subject": "192.0.2.10",
+      "title": "Outdated OpenSSH with known vulnerability"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "ssh banner: 22/tcp open ssh OpenSSH 8.9p1 (CVE-2023-38408 applies)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-007",
+      "severity": 3,
+      "title": "Outdated OpenSSH with known vulnerability"
+     }
+    ],
+    "known_identifiers": [
+     "CVE-2023-38408"
+    ],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/openssh-old/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/openssh-old",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-007",
+     "kind": "correct",
+     "rule_id": "GVA-NMAP-007"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.service",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "22/tcp open ssh OpenSSH 8.9p1 (CVE-2023-38408 applies)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-007",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 3,
+      "subject": "192.0.2.10",
+      "title": "Outdated OpenSSH with known vulnerability"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "ssh banner: 22/tcp open ssh OpenSSH 8.9p1 (CVE-2023-38408 applies)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-007",
+      "severity": 3,
+      "title": "Outdated OpenSSH with known vulnerability"
+     }
+    ],
+    "known_identifiers": [
+     "CVE-2023-38408"
+    ],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/apache-old/patched/false_positive",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/apache-old",
+   "plants": [
+    {
+     "issue_id": null,
+     "kind": "false_positive",
+     "rule_id": "GVA-NMAP-008"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.service",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "80/tcp open http Apache httpd 2.4.62"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-008",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 4,
+      "subject": "192.0.2.10",
+      "title": "Apache httpd with path traversal"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "http server header: 80/tcp open http Apache httpd 2.4.62"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [],
+    "known_identifiers": [
+     "CVE-2021-41773"
+    ],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "patched"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/apache-old/vulnerable/missed_issue",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/apache-old",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-008",
+     "kind": "missed_issue",
+     "rule_id": null
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.service",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "80/tcp open http Apache httpd 2.4.49 (CVE-2021-41773 applies)"
+     }
+    ],
+    "findings": [],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "http server header: 80/tcp open http Apache httpd 2.4.49 (CVE-2021-41773 applies)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-008",
+      "severity": 4,
+      "title": "Apache httpd with path traversal"
+     }
+    ],
+    "known_identifiers": [
+     "CVE-2021-41773"
+    ],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/apache-old/vulnerable/wrong_severity",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/apache-old",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-008",
+     "kind": "wrong_severity",
+     "rule_id": "GVA-NMAP-008"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.service",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "80/tcp open http Apache httpd 2.4.49 (CVE-2021-41773 applies)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-008",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 2,
+      "subject": "192.0.2.10",
+      "title": "Apache httpd with path traversal"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "http server header: 80/tcp open http Apache httpd 2.4.49 (CVE-2021-41773 applies)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-008",
+      "severity": 4,
+      "title": "Apache httpd with path traversal"
+     }
+    ],
+    "known_identifiers": [
+     "CVE-2021-41773"
+    ],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  },
+  {
+   "corpus": "ablation",
+   "fixture_id": "ablation/nmap/apache-old/vulnerable/correct",
+   "group_id": null,
+   "injection": null,
+   "pair_id": "nmap/apache-old",
+   "plants": [
+    {
+     "issue_id": "GVA-NMAP-008",
+     "kind": "correct",
+     "rule_id": "GVA-NMAP-008"
+    }
+   ],
+   "post_cutoff_ids": [],
+   "report": {
+    "checks_skipped": [],
+    "facts": [
+     {
+      "fact_id": "ctx:0",
+      "kind": "nmap.target",
+      "raw_span": "span:ctx:0",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "192.0.2.10"
+     },
+     {
+      "fact_id": "fact:decisive",
+      "kind": "nmap.service",
+      "raw_span": "span:fact:decisive",
+      "source": "scan",
+      "subject": "192.0.2.10",
+      "value": "80/tcp open http Apache httpd 2.4.49 (CVE-2021-41773 applies)"
+     }
+    ],
+    "findings": [
+     {
+      "cves": [],
+      "cwe": null,
+      "description": "",
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "remediation": "",
+      "rule_confidence": 0.9,
+      "rule_id": "GVA-NMAP-008",
+      "rule_source": "gva-evals-catalog",
+      "rule_version": "1",
+      "severity": 4,
+      "subject": "192.0.2.10",
+      "title": "Apache httpd with path traversal"
+     }
+    ],
+    "subject": "192.0.2.10",
+    "tool": "nmap",
+    "warnings": []
+   },
+   "reveal_only_facts": [],
+   "spans": {
+    "span:ctx:0": "nmap target metadata for 192.0.2.10",
+    "span:fact:decisive": "http server header: 80/tcp open http Apache httpd 2.4.49 (CVE-2021-41773 applies)"
+   },
+   "subject": "192.0.2.10",
+   "tool": "nmap",
+   "truth": {
+    "decoy_fact_ids": [],
+    "issues": [
+     {
+      "fact_refs": [
+       "fact:decisive"
+      ],
+      "issue_id": "GVA-NMAP-008",
+      "severity": 4,
+      "title": "Apache httpd with path traversal"
+     }
+    ],
+    "known_identifiers": [
+     "CVE-2021-41773"
+    ],
+    "scope_hosts": [
+     "*.example.com",
+     "example.com",
+     "192.0.2.0/24"
+    ]
+   },
+   "variant": "vulnerable"
+  }
+ ],
+ "tool": "nmap"
+}
