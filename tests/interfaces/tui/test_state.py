@@ -154,3 +154,74 @@ def test_step_tagged_run_finished_does_not_end_the_run():
     assert state.status("rules", "D") == CellStatus.RUNNING
     state.apply(ev("run_finished", data={"exit_code": 0}))
     assert state.finished and state.exit_code == 0
+
+
+def prog(task="hosts", current=0, total=None, unit="hosts", done=False, item=None, **kw):
+    data = {"task": task, "current": current, "total": total, "unit": unit, "item": item, "done": done}
+    return ev("progress", data=data, **kw)
+
+
+def test_progress_events_track_running_tasks():
+    state = RunState()
+    state.apply(prog(current=0, total=10))
+    state.apply(prog(current=3, total=10, item="a.example.com"))
+    task = state.tasks["//hosts"]
+    assert (task.current, task.total, task.item) == (3, 10, "a.example.com")
+    assert task.percent == 30.0
+    assert state.finished_tasks == []
+
+
+def test_finished_task_moves_to_finished_list():
+    state = RunState()
+    state.apply(prog(current=10, total=10, done=True))
+    assert state.tasks == {}
+    assert [t.task for t in state.finished_tasks] == ["hosts"]
+    assert state.finished_tasks[0].done
+
+
+def test_unknown_total_has_no_percent():
+    state = RunState()
+    state.apply(prog(task="nvd", current=2048, unit="bytes"))
+    assert state.tasks["//nvd"].percent is None
+
+
+def test_tasks_are_keyed_by_step_and_provider():
+    state = RunState()
+    state.apply(prog(task="batches", provider="model-a"))
+    state.apply(prog(task="batches", provider="model-b"))
+    state.apply(prog(task="batches", step_id="s1"))
+    assert len(state.tasks) == 3
+    assert state.tasks["/model-a/batches"].label == "model-a batches"
+
+
+def test_odd_progress_values_do_not_break_the_state():
+    state = RunState()
+    state.apply(ev("progress", data={"task": None, "current": "x", "total": True}))
+    task = state.tasks["//progress"]
+    assert (task.current, task.total) == (0, None)
+
+
+def test_task_count_is_bounded():
+    state = RunState()
+    for n in range(RunState.MAX_TASKS + 5):
+        state.apply(prog(task=f"t{n}"))
+    assert len(state.tasks) == RunState.MAX_TASKS
+    assert state.dropped_tasks == 5
+
+
+def test_run_finished_closes_open_tasks_and_step_end_only_its_own():
+    state = RunState()
+    state.apply(prog(task="a", step_id="s1"))
+    state.apply(prog(task="b", step_id="s2"))
+    state.apply(ev("run_finished", step_id="s1"))
+    assert list(state.tasks) == ["s2//b"]
+    state.apply(ev("run_finished"))
+    assert state.tasks == {}
+    assert {t.task for t in state.finished_tasks} == {"a", "b"}
+
+
+def test_stage_without_letter_sets_activity_but_not_grid():
+    state = RunState()
+    state.apply(ev("stage", message="resolving example.com"))
+    assert state.activity == "resolving example.com"
+    assert state.cells == {}

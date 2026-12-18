@@ -6,8 +6,9 @@ Messages and provider names are kept raw; the views sanitise them when drawing.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import StrEnum
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from gva.core.run import RunEvent
 
@@ -20,6 +21,35 @@ class CellStatus(StrEnum):
     SKIPPED = "skipped"
 
 
+@dataclass
+class TaskProgress:
+    """One task that reports counts (hosts probed, bytes downloaded, LLM batches sent).
+
+    ``total`` and ``percent`` are ``None`` while the size is not known; the view then shows a
+    spinner instead of a bar. Strings are raw; the view sanitises them when drawing.
+    """
+
+    key: str
+    task: str
+    who: str = ""
+    current: int = 0
+    total: int | None = None
+    unit: str = ""
+    item: str | None = None
+    message: str = ""
+    done: bool = False
+
+    @property
+    def label(self) -> str:
+        return f"{self.who} {self.task}".strip()
+
+    @property
+    def percent(self) -> float | None:
+        if not self.total:
+            return 100.0 if self.done else None
+        return min(self.current / self.total, 1.0) * 100
+
+
 class RunState:
     """Stage by provider progress for one run, plus its warnings, errors and finding count."""
 
@@ -29,6 +59,9 @@ class RunState:
     # More rows than this cannot be read on a screen anyway; later names share one row.
     MAX_ROWS: ClassVar[int] = 24
     OVERFLOW_ROW: ClassVar[str] = "other providers"
+    # Tasks are bounded too: a tool that opens a task per host must not grow memory forever.
+    MAX_TASKS: ClassVar[int] = 64
+    MAX_FINISHED: ClassVar[int] = 200
 
     def __init__(self, run_id: str | None = None) -> None:
         self.run_id = run_id
@@ -37,6 +70,10 @@ class RunState:
         self.notes: list[tuple[str, str]] = []  # (kind, message), newest last
         self.dropped_notes = 0
         self.steps: list[str] = []
+        self.tasks: dict[str, TaskProgress] = {}  # running, in the order they started
+        self.finished_tasks: list[TaskProgress] = []  # newest last
+        self.dropped_tasks = 0
+        self.activity = ""  # the latest stage message, pipeline letter or not
         self.findings = 0
         self.started = False
         self.finished = False
@@ -55,6 +92,7 @@ class RunState:
             "run_started": self._run_started,
             "step_started": self._step_started,
             "stage": self._stage,
+            "progress": self._progress,
             "provider_done": self._provider_done,
             "finding": self._finding,
             "warning": self._note,
@@ -82,6 +120,8 @@ class RunState:
             self.steps.append(event.step_id)
 
     def _stage(self, event: RunEvent) -> None:
+        if event.message:
+            self.activity = event.message
         stage = str(event.data.get("stage", "")).upper()
         if stage not in self.STAGES:
             return
@@ -96,6 +136,42 @@ class RunState:
         except ValueError:
             status = CellStatus.RUNNING
         self.cells[(row, stage)] = status
+
+    @staticmethod
+    def _int(value: Any) -> int | None:
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return None
+        return max(int(value), 0)
+
+    def _progress(self, event: RunEvent) -> None:
+        data = event.data
+        name = str(data.get("task") or "progress")
+        who = "/".join(part for part in (event.step_id, event.provider) if part)
+        key = f"{event.step_id or ''}/{event.provider or ''}/{name}"
+        task = self.tasks.get(key)
+        if task is None:
+            if len(self.tasks) >= self.MAX_TASKS:
+                self.dropped_tasks += 1
+                return
+            task = TaskProgress(key=key, task=name, who=who)
+            self.tasks[key] = task
+        task.current = self._int(data.get("current")) or 0
+        task.total = self._int(data.get("total"))
+        task.unit = str(data.get("unit") or "")
+        item = data.get("item")
+        task.item = str(item) if item else None
+        task.message = event.message
+        if data.get("done"):
+            task.done = True
+            self._retire(key)
+
+    def _retire(self, key: str) -> None:
+        task = self.tasks.pop(key, None)
+        if task is None:
+            return
+        self.finished_tasks.append(task)
+        if len(self.finished_tasks) > self.MAX_FINISHED:
+            del self.finished_tasks[0]
 
     def _provider_done(self, event: RunEvent) -> None:
         row = self._row_for(event)
@@ -131,3 +207,9 @@ class RunState:
         for key, status in list(self.cells.items()):
             if status == CellStatus.RUNNING:
                 self.cells[key] = CellStatus.DONE
+        # A task that never reported its end stopped with the run; do not leave its spinner going.
+        # A step's end only closes that step's tasks.
+        prefix = f"{event.step_id}/" if event.step_id is not None else ""
+        for task_key in [name for name in self.tasks if name.startswith(prefix)]:
+            self.tasks[task_key].done = True
+            self._retire(task_key)

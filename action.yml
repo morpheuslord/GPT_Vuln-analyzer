@@ -37,6 +37,14 @@ inputs:
     description: Tag of the ghcr.io/morpheuslord/gva image to run, or an image digest (sha256:...) to pin it exactly.
     required: false
     default: "3.0.0"
+  progress:
+    description: "Live progress in the job log: auto, bar, plain or off. auto prints plain lines, since a CI log is not a terminal."
+    required: false
+    default: "auto"
+  verbose:
+    description: "true shows every progress event (each host, feed or object, each finding as found) and GVA's info logs."
+    required: false
+    default: "false"
 
 outputs:
   sarif-path:
@@ -70,6 +78,8 @@ runs:
         IN_STATE_DIR: ${{ inputs.state-dir }}
         IN_REPORT_DIR: ${{ inputs.report-dir }}
         IN_IMAGE_TAG: ${{ inputs.image-tag }}
+        IN_PROGRESS: ${{ inputs.progress }}
+        IN_VERBOSE: ${{ inputs.verbose }}
       run: |
         set -uo pipefail
         fail() { echo "::error::$1"; echo "exit-code=2" >> "$GITHUB_OUTPUT"; exit 2; }
@@ -84,6 +94,8 @@ runs:
         [[ "$IN_PROVIDERS" =~ ^[A-Za-z0-9_,-]*$ ]] || fail "providers may only hold letters, digits, commas and dashes"
         [[ "$IN_LLM_MODE" =~ ^(blind-reveal|seeded|off)$ ]] || fail "llm-mode must be blind-reveal, seeded or off"
         [[ "$IN_FAIL_ON" =~ ^(info|low|medium|high|critical)$ ]] || fail "fail-on must be info, low, medium, high or critical"
+        [[ "$IN_PROGRESS" =~ ^(auto|bar|plain|off)$ ]] || fail "progress must be auto, bar, plain or off"
+        [[ "$IN_VERBOSE" =~ ^(true|false)$ ]] || fail "verbose must be true or false"
         if [[ "$IN_IMAGE_TAG" =~ ^sha256:[a-f0-9]{64}$ ]]; then
           image="ghcr.io/morpheuslord/gva@$IN_IMAGE_TAG"
         elif [[ "$IN_IMAGE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
@@ -93,6 +105,12 @@ runs:
         fi
 
         mkdir -p "$IN_STATE_DIR" "$IN_REPORT_DIR"
+
+        # Progress goes to stderr, so it shows in the job log while stdout stays for reports.
+        # It is passed as settings, not flags, so an older image that predates them still runs;
+        # the defaults set nothing and leave any GVA_PROGRESS__* set on the step in charge.
+        if [ "$IN_PROGRESS" != "auto" ]; then export GVA_PROGRESS__MODE="$IN_PROGRESS"; fi
+        if [ "$IN_VERBOSE" = "true" ]; then export GVA_PROGRESS__VERBOSE=true; fi
 
         # Only the names of provider, geo and cloud variables are forwarded (plus any GVA_* setting);
         # Docker reads the values itself, so no secret value appears in this script or its log.

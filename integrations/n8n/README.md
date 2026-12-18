@@ -25,6 +25,8 @@ Create a "GVA API" credential with the server's base URL and the API token. The 
 
 Run Tool and Run Workflow poll `GET /runs/{id}` every 3 seconds when "Wait for Completion" is on (the default). The node fails if the run ends in `failed` (the message includes the GVA exit code) or if the timeout (default 1800 s) passes first. Turn waiting off to get the run reference immediately and use Get Run later.
 
+The node reads run status, not the live event stream, so it shows no per-host or per-feed progress while it waits. To watch a run live, turn waiting off: the run reference it returns holds `events_url` (`GET /runs/{id}/events`), a server-sent event stream of the run's `stage`, `progress`, `warning`, `provider_done` and `finding` events that any SSE client, or the GVA web UI, can follow. See `docs/concepts/progress.md`.
+
 Scope is enforced by the GVA server. A workflow without a scope runs passive tools only, and a scope violation comes back as a node error.
 
 ## Example workflows

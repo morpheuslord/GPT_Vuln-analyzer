@@ -21,6 +21,7 @@ class TuiLauncher:
     """Checks the terminal and the extra, then builds and runs the app."""
 
     INSTALL_HINT = "pip install 'gpt-vuln-analyzer[tui]'"
+    STARTUP_LINE = "Starting the GVA terminal UI: view 2 shows a run's stages, tasks and events live; q quits."
 
     @staticmethod
     def require_textual() -> None:
@@ -44,6 +45,7 @@ class TuiLauncher:
 
         settings = load_settings()
         backend = LiveBackend(settings, runner=build_runner(settings), state_path=state)
+        typer.echo(self.STARTUP_LINE, err=True)
         GvaTuiApp(backend, theme_name=Look.LIGHT_NAME if theme == "light" else Look.DARK_NAME).run()
 
 

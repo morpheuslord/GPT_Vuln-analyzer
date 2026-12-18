@@ -35,11 +35,28 @@ gva scan dns --target example.com --scope scope.yaml -o sarif -o markdown
 | `--fail-on SEVERITY` | Exit 1 when a new finding is at or above this severity. |
 | `--fail-on-conflict` | CONFLICT findings also count for `--fail-on`. |
 | `--state FILE` | Findings database (default from settings). |
-| `--quiet`, `--no-color` | Only errors; plain output. |
+| `--progress MODE` | Live progress on stderr: `auto` (default: bars on a terminal, plain lines otherwise), `bar`, `plain` or `off`. |
+| `-v, --verbose` | Show every progress event, each finding as it is found, and GVA's log messages. |
+| `--quiet`, `--no-color` | Only errors (and no progress); plain output. |
 
 `gva run WORKFLOW` runs a workflow file; see [Workflows](../workflows/index.md) for its options.
 
 `gva ingest SOURCE` reads logs from a folder or a cloud bucket, read-only; see [Ingest](../ingest/index.md).
+
+## Live progress
+
+`gva scan`, `gva run`, `gva ingest` and `gva intel update` all take the same progress options and
+show what they are doing on stderr while stdout keeps only the report or table:
+
+| Option | What it does |
+|---|---|
+| `--progress MODE` | How progress is shown: `auto`, `bar`, `plain` or `off`. `auto` (the default, unless settings say otherwise) draws live bars when stderr is a terminal and prints plain lines in CI logs and pipes. |
+| `-v, --verbose` | Every event: each host, feed or object, each finding as it is found, every provider event, and GVA's INFO logs. |
+| `--quiet` | Only errors; progress is off. |
+| `--no-color` | No colour. |
+
+The defaults come from `[settings.progress]` or `GVA_PROGRESS__*`; flags win for one run. See
+[Live progress](../concepts/progress.md) for the modes, the settings and the event format.
 
 ## Scope, findings and reports
 
@@ -50,8 +67,8 @@ gva scan dns --target example.com --scope scope.yaml -o sarif -o markdown
 
 ## Interfaces
 
-- `gva serve [--host 127.0.0.1] [--port 8000] [--cors-origin URL] [--print-openapi FILE]` starts the [REST API](api.md). Binding anything but loopback needs `GVA_API_TOKEN`.
-- `gva tui [--theme dark|light]` opens the [terminal UI](tui.md).
-- `gva gui [--port 8000] [--no-browser]` serves the [web UI](web.md) on 127.0.0.1.
+- `gva serve [--host 127.0.0.1] [--port 8000] [--cors-origin URL] [--print-openapi FILE]` starts the [REST API](api.md). Binding anything but loopback needs `GVA_API_TOKEN`. On start it prints on stderr where it listens and that each run streams its progress at `GET /runs/{id}/events`.
+- `gva tui [--theme dark|light]` opens the [terminal UI](tui.md); its Progress view (`2`) shows a run live.
+- `gva gui [--port 8000] [--no-browser]` serves the [web UI](web.md) on 127.0.0.1 and prints its address on stderr.
 
 Plugins add their own commands through the `gva.cli` entry-point group, the same way the commands above are added.

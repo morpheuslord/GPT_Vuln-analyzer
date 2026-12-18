@@ -50,7 +50,7 @@ Errors always look like `{"code": "...", "detail": "..."}`. Codes: `config_error
 curl -N -H "Authorization: Bearer $GVA_API_TOKEN" http://127.0.0.1:8000/runs/$RUN/events
 ```
 
-Each frame has `id` (sequence from 1), `event` (the `RunEvent.kind`) and `data` (the event as one line of JSON). Late clients get the history first; send `Last-Event-ID` to resume. The stream ends after `run_finished`, which is sent only once the run's status, findings and exit code are final, so `GET /runs/{id}` and its findings are ready the moment it arrives; its `data` holds `exit_code` and `finding_counts`. A `: ping` comment is sent every 15 seconds. A client that disconnects does not stop the run.
+Each frame has `id` (sequence from 1), `event` (the `RunEvent.kind`: `stage`, `progress`, `warning`, `finding`, ...) and `data` (the event as one line of JSON). `progress` frames carry `task`, `current`, `total`, `unit`, `item`, `done` and `percent`; see [Live progress](../concepts/progress.md) for every field. `gva serve` names this route on stderr when it starts. Late clients get the history first; send `Last-Event-ID` to resume. The stream ends after `run_finished`, which is sent only once the run's status, findings and exit code are final, so `GET /runs/{id}` and its findings are ready the moment it arrives; its `data` holds `exit_code` and `finding_counts`. A `: ping` comment is sent every 15 seconds. A client that disconnects does not stop the run.
 
 ## Limits and safety
 

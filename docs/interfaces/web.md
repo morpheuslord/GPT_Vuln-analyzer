@@ -29,7 +29,7 @@ The UI is served from the same origin as the API, at `/`. API routes keep their 
 | --- | --- |
 | Runs | Every run, newest first: state, when it started, finding counts by seal, hypotheses, exit code. Filter by state and kind. |
 | Launch | Run one tool or a workflow. The tool's inputs come from its JSON Schema. Choose a scope (one target, or your scope draft), model analysis mode and providers, and an optional MFA code. |
-| Run | Live progress as a stage-by-provider matrix (D, Q, B, R, V, A, O), a bar for each task that is counting (hosts, records, downloads, model batches; a sweeping bar while the total is unknown), finished tasks folded into one line, and a timed activity log of tool steps, provider results, warnings and errors. Then the ledger, the hypotheses and the disagreements on separate tabs. |
+| Run | Live progress as a stage-by-provider matrix (D, Q, B, R, V, A, O), a bar for each task that is counting (hosts, records, downloads, model batches; a sweeping bar while the total is unknown), finished tasks folded into one line, and a timed activity log of tool steps, provider results, warnings and errors, all fed by the run's event stream (see [Live progress](../concepts/progress.md)). Then the ledger, the hypotheses and the disagreements on separate tabs. |
 | Finding detail | The measured result and each model's view side by side, the facts both cite, and the confidence numbers. |
 | Diff | New, resolved and unchanged findings of a run compared with the previous run of the same name. Hypotheses are never part of a diff. |
 | Scope | Write a scope file with line-numbered checks against the same schema the server uses. The draft stays in this browser and goes out with each tool run. |

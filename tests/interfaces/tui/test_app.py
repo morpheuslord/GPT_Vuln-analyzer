@@ -393,3 +393,66 @@ async def test_diff_failure_notice_is_literal_text():
         await fill_and_run(app, pilot)
         notices = [n.message for n in app._notifications]
         assert any("[bold]locked" in message and "\x1b" not in message for message in notices)
+
+
+def progress_event(task, current, total=None, unit="hosts", done=False, item=None, **kw):
+    data = {"task": task, "current": current, "total": total, "unit": unit, "item": item, "done": done}
+    return RunEvent(run_id="x", kind="progress", data=data, **kw)
+
+
+async def test_progress_events_draw_task_bars_without_flooding_the_log():
+    gate = asyncio.Event()
+    events = [
+        RunEvent(run_id="x", kind="run_started"),
+        RunEvent(run_id="x", kind="stage", message="tls: resolving example.com"),
+        *(progress_event("hosts", n, 10, item=f"h{n}.example.com") for n in range(4)),
+        progress_event("nvd", 3_400_000, None, unit="bytes"),
+        progress_event("feeds", 2, 2, unit="feeds", done=True),
+        RunEvent(run_id="x", kind="warning", message="h2.example.com timed out"),
+    ]
+    app = make_app(FakeBackend(events=events, gate=gate))
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        app.query_one("#fld0", Input).value = "example.com"
+        await pilot.press("ctrl+r")
+        await pilot.pause()
+        tasks = app.progress.tasks_plain
+        assert "Now tls: resolving example.com" in tasks
+        assert "hosts" in tasks and "3/10 hosts" in tasks and "30%" in tasks
+        assert "h3.example.com" in tasks
+        assert "nvd" in tasks and "3.2 MB" in tasks
+        assert "1 task done: feeds 2 feeds" in tasks
+        progress_lines = [line for line in app.progress.log_lines if line.startswith("progress")]
+        assert progress_lines == ["progress                    feeds: done, 2 feeds"]
+        assert any("tls: resolving example.com" in line for line in app.progress.log_lines)
+        assert any(line.startswith("warning") and "timed out" in line for line in app.progress.log_lines)
+        gate.set()
+        await finish(app, pilot)
+        # The run ended, so the open tasks fold into the summary and no spinner is left.
+        assert "3 tasks done" in app.progress.tasks_plain
+        assert "Now" not in app.progress.tasks_plain
+
+
+async def test_hostile_task_names_and_items_are_literal():
+    app = make_app(FakeBackend())
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        await fill_and_run(app, pilot)
+        run_id = app.run_state.run_id
+        hostile = progress_event("[bold]\x1b[31mtask\n", 1, 2, item="\x1b]0;x\x07[red]item[/]").model_copy(
+            update={"run_id": run_id}
+        )
+        app.run_state.finished = False
+        app._on_event(hostile)
+        await pilot.pause()
+        assert "\x1b" not in app.progress.tasks_plain
+        assert "[bold]task" in app.progress.tasks_plain
+        assert "[red]item[/]" in app.progress.tasks_plain
+
+
+async def test_task_list_is_hidden_before_any_task():
+    app = make_app()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.press("2")
+        await pilot.pause()
+        assert app.progress.tasks_plain == ""
