@@ -4,6 +4,7 @@ import gzip
 import io
 import zipfile
 from pathlib import Path
+from typing import ClassVar
 
 import httpx
 import pytest
@@ -18,7 +19,7 @@ URL = "https://feeds.example/data"
 
 class StubLoader(FeedLoader):
     source = FeedSource(name="stub", url=URL, max_bytes=1024, max_expanded_bytes=4096, kind="json")
-    columns = {"kev": ("id", "added")}
+    columns: ClassVar[dict[str, tuple[str, ...]]] = {"kev": ("id", "added")}
     primary = "kev"
 
     def parse(self, payload: bytes) -> Rows:

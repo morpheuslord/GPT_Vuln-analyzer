@@ -137,7 +137,10 @@ class ScopeRules(BaseModel):
 
     @classmethod
     def normalise_host(cls, raw: str) -> str:
-        """Lowercase, IDNA-encode and drop the trailing dot. Raises ``ValueError`` for anything that is not a hostname."""
+        """Lowercase, IDNA-encode and drop the trailing dot.
+
+        Raises ``ValueError`` for anything that is not a hostname.
+        """
         text = raw.strip().removesuffix(".")
         if not text:
             raise ValueError("empty host name")
@@ -154,7 +157,10 @@ class ScopeRules(BaseModel):
 
     @staticmethod
     def unwrap_ipv6(ip: ipaddress.IPv6Address) -> IPAddress:
-        """Return the IPv4 address hidden inside an IPv6 one (mapped, NAT64, 6to4 or IPv4-compatible), else the address itself."""
+        """Return the IPv4 address hidden inside an IPv6 one, else the address itself.
+
+        Mapped, NAT64, 6to4 and IPv4-compatible addresses all hide one.
+        """
         bits = int(ip)
         if ip.ipv4_mapped is not None:
             return ip.ipv4_mapped
@@ -357,7 +363,8 @@ class Scope(BaseModel):
             raise ConfigError(str(exc)) from exc
         if parsed.kind == "cidr":
             return cls(allow=ScopeRules(cidrs=[parsed.value]))
-        assert parsed.host is not None
+        if parsed.host is None:  # every non-network target has a host; this keeps that promise checked
+            raise ConfigError(f"target {target!r} names no host")
         if ScopeRules.parse_ip(parsed.host) is not None:
             return cls(allow=ScopeRules(cidrs=[parsed.host]))
         return cls(allow=ScopeRules(domains=[parsed.host]))
@@ -404,7 +411,8 @@ class ScopeGuard:
             if allow.network_rule(net, overlap=False) is None:
                 raise ScopeViolation(f"{parsed.value} is not covered by any allow rule")
             return parsed
-        assert parsed.host is not None
+        if parsed.host is None:  # every non-network target has a host; this keeps that promise checked
+            raise ScopeViolation(f"{parsed.value} names no host")
         url = urlsplit(parsed.value) if parsed.kind == "url" else None
         port = parsed.port or (ScopeRules.DEFAULT_PORTS[url.scheme] if url else None)
         denied = deny.host_rule(parsed.host)
@@ -435,8 +443,9 @@ class ScopeGuard:
                 continue  # an allow network explicitly covers it
             if allow.cidrs:
                 raise ScopeViolation(f"{name} resolved to {ip}, which is outside the allowed networks")
-            # A name-only scope never vouches for private, loopback, link-local or reserved space.
-            if not ip.is_global:
+            # A name-only scope never vouches for private, loopback, link-local, reserved or
+            # multicast space. Python counts most multicast ranges as global, so ask for it apart.
+            if not ip.is_global or ip.is_multicast:
                 raise ScopeViolation(f"{name} resolved to {ip}, a non-public address the scope does not list")
 
     def check_tier(self, tier: SafetyTier) -> None:
@@ -472,5 +481,6 @@ class ScopeGuard:
         policy = self._scope.safety
         if not (policy.allow_state_changing_api and policy.non_production):
             raise ScopeViolation(
-                "state-changing API calls need safety.allow_state_changing_api and safety.non_production in the scope file"
+                "state-changing API calls need safety.allow_state_changing_api and safety.non_production "
+                "in the scope file"
             )

@@ -12,7 +12,7 @@ Owned by Foundation Task 11.
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from gva.core.evidence import Severity
 from gva.report.base import ReportWriter
@@ -31,7 +31,7 @@ class SarifWriter(ReportWriter):
     INFO_URI = "https://github.com/morpheuslord/GVA"
     LLM_RULE = "GVA-LLM"
     LLM_RULE_TEXT = "Finding raised by a language model and checked against evidence"
-    LEVELS = {
+    LEVELS: ClassVar[dict[Severity, str]] = {
         Severity.CRITICAL: "error",
         Severity.HIGH: "error",
         Severity.MEDIUM: "warning",

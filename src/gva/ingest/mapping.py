@@ -12,8 +12,11 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
-import re._constants as sre_constants
-import re._parser as sre_parser
+
+# The regex parser's own modules: typeshed stubs only their deprecated aliases (sre_parse,
+# sre_constants), which warn on import, so mypy sees these two as untyped.
+import re._constants as sre_constants  # type: ignore[import-not-found]
+import re._parser as sre_parser  # type: ignore[import-not-found]
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, timezone

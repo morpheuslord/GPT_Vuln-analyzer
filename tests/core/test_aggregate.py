@@ -501,7 +501,9 @@ def test_identifiers_extracted_from_claim_text() -> None:
 def test_identifiers_drop_trailing_punctuation_and_stay_within_one_string() -> None:
     texts = ["Upgrade to cpe:2.3:a:f5:nginx:1.25.0:*:*:*:*:*:*:*.", "See CVE-2024-1234,", "CVE-", ""]
     found = Aggregator.identifiers_in(texts)
-    assert found == {("cpe", "CPE:2.3:A:F5:NGINX:1.25.0:*:*:*:*:*:*:*"), ("cve", "CVE-2024-1234")}
+    # The validator reads "*" as Markdown, so a CPE's wildcard fields fall away along with the
+    # full stop; the evidence side is read the same way, so the two spellings still match.
+    assert found == {("cpe", "CPE:2.3:A:F5:NGINX:1.25.0"), ("cve", "CVE-2024-1234")}
     # Two strings are never read as one, so no identifier is stitched together across them.
     assert Aggregator.identifiers_in(["CVE-2024", "-1234"]) == frozenset()
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Generic, TypeVar
@@ -223,7 +224,7 @@ class CpeMatcher:
     def _in_range(self, version: str, row: tuple) -> bool | None:  # type: ignore[type-arg]
         """True or False when the version is inside the stored bounds, None when a bound cannot be compared."""
         start_incl, start_excl, end_incl, end_excl = row
-        checks = (
+        checks: tuple[tuple[str | None, Callable[[int], bool]], ...] = (
             (start_incl, lambda c: c >= 0),
             (start_excl, lambda c: c > 0),
             (end_incl, lambda c: c <= 0),

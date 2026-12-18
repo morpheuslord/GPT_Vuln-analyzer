@@ -9,15 +9,16 @@ wrapped so that any method other than GET or HEAD is refused before it is sent.
 from __future__ import annotations
 
 import asyncio
+import builtins
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from datetime import datetime
 from typing import Any, NoReturn
 
-import google.auth  # type: ignore[import-untyped]
-from google.api_core import exceptions as api_errors  # type: ignore[import-untyped]
-from google.auth.exceptions import DefaultCredentialsError, GoogleAuthError  # type: ignore[import-untyped]
-from google.auth.transport.requests import AuthorizedSession  # type: ignore[import-untyped]
+import google.auth
+from google.api_core import exceptions as api_errors
+from google.auth.exceptions import DefaultCredentialsError, GoogleAuthError
+from google.auth.transport.requests import AuthorizedSession
 from google.cloud import storage  # type: ignore[import-untyped]
 from pydantic import SecretStr
 
@@ -31,19 +32,22 @@ RANGE_SIZE = 4 * 1024 * 1024
 _BUCKET = re.compile(r"^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$")
 
 
-class ReadOnlyAuthorizedSession(AuthorizedSession):  # type: ignore[misc]
+class ReadOnlyAuthorizedSession(AuthorizedSession):
     """The storage client's HTTP session, refusing every method except GET and HEAD.
 
     Token refreshes use a separate request object, so only storage API calls pass through here.
     """
 
     def __init__(self, credentials: Any, guard: ReadOnlyGuard) -> None:
-        super().__init__(credentials)
+        super().__init__(credentials)  # type: ignore[no-untyped-call]  # google-auth leaves this unannotated
         self.guard = guard
 
-    def request(self, method: str, url: str, *args: Any, **kwargs: Any) -> Any:
-        self.guard.check_http(str(method), str(url))
-        return super().request(method, url, *args, **kwargs)
+    def request(self, method: str | bytes, url: str | bytes, *args: Any, **kwargs: Any) -> Any:
+        # requests allows bytes for both; decode them so the guard reads "GET", not "b'GET'".
+        method_text = method.decode() if isinstance(method, bytes) else method
+        url_text = url.decode() if isinstance(url, bytes) else url
+        self.guard.check_http(method_text, url_text)
+        return super().request(method, url, *args, **kwargs)  # type: ignore[no-untyped-call]  # unannotated too
 
 
 class GCSSource(LogSource):
@@ -141,7 +145,7 @@ class GCSSource(LogSource):
             except (GoogleAuthError, api_errors.GoogleAPIError) as exc:
                 self.raise_translated(exc)
 
-    async def open(self, ref: ObjectRef) -> AsyncIterator[bytes]:
+    async def open(self, ref: ObjectRef) -> AsyncGenerator[bytes, None]:
         await self.preflight()
         bucket = self._client.bucket(self.bucket)
         size = ref.size
@@ -153,7 +157,7 @@ class GCSSource(LogSource):
             end = min(start + RANGE_SIZE, size) - 1
             yield await asyncio.to_thread(blob.download_as_bytes, start=start, end=end)
 
-    async def list_children(self, prefix: str) -> list[str]:
+    async def list_children(self, prefix: str) -> builtins.list[str]:
         await self.preflight()
 
         def prefixes() -> list[str]:

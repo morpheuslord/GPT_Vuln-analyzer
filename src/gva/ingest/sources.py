@@ -12,12 +12,13 @@ Owned by workstream ``w8-ingest``. ``ObjectRef`` and the ``LogSource`` contract 
 from __future__ import annotations
 
 import asyncio
+import builtins
 import getpass
 import importlib
 import os
 import stat
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator, Callable, Iterable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from types import ModuleType
@@ -97,8 +98,11 @@ class LogSource(ABC):
         """Yield objects modified after ``since`` and sorted after ``cursor`` (the last key read)."""
 
     @abstractmethod
-    def open(self, ref: ObjectRef) -> AsyncIterator[bytes]:
-        """Yield the object's raw bytes in chunks. Decompression and size caps happen downstream."""
+    def open(self, ref: ObjectRef) -> AsyncGenerator[bytes, None]:
+        """Yield the object's raw bytes in chunks. Decompression and size caps happen downstream.
+
+        An async generator, so the reader can close it (and its connection) when it stops early.
+        """
 
     @staticmethod
     async def iterate_blocking(items: Iterable[T]) -> AsyncIterator[T]:
@@ -115,7 +119,7 @@ class LogSource(ABC):
         """
         return self.identity()
 
-    async def list_children(self, prefix: str) -> list[str]:
+    async def list_children(self, prefix: str) -> builtins.list[str]:
         """Child "folders" directly under ``prefix`` (each ending in ``/``), for partition planning.
 
         The default knows no hierarchy, so the planner falls back to listing everything.
@@ -166,7 +170,7 @@ class LocalFolderSource(LogSource):
             yielded += 1
             yield ObjectRef(uri=path.absolute().as_uri(), key=key, size=info.st_size, modified=modified)
 
-    async def open(self, ref: ObjectRef) -> AsyncIterator[bytes]:
+    async def open(self, ref: ObjectRef) -> AsyncGenerator[bytes, None]:
         path = self._path_for(ref.key)
         flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
         if not self.options.follow_symlinks:
@@ -182,7 +186,7 @@ class LocalFolderSource(LogSource):
         finally:
             os.close(fd)
 
-    async def list_children(self, prefix: str) -> list[str]:
+    async def list_children(self, prefix: str) -> builtins.list[str]:
         directory = self._path_for(prefix.rstrip("/")) if prefix.strip("/") else self.root
         try:
             names = await asyncio.to_thread(os.listdir, directory)
@@ -209,7 +213,7 @@ class LocalFolderSource(LogSource):
             raise ConfigError(f"object key escapes the log folder: {key!r}")
         return path
 
-    def _walk(self) -> list[tuple[str, Path, os.stat_result]]:
+    def _walk(self) -> builtins.list[tuple[str, Path, os.stat_result]]:
         """Collect (key, path, stat) for every regular file, loop-safe and root-bound."""
         if self.root.is_file():
             return [(self.root.name, self.root, self.root.stat())]

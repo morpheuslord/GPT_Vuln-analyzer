@@ -137,7 +137,7 @@ def test_unknown_target_rejected() -> None:
     ],
 )
 def test_redos_patterns_rejected(pattern: str) -> None:
-    with pytest.raises(SpecSafetyError, match="parser.pattern"):
+    with pytest.raises(SpecSafetyError, match=r"parser\.pattern"):
         PatternChecker().check(pattern, "parser.pattern")
 
 

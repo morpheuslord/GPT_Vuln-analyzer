@@ -160,7 +160,7 @@ ELB_CLASSIC = _spec(
             "user_agent",
             "ssl_cipher",
             "ssl_protocol",
-        ],  # fmt: skip
+        ],
     ),
     default_class_uid=4002,
     fields=[

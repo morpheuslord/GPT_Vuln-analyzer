@@ -121,9 +121,13 @@ class DecodedObject(BaseModel):
 
 
 class _Decompressor(Protocol):
-    eof: bool
-    unused_data: bytes
-    needs_input: bool
+    # Read-only on purpose: bz2 and lzma expose these as properties, not plain attributes.
+    @property
+    def eof(self) -> bool: ...
+    @property
+    def unused_data(self) -> bytes: ...
+    @property
+    def needs_input(self) -> bool: ...
 
     def decompress(self, data: bytes, max_length: int = -1) -> bytes: ...
 
@@ -208,7 +212,6 @@ class ObjectReader:
         """
         if not self.budget.take_object():
             return DecodedObject(ref=ref, skipped=True, error=self.budget.exhausted_reason)
-        limits = self.budget.limits
         result = DecodedObject(ref=ref)
         head = b""  # bytes held back until there are enough to recognise the magic
         started = False

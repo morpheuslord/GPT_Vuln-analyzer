@@ -117,11 +117,11 @@ def _build_backend_class() -> type:
         requires_pipeline = False
         precedence = (ConditionNOT, ConditionAND, ConditionOR)
         group_expression = "({expr})"
-        token_separator = " "
-        or_token = "OR"
-        and_token = "AND"
-        not_token = "NOT"
-        eq_token = " = "
+        token_separator = " "  # noqa: S105 - a pySigma grammar token, not a password
+        or_token = "OR"  # noqa: S105 - a pySigma grammar token, not a password
+        and_token = "AND"  # noqa: S105 - a pySigma grammar token, not a password
+        not_token = "NOT"  # noqa: S105 - a pySigma grammar token, not a password
+        eq_token = " = "  # noqa: S105 - a pySigma grammar token, not a password
         _FIELD_PART = re.compile(r"^[A-Za-z0-9_@:$\- ]{1,128}$")
 
         # Field and value rendering ---------------------------------------------------
@@ -273,6 +273,9 @@ def _build_backend_class() -> type:
 
 _BACKEND: type | None = None
 
+# Declared for readers and type checkers; the class itself comes from ``__getattr__`` below.
+DuckDbSigmaBackend: type
+
 
 def __getattr__(name: str) -> Any:
     # ``DuckDbSigmaBackend`` is built on first use so importing this module never needs pySigma.
@@ -364,10 +367,12 @@ class SigmaDetector(Detector):
         from sigma.processing.pipeline import ProcessingItem, ProcessingPipeline
         from sigma.processing.transformations import FieldMappingTransformation, FieldPrefixMappingTransformation
 
+        # pySigma's mapping type also allows a None key, so the copy is typed to match it.
+        gcp_fields: dict[str | None, str | list[str]] = {name: field for name, field in self.GCP_FIELDS.items()}
         pipeline = ProcessingPipeline(
             name="GVA field names",
             items=[
-                ProcessingItem(transformation=FieldMappingTransformation(dict(self.GCP_FIELDS)), identifier="gcp"),
+                ProcessingItem(transformation=FieldMappingTransformation(gcp_fields), identifier="gcp"),
                 ProcessingItem(
                     transformation=FieldPrefixMappingTransformation({"data.protoPayload.": "protoPayload."}),
                     identifier="gcp_prefix",

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from defusedxml import ElementTree
+from defusedxml import ElementTree  # type: ignore[import-untyped]  # defusedxml ships no type hints
 
 from gva.intel.feeds.base import FeedLoader, FeedSource, Rows
 
