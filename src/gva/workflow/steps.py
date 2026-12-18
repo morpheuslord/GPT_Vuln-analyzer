@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import logging
 import re
 import typing
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
@@ -13,18 +14,21 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, SecretStr, ValidationError
 
+from gva.core.run import EventBus
 from gva.errors import ConfigError, PromptRequired, ScopeViolation, ToolUnavailable
 from gva.scope import SafetyTier
 
 if TYPE_CHECKING:
     from gva.core.evidence import DeterministicReport
     from gva.core.findings import FindingSet
-    from gva.core.run import RunContext
+    from gva.core.run import RunContext, RunEvent, Subscriber
     from gva.core.tool import FileRoot, RawObservation, Tool, ToolRegistry
     from gva.scope import ScopeGuard
     from gva.workflow.expressions import ExpressionEvaluator
     from gva.workflow.schema import Step
     from gva.workflow.state import StateStore
+
+log = logging.getLogger(__name__)
 
 INGEST_TOOL = "ingest"
 NEXT_CURSOR_KIND = "ingest.next_cursor"
@@ -33,6 +37,43 @@ NO_RETRY = (ScopeViolation, ConfigError, ToolUnavailable, PromptRequired)
 _NO_ITEM = object()
 # "host:port" (or "[v6]:port") as some tools take it, for example tls's ``target``.
 _HOST_PORT = re.compile(r"^(?:\[(?P<v6>[0-9A-Fa-f:.]+)\]|(?P<host>[^:/\[\]]+)):(?P<port>\d{1,5})$")
+# How much of a fan-out item a progress line shows.
+MAX_ITEM_LABEL = 80
+
+
+class StepEvents(EventBus):
+    """The run's event bus as one step sees it.
+
+    Every event published during the step (by the tool through ``ctx.progress`` or
+    ``ctx.events``, or by the LLM stages) reaches the run's bus tagged with the step's ID, so
+    every interface can tell which step it belongs to. The run's own lifecycle
+    (``run_started`` and ``run_finished``) belongs to the engine: a step never announces it,
+    because a viewer would take it for the end of the whole run.
+    """
+
+    LIFECYCLE: typing.ClassVar[frozenset[str]] = frozenset({"run_started", "run_finished"})
+
+    def __init__(self, parent: EventBus, step_id: str) -> None:
+        super().__init__()
+        self.parent = parent
+        self.step_id = step_id
+
+    def subscribe(self, cb: Subscriber) -> Callable[[], None]:
+        return self.parent.subscribe(cb)
+
+    async def publish(self, event: RunEvent) -> None:
+        if event.kind in self.LIFECYCLE:
+            log.debug("dropped a %s event published inside step %s", event.kind, self.step_id)
+            return
+        if event.step_id is None:
+            event = event.model_copy(update={"step_id": self.step_id})
+        await self.parent.publish(event)
+
+
+def step_context(ctx: RunContext, step_id: str, **changes: Any) -> RunContext:
+    """A copy of the run's context for one step: its events carry ``step_id`` (see ``StepEvents``)."""
+    parent = ctx.events.parent if isinstance(ctx.events, StepEvents) else ctx.events
+    return replace(ctx, events=StepEvents(parent, step_id), **changes)
 
 
 @dataclass
@@ -202,7 +243,8 @@ class StepExecutor:
             raise ScopeViolation(
                 f"step {step.id!r} fans out over {len(items)} items; the scope allows at most {self._max_items}"
             )
-        ctx = replace(self._ctx, findings_input=findings_input)
+        ctx = step_context(self._ctx, step.id, findings_input=findings_input)
+        await ctx.progress.stage(f"{step.tool}: collecting", stage="D")
         results = await self._run_items(step, tool, items, context, ctx)
         if fanned:
             output: Any = [self._project(r.raw) for r in results if r.ok and r.raw is not None]
@@ -231,6 +273,10 @@ class StepExecutor:
         queue: asyncio.Queue[int] = asyncio.Queue()
         for index in range(len(items)):
             queue.put_nowait(index)
+        # A fan-out reports how many of its items are done; a single invocation has nothing to count.
+        counter = ctx.progress.task("items", len(items), "items") if step.for_each is not None else None
+        if counter is not None:
+            await counter.start()
 
         async def worker() -> None:
             while True:
@@ -239,12 +285,36 @@ class StepExecutor:
                 except asyncio.QueueEmpty:
                     return
                 results[index] = await self._run_item(step, tool, index, items[index], context, ctx)
+                if counter is not None:
+                    error = results[index].error
+                    await counter.advance(
+                        item=self._item_label(index, items[index]),
+                        message=f"failed ({type(error).__name__})" if error is not None else "",
+                    )
 
         # A bounded pool of workers, so a huge list does not become a huge pile of tasks.
         async with asyncio.TaskGroup() as group:
             for _ in range(min(len(items), self._limits.global_limit)):
                 group.create_task(worker())
+        if counter is not None:
+            failed = sum(1 for result in results if result.error is not None)
+            await counter.done(f"{failed} failed" if failed else "")
         return results
+
+    def _item_label(self, index: int, item: Any) -> str:
+        """What a progress line calls a fan-out item: a plain value as written, anything else by number.
+
+        A structured item can carry anything an earlier step produced, so only scalars are
+        shown, cut short, with any run secret hidden.
+        """
+        if isinstance(item, str | int | float) and not isinstance(item, bool):
+            text = str(item)
+            for secret in self._secrets.values():
+                value = secret.get_secret_value()
+                if value:
+                    text = text.replace(value, "[redacted]")
+            return f"{index + 1}: {text[:MAX_ITEM_LABEL]}"
+        return f"item {index + 1}"
 
     async def _run_item(
         self, step: Step, tool: Tool[Any], index: int, item: Any, context: Mapping[str, Any], ctx: RunContext
@@ -306,7 +376,16 @@ class StepExecutor:
         for attempt in range(step.retries + 1):
             result.attempts = attempt + 1
             if attempt:
-                await self._sleep(min(self._backoff * 2 ** (attempt - 1), 30.0))
+                wait = min(self._backoff * 2 ** (attempt - 1), 30.0)
+                # Only the error's type: its text may quote what a target sent back.
+                await ctx.progress.warning(
+                    f"{step.id}: attempt {attempt} of {step.retries + 1} failed ({type(last).__name__}); "
+                    f"retrying in {wait:g}s",
+                    attempt=attempt,
+                    attempts=step.retries + 1,
+                    wait=wait,
+                )
+                await self._sleep(wait)
             try:
                 async with self._limits.slot(step.tool):
                     raw = await asyncio.wait_for(tool.collect(model, ctx), timeout=step.timeout)

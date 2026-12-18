@@ -123,6 +123,8 @@ class RunState:
             self.dropped_notes += 1
 
     def _run_finished(self, event: RunEvent) -> None:
+        if event.step_id is not None:
+            return  # only the run's own run_finished (no step ID) ends it, as in the CLI and the API
         self.finished = True
         code = event.data.get("exit_code")
         self.exit_code = code if isinstance(code, int) else None

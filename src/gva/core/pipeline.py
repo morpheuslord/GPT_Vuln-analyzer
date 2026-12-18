@@ -19,9 +19,10 @@ import json
 import logging
 import re
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast
 
 from pydantic import BaseModel, SecretStr
+from pydantic_ai import ModelRetry
 
 from gva.core.evidence import EvidencePack
 from gva.core.findings import BlindAnalysis, Reconciliation, Stance, VerificationStatus
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
 
     from gva.core.evidence import DeterministicReport, DetFinding
     from gva.core.findings import Claim, Finding, Ledger, ReconcileItem
+    from gva.core.progress import ProgressReporter, ProgressTask
     from gva.core.run import EventKind, RunContext
     from gva.core.tool import RawObservation, Tool
     from gva.intel.lookup import IntelLookup
@@ -83,13 +85,18 @@ class _Batch:
     findings: list[DetFinding]
     aliases: dict[str, str] = field(default_factory=dict)
     owners: dict[str, str] = field(default_factory=dict)
+    subjects: tuple[str, ...] = ()
+
+    # How many subject names a progress line shows before it says "+N more".
+    SHOWN_SUBJECTS: ClassVar[int] = 3
 
     @classmethod
     def of(cls, tool: str, members: list[tuple[_Evidence, EvidencePack]]) -> _Batch:
         """Merge the members' packs and findings into one batch."""
+        subjects = tuple(dict.fromkeys(item.report.subject for item, _ in members))
         if len(members) == 1:
             item, only = members[0]
-            return cls(only, list(item.report.findings))
+            return cls(only, list(item.report.findings), subjects=subjects)
         pack = EvidencePack(
             tool=tool,
             subject=", ".join(dict.fromkeys(member.subject for _, member in members)),
@@ -114,7 +121,13 @@ class _Batch:
             ids += [ref for det in item.report.findings for ref in det.fact_refs]
             aliases.update({prefix + original: original for original in ids})
             owners.update({prefix + original: item.report.subject.casefold() for original in ids})
-        return cls(pack, findings, aliases, owners)
+        return cls(pack, findings, aliases, owners, subjects)
+
+    def summary(self) -> str:
+        """The subjects this batch covers, for progress lines: names only, never evidence."""
+        shown = ", ".join(subject[:60] for subject in self.subjects[: self.SHOWN_SUBJECTS])
+        extra = len(self.subjects) - self.SHOWN_SUBJECTS
+        return f"{shown} (+{extra} more)" if extra > 0 else shown
 
     def restore(self, model: M) -> M:
         """Put real values and IDs back into a model's answer: the pseudonyms, then the aliases.
@@ -159,6 +172,39 @@ class _Batch:
         return original
 
 
+class _RejectionCounter:
+    """Stands in for a validator and counts the answers it sends back (``ModelRetry``).
+
+    The model's retry loop runs inside the agent, so this is how the pipeline learns that a call
+    needed retries and can say so. Everything else is the wrapped validator's own behaviour.
+    """
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+        self.rejected = 0
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    # Explicit parameters: Pydantic AI reads a validator's signature to decide what to pass it.
+    def validate_blind(self, out: BlindAnalysis) -> BlindAnalysis:
+        result: BlindAnalysis = self._counted(self._inner.validate_blind, out)
+        return result
+
+    def validate_reconcile(
+        self, out: Reconciliation, det_findings: Sequence[DetFinding] | None = None
+    ) -> Reconciliation:
+        result: Reconciliation = self._counted(self._inner.validate_reconcile, out, det_findings=det_findings)
+        return result
+
+    def _counted(self, check: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+        try:
+            return check(*args, **kwargs)
+        except ModelRetry:
+            self.rejected += 1
+            raise
+
+
 class HybridPipeline:
     """Runs the LLM stages over one step's observations and returns the ledger.
 
@@ -179,6 +225,11 @@ class HybridPipeline:
       Stage events carry ``data["stage"]`` (``Q``, ``B``, ``R``, ``V``, ``A``, ``O``); ``B``
       and ``R`` are per provider. Finding events carry the serialised ``Finding`` in
       ``data["finding"]``.
+    - Progress goes out as ``progress`` events next to those stages (they never replace them):
+      ``batches`` (how many batches were built), ``<provider> batches`` per provider (N of M
+      model calls, tagged with the provider, ``item`` naming the batch's subjects and never
+      its evidence), ``verify claims`` (N of M) and ``findings`` (the ledger's count). An
+      answer the validator sent back for fixes shows as a ``warning`` with the retry count.
 
     ``quarantine`` and ``validator`` build the per-run collaborators; subclasses may override
     them (tests swap in fakes this way). ``on_blind`` and ``on_outcomes`` are hooks that see
@@ -263,13 +314,31 @@ class HybridPipeline:
         # Batches are only built when a model will read them: off-mode runs skip the merging.
         batches = self._batches(tool.spec.name, evidence) if mode is not LLMMode.OFF and providers else []
         if batches:
+            subjects = sum(len(batch.subjects) for batch in batches)
+            await ctx.progress.update(
+                "batches",
+                current=len(batches),
+                total=len(batches),
+                unit="batches",
+                message=f"{len(batches)} batches built for {subjects} subjects",
+                done=True,
+            )
             outcomes = await self._consult(providers, mode, batches, ctx)
             await self._publish(ctx, "stage", "verify", stage="V")
-            verification = self._verify(tool, evidence, outcomes)
+            verification = await self._verify(tool, evidence, outcomes, ctx)
 
         await self._publish(ctx, "stage", "aggregate", stage="A")
         reports = [item.report for item in evidence]
         ledger = Aggregator(ctx.run_id).aggregate(tool.spec.name, reports, outcomes, verification)
+        total = len(ledger.findings)
+        await ctx.progress.update(
+            "findings",
+            current=total,
+            total=total,
+            unit="findings",
+            message=f"{total} findings, {len(ledger.hypotheses)} hypotheses",
+            done=True,
+        )
         if broken:
             ledger.errors["quarantine"] = "; ".join(broken)[: self.MAX_ERROR]
             await self._publish(ctx, "error", ledger.errors["quarantine"])
@@ -317,13 +386,23 @@ class HybridPipeline:
         """Stages B and R: every provider at once, the blind pass finishing before the reveal."""
         outcomes: dict[str, ProviderOutcome] = {}
         blinds: dict[str, Sequence[BlindAnalysis | None]] = {p: [None] * len(batches) for p in providers}
+        # One counter per provider over every call it makes: blind and reconcile, one per batch each.
+        passes = 2 if mode is LLMMode.BLIND_REVEAL else 1
+        counters = {
+            p: ctx.progress.child(provider=p).task(f"{p} batches", len(batches) * passes, "batches") for p in providers
+        }
+        for counter in counters.values():
+            await counter.start()
         if mode is LLMMode.BLIND_REVEAL:
-            answers = await self._each_provider(providers, lambda p: self._blind_pass(p, batches, ctx))
+            answers = await self._each_provider(providers, lambda p: self._blind_pass(p, batches, ctx, counters[p]))
             survivors = await self._settle(answers, outcomes, ctx)
             blinds = {provider: survivors[provider] for provider in survivors}
+            await self._close_failed(counters, outcomes)
 
         live = list(blinds)
-        replies = await self._each_provider(live, lambda p: self._reconcile_pass(p, batches, blinds[p], ctx))
+        replies = await self._each_provider(
+            live, lambda p: self._reconcile_pass(p, batches, blinds[p], ctx, counters[p])
+        )
         for provider, reconciled in (await self._settle(replies, outcomes, ctx)).items():
             try:
                 outcomes[provider] = self._outcome(provider, batches, blinds[provider], reconciled)
@@ -331,8 +410,18 @@ class HybridPipeline:
                 await self._fail(provider, exc, outcomes, ctx)
                 continue
             await self._publish(ctx, "provider_done", f"{provider} answered", provider=provider, ok=True)
+        await self._close_failed(counters, outcomes)
+        for counter in counters.values():
+            await counter.done()
         await self.on_outcomes(outcomes)
         return outcomes
+
+    @staticmethod
+    async def _close_failed(counters: dict[str, ProgressTask], outcomes: dict[str, ProviderOutcome]) -> None:
+        """Finish the batch counter of every provider that failed, so no display waits on it."""
+        for provider, outcome in outcomes.items():
+            if outcome.error is not None and provider in counters:
+                await counters[provider].done("failed")
 
     @staticmethod
     def _outcome(
@@ -358,30 +447,66 @@ class HybridPipeline:
             ),
         )
 
-    async def _blind_pass(self, provider: str, batches: list[_Batch], ctx: RunContext) -> list[BlindAnalysis]:
+    async def _blind_pass(
+        self, provider: str, batches: list[_Batch], ctx: RunContext, counter: ProgressTask | None = None
+    ) -> list[BlindAnalysis]:
         """Stage B for one provider: facts and quarantined spans only, never a verdict."""
         await self._publish(ctx, "stage", "blind pass", provider=provider, stage="B")
         outputs = []
-        for batch in batches:
-            agent = self.factory.blind(provider, self.validator(batch.pack, ctx))
+        for number, batch in enumerate(batches, 1):
+            checker = _RejectionCounter(self.validator(batch.pack, ctx))
+            agent = self.factory.blind(provider, cast("ClaimValidator", checker))
             result = await agent.run(self.factory.prompt(batch.pack), deps=batch.pack)
             outputs.append(result.output)
+            await self._batch_done(ctx, provider, "blind", number, batches, checker, counter)
         # Kept for the hook here, because a failed reconcile later replaces the whole outcome.
         await self.on_blind(provider, [batch.restore(out) for batch, out in zip(batches, outputs, strict=True)])
         return outputs
 
     async def _reconcile_pass(
-        self, provider: str, batches: list[_Batch], blinds: Sequence[BlindAnalysis | None], ctx: RunContext
+        self,
+        provider: str,
+        batches: list[_Batch],
+        blinds: Sequence[BlindAnalysis | None],
+        ctx: RunContext,
+        counter: ProgressTask | None = None,
     ) -> list[Reconciliation]:
         """Stage R for one provider: its own blind claims (if any) next to the deterministic findings."""
         await self._publish(ctx, "stage", "reconcile", provider=provider, stage="R")
         outputs = []
-        for batch, blind in zip(batches, blinds, strict=True):
+        for number, (batch, blind) in enumerate(zip(batches, blinds, strict=True), 1):
             deps = ReconcileDeps(pack=batch.pack, blind=blind, det_findings=batch.findings)
-            agent = self.factory.reconcile(provider, self.validator(batch.pack, ctx))
+            checker = _RejectionCounter(self.validator(batch.pack, ctx))
+            agent = self.factory.reconcile(provider, cast("ClaimValidator", checker))
             result = await agent.run(self.factory.prompt(deps), deps=deps)
             outputs.append(result.output)
+            await self._batch_done(ctx, provider, "reconcile", number, batches, checker, counter)
         return outputs
+
+    @staticmethod
+    async def _batch_done(
+        ctx: RunContext,
+        provider: str,
+        stage: str,
+        number: int,
+        batches: list[_Batch],
+        checker: _RejectionCounter,
+        counter: ProgressTask | None,
+    ) -> None:
+        """Report one finished model call: the batch counter moves on, and any answers the
+        validator sent back for fixes show as a warning with how many retries it took."""
+        reporter: ProgressReporter = counter.reporter if counter is not None else ctx.progress.child(provider=provider)
+        if checker.rejected:
+            times = "time" if checker.rejected == 1 else "times"
+            where = f"{stage} batch {number}/{len(batches)}"
+            await reporter.warning(
+                f"{provider}: {where} answer sent back {checker.rejected} {times} for fixes",
+                llm_pass=stage,
+                batch=number,
+                retries=checker.rejected,
+            )
+        if counter is not None:
+            await counter.advance(item=f"{stage} {number}/{len(batches)}: {batches[number - 1].summary()}")
 
     @staticmethod
     async def _each_provider(
@@ -421,18 +546,39 @@ class HybridPipeline:
         await self._publish(ctx, "error", error, provider=provider)
         await self._publish(ctx, "provider_done", f"{provider} failed", provider=provider, ok=False)
 
-    def _verify(
-        self, tool: Tool[Any], evidence: list[_Evidence], outcomes: dict[str, ProviderOutcome]
+    async def _verify(
+        self,
+        tool: Tool[Any],
+        evidence: list[_Evidence],
+        outcomes: dict[str, ProviderOutcome],
+        ctx: RunContext | None = None,
     ) -> dict[str, VerificationStatus]:
-        """Stage V: a verdict for every claim a model added or used to refine a finding."""
+        """Stage V: a verdict for every claim a model added or used to refine a finding.
+
+        With ``ctx`` the count of claims checked is reported as the ``verify claims`` task.
+        """
         subjects: dict[str, _Subject] = {}
         verdicts: dict[str, VerificationStatus] = {}
-        for provider, outcome in outcomes.items():
-            if outcome.reconciliation is None:
-                continue
-            for index, item in enumerate(outcome.reconciliation.items):
-                if item.claim is not None and item.stance in (Stance.ADD, Stance.REFINE):
-                    verdicts[Aggregator.claim_key(provider, index)] = self._check(tool, item.claim, evidence, subjects)
+        claims = [
+            (provider, index, item.claim)
+            for provider, outcome in outcomes.items()
+            if outcome.reconciliation is not None
+            for index, item in enumerate(outcome.reconciliation.items)
+            if item.claim is not None and item.stance in (Stance.ADD, Stance.REFINE)
+        ]
+        counter = ctx.progress.task("verify claims", len(claims), "claims") if ctx is not None else None
+        if counter is not None:
+            await counter.start()
+        for provider, index, claim in claims:
+            verdicts[Aggregator.claim_key(provider, index)] = self._check(tool, claim, evidence, subjects)
+            if counter is not None:
+                # Only a subject this step looked at is named; a model's own text never reaches a display.
+                known = subjects[claim.subject.casefold()].items
+                await counter.advance(
+                    item=f"{provider}: {known[0].report.subject[:80] if known else 'unknown subject'}"
+                )
+        if counter is not None:
+            await counter.done(f"{len(claims)} claims checked")
         return verdicts
 
     def _check(
