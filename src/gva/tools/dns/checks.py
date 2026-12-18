@@ -349,6 +349,7 @@ class CheckSuite:
                 findings=[],
                 warnings=list(obs.warnings),
                 checks_skipped=skipped,
+                coverage=DnsCoverage().build(obs),
             )
         for check in self.checks:
             check.run(obs, out)
