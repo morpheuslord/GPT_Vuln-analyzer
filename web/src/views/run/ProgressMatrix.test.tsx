@@ -10,7 +10,7 @@ import { expectNoAxeViolations } from "@/test/axe";
 
 import { ProgressMatrix } from "./ProgressMatrix";
 
-const MIDWAY = RunProgress.from(RUN_WORKFLOW, WORKFLOW_EVENTS.slice(0, 8));
+const MIDWAY = RunProgress.from(RUN_WORKFLOW, WORKFLOW_EVENTS.slice(0, 14));
 const FINAL = RunProgress.from(RUN_WORKFLOW, WORKFLOW_EVENTS);
 
 function show(progress: RunProgress, runFinished = false) {

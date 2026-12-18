@@ -646,7 +646,7 @@
       "type": "object"
     },
     "RunEvent": {
-      "description": "One progress update from a run.\n\n``kind`` says what happened. ``step_id`` is set inside workflows, ``provider`` for\nper-provider LLM events. ``data`` carries the details, for example\n``{\"stage\": \"B\"}`` for a stage event, a serialised ``Finding`` for a finding event,\nor ``{\"exit_code\": 0}`` for ``run_finished``. Never put secrets in ``message`` or ``data``.",
+      "description": "One progress update from a run.\n\n``kind`` says what happened. ``step_id`` is set inside workflows, ``provider`` for\nper-provider LLM events. ``data`` carries the details, for example\n``{\"stage\": \"B\"}`` for a stage event, a serialised ``Finding`` for a finding event,\n``{\"task\": \"hosts\", \"current\": 3, \"total\": 10, \"unit\": \"hosts\", ...}`` for a progress\nevent (see ``gva.core.progress``), or ``{\"exit_code\": 0}`` for ``run_finished``.\nNever put secrets in ``message`` or ``data``.",
       "properties": {
         "data": {
           "additionalProperties": true,
@@ -658,6 +658,7 @@
             "run_started",
             "step_started",
             "stage",
+            "progress",
             "provider_done",
             "finding",
             "warning",

@@ -13,6 +13,7 @@ import { Timestamp } from "@/lib/time";
 import { DisagreementsPanel } from "./DisagreementsPanel";
 import { HypothesesPanel } from "./HypothesesPanel";
 import { LedgerPanel } from "./LedgerPanel";
+import { LiveProgress } from "./LiveProgress";
 import { ProgressMatrix } from "./ProgressMatrix";
 import { useRunProgress } from "./useRunProgress";
 
@@ -42,7 +43,7 @@ function split(items: readonly Finding[], hypotheses: readonly Finding[]): { led
 const linkClass = "text-pencil underline underline-offset-[3px]";
 
 /**
- * One run: its header, the live progress matrix, and the ledger, hypotheses and
+ * One run: its header, the live progress matrix and task bars, and the ledger, hypotheses and
  * disagreements. While the run is going the ledger fills from `finding` events (the
  * findings endpoint answers 409 until it is over); afterwards it comes from the API.
  */
@@ -137,6 +138,7 @@ export function RunView() {
       ) : null}
 
       <ProgressMatrix progress={progress} runFinished={finished} />
+      <LiveProgress progress={progress} runFinished={finished} />
       {modelOff ? (
         <p className="mt-2 text-graphite">Model analysis was off for this run.</p>
       ) : null}
