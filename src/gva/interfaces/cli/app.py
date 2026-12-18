@@ -37,7 +37,7 @@ from gva.interfaces.cli import serve
 from gva.interfaces.cli.console import Console
 from gva.interfaces.cli.progress import ProgressOption, ProgressPrinter, VerboseOption
 from gva.report import get_writer
-from gva.scope import Scope, ScopeGuard
+from gva.scope import SafetyTier, Scope, ScopeGuard, Target
 from gva.settings import LLMMode, ProgressMode, Settings, load_settings
 from gva.store.findings_db import FindingsDB
 
@@ -192,12 +192,16 @@ class ScanRun:
         if fail_on is not None:
             self.threshold = _parse_severity(fail_on)
         targets = self._split_target(target)
+        if spec.tier is SafetyTier.PASSIVE and not all(self._is_network_target(one) for one in targets):
+            # A passive tool's primary input may be a file or a token rather than a host; such a
+            # value contacts nothing and is not a target to check against scope.
+            targets = []
         if scope is not None:
             chosen = Scope.from_file(scope)
         elif len(targets) > 1:
             raise ConfigError("several comma-separated targets need a --scope file that allows them")
-        elif target is not None:
-            chosen = Scope.single_target(targets[0] if targets else target)
+        elif targets:
+            chosen = Scope.single_target(targets[0])
         else:
             chosen = Scope.passive_only()
         self.guard = ScopeGuard(chosen, allow_intrusive_flag=allow_intrusive)
@@ -225,6 +229,20 @@ class ScanRun:
         return [target]
 
     @staticmethod
+    def _is_network_target(value: str) -> bool:
+        """True when ``value`` parses as an IP, CIDR, domain or URL and is not an existing file."""
+        try:
+            if Path(value).exists():
+                return False
+        except (OSError, ValueError):
+            pass
+        try:
+            Target.parse(value)
+        except ScopeViolation:
+            return False
+        return True
+
+    @staticmethod
     def _primary_name(model: type[BaseModel]) -> str | None:
         for name, field in model.model_fields.items():
             extra = field.json_schema_extra
@@ -239,10 +257,19 @@ class ScanRun:
         ``KEY=[...]`` is read as JSON; anything else is split on commas, so
         ``--target 192.0.2.1,192.0.2.2`` or ``-i paths=a.conf,b.conf`` work for list inputs.
         """
+        try:
+            model.model_validate(inputs)
+            return inputs
+        except ValidationError as exc:
+            # Only fields the model itself refused as "not a list"; a field with its own
+            # splitting validator (config's ``paths`` takes ``a:b``) is left alone.
+            refused = {err["loc"][0] for err in exc.errors() if err["type"] == "list_type" and len(err["loc"]) == 1}
         coerced = dict(inputs)
         for name, value in inputs.items():
             field = model.model_fields.get(name)
-            if field is None or not isinstance(value, str) or not cls._is_list_field(field.annotation):
+            if name not in refused or field is None or not isinstance(value, str):
+                continue
+            if not cls._is_list_field(field.annotation):
                 continue
             text = value.strip()
             if text.startswith("["):

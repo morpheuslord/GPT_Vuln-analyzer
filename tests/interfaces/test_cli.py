@@ -96,6 +96,7 @@ class FakeRegistry:
             "echo": FakeTool("echo", SafetyTier.PASSIVE, EchoInput),
             "noprimary": FakeTool("noprimary", SafetyTier.SAFE_ACTIVE, NoPrimaryInput),
             "multi": FakeTool("multi", SafetyTier.PASSIVE, ListInput),
+            "probe": FakeTool("probe", SafetyTier.SAFE_ACTIVE, EchoInput),
         }
         self.broken = {"brokentool": "No module named 'nope'"}
 
@@ -307,6 +308,22 @@ def test_scan_list_input_bad_json_usage_error(env: SimpleNamespace) -> None:
     assert not env.runner.calls
 
 
+def test_scan_passive_tool_takes_a_file_path_target(env: SimpleNamespace) -> None:
+    """A passive tool's --target may be a file (logs, pcap, hashes); it is not scope-checked."""
+    log_file = env.tmp / "auth.log"
+    log_file.write_text("x\n")
+    result = invoke("scan", "echo", "--target", str(log_file))
+    assert result.exit_code == 0, result.output
+    assert env.runner.calls[0]["inputs"] == {"host": str(log_file)}
+
+
+def test_scan_passive_tool_takes_a_token_target(env: SimpleNamespace) -> None:
+    """A JWT is not a host; a passive tool gets it without a scope check."""
+    token = "eyJhbGciOiJub25lIn0." + "a" * 80 + "."
+    result = invoke("scan", "echo", "--target", token)
+    assert result.exit_code == 0, result.output
+
+
 def test_scan_several_targets_need_a_scope_file(env: SimpleNamespace) -> None:
     result = invoke("scan", "multi", "--target", "a.test,b.test")
     assert result.exit_code == 2
@@ -483,7 +500,8 @@ def test_empty_result_still_ok(env: SimpleNamespace) -> None:
 
 
 def test_absurd_target_is_scope_error_not_crash(env: SimpleNamespace) -> None:
-    result = invoke("scan", "echo", "--target", "a.test\x00" + "A" * 10_000, "--scope", str(_scope(env, ["a.test"])))
+    # An active tool's target is always scope-checked; a passive tool's junk goes to input validation.
+    result = invoke("scan", "probe", "--target", "a.test\x00" + "A" * 10_000, "--scope", str(_scope(env, ["a.test"])))
     assert result.exit_code == 2
 
 
