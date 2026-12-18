@@ -170,7 +170,7 @@ def _automap(obs: IngestObservation) -> str:
     if not obs.automap:
         unknown = obs.formats.get("unknown")
         if unknown is None:
-            return f"not needed: every object had a known format (automap {state})"
+            return f"not needed: every object had a known format; automap {state}"
         return f"{state}; {_count(unknown.objects, 'object')} of unknown format stored as raw lines"
     mapped = sum(1 for note in obs.automap if note.spec)
     return f"{state}; tried on {_count(len(obs.automap), 'object')}, {mapped:,} mapped"
