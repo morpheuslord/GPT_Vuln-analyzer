@@ -227,15 +227,19 @@ class ToolRegistry:
         # Name -> tool class for tools that loaded, name -> reason for those that did not.
         self._tools: dict[str, type[Tool[Any]]] = {}
         self._broken: dict[str, str] = {}
+        # Entry-point name -> the class it registered, so loading the group twice is harmless
+        # while a second entry point for an already registered tool is still reported.
+        self._entries: dict[str, type[Tool[Any]]] = {}
 
     def load_entry_points(self, group: str = "gva.tools") -> None:
         """Import every entry point in ``group``; record a reason for any that fails."""
         for entry in importlib.metadata.entry_points(group=group):
             try:
                 cls = entry.load()
-                if isinstance(cls, type) and self._tools.get(getattr(getattr(cls, "spec", None), "name", "")) is cls:
-                    continue  # already registered by an earlier call
+                if self._entries.get(entry.name) is cls:
+                    continue  # this same entry point was registered by an earlier call
                 self.register(cls)
+                self._entries[entry.name] = cls
             except Exception as err:  # a broken plugin must never take the whole CLI down
                 # NotImplementedError is how unfinished tools announce themselves.
                 self._broken[entry.name] = f"{type(err).__name__}: {err}"
