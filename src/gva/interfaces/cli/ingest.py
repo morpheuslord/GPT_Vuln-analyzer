@@ -21,10 +21,11 @@ import typer
 from pydantic import SecretStr, ValidationError
 
 from gva.core.results import RunResult
-from gva.core.run import EventBus, RunEvent
+from gva.core.run import EventBus
 from gva.errors import ConfigError
 from gva.interfaces.cli.app import ScanRun, _parse_severity, _split_providers, build_runner
 from gva.interfaces.cli.console import Console
+from gva.interfaces.cli.progress import ProgressOption, VerboseOption
 from gva.report import get_writer
 from gva.scope import Scope, ScopeGuard
 from gva.settings import LLMMode
@@ -83,28 +84,23 @@ class IngestRun(ScanRun):
         chosen = Scope.from_file(scope) if scope is not None else Scope.passive_only()
         self.guard = ScopeGuard(chosen)
 
-    def progress(self, event: RunEvent) -> None:
-        """Print the tool's stage lines (identity, object counts). They never carry secrets."""
-        if event.kind in {"stage", "warning"} and event.message:
-            self.console.message(event.message)
-
     def execute(self, llm_mode: LLMMode | None, providers: list[str] | None) -> RunResult:
         if self.guard is None or self.ingest_inputs is None:
             raise ConfigError("prepare_ingest() must run before execute()")
         bus = EventBus()
-        bus.subscribe(self.progress)
         runner = build_runner(self.settings)
-        return asyncio.run(
-            runner.run_tool(
-                self.tool_name,
-                self.ingest_inputs,
-                self.guard,
-                providers=providers,
-                llm_mode=llm_mode,
-                interactive=sys.stdin.isatty(),
-                events=bus,
+        with self.printer.watch(bus):
+            return asyncio.run(
+                runner.run_tool(
+                    self.tool_name,
+                    self.ingest_inputs,
+                    self.guard,
+                    providers=providers,
+                    llm_mode=llm_mode,
+                    interactive=sys.stdin.isatty(),
+                    events=bus,
+                )
             )
-        )
 
 
 def policy_text(cloud: str) -> str:
@@ -173,6 +169,8 @@ def ingest_command(
     state: Annotated[Path | None, typer.Option("--state", help="Findings database (default: settings).")] = None,
     no_color: Annotated[bool, typer.Option("--no-color", help="Plain output.")] = False,
     quiet: Annotated[bool, typer.Option("--quiet", help="Only errors.")] = False,
+    progress: ProgressOption = None,
+    verbose: VerboseOption = False,
 ) -> None:
     """Read logs (never write), map them to OCSF, run detections and report findings.
 
@@ -211,6 +209,7 @@ def ingest_command(
         "dry_run": dry_run,
     }
     run = IngestRun(console, state)
+    run.show_progress(progress, verbose, quiet, no_color)
     run.prepare_ingest(options, scope, output or [], fail_on)
     result = run.execute(llm_mode, _split_providers(providers))
     diff = run.record(result)

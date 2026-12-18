@@ -20,6 +20,7 @@ from urllib.parse import urljoin, urlparse
 import httpx
 from pydantic import BaseModel
 
+from gva.core.progress import ProgressReporter
 from gva.errors import IntelUnavailable
 from gva.intel.store import IntelStore, Snapshot
 
@@ -60,6 +61,8 @@ class FeedLoader(ABC):
         self.client = client
         self.url = url_override or self.source.url
         self.skipped = 0
+        # The updater swaps in a live reporter; on its own a loader reports to nobody.
+        self.progress = ProgressReporter(None, "")
 
     # ---- download -------------------------------------------------------------------
 
@@ -89,11 +92,18 @@ class FeedLoader(ABC):
                     declared = resp.headers.get("content-length")
                     if declared and declared.isdigit() and int(declared) > cap:
                         raise IntelUnavailable(f"{name}: download larger than {cap} bytes")
+                    size = int(declared) if declared and declared.isdigit() else None
+                    task = self.progress.task(f"{name} download", total=size, unit="bytes")
+                    await task.start()
                     body = bytearray()
-                    async for chunk in resp.aiter_bytes():
-                        body.extend(chunk)
-                        if len(body) > cap:
-                            raise IntelUnavailable(f"{name}: download larger than {cap} bytes")
+                    try:
+                        async for chunk in resp.aiter_bytes():
+                            body.extend(chunk)
+                            if len(body) > cap:
+                                raise IntelUnavailable(f"{name}: download larger than {cap} bytes")
+                            await task.set(len(body))
+                    finally:
+                        await task.done()
                     return bytes(body)
             except httpx.HTTPError as exc:
                 raise IntelUnavailable(f"{name}: network error ({type(exc).__name__})") from exc
@@ -152,7 +162,11 @@ class FeedLoader(ABC):
 
     async def update(self, store: IntelStore) -> Snapshot:
         """Download, parse, then replace this source's tables atomically."""
+        await self.progress.stage(f"{self.source.name}: downloading", source=self.source.name)
         payload = await self.fetch()
+        await self.progress.stage(
+            f"{self.source.name}: parsing {len(payload)} bytes and storing", source=self.source.name
+        )
         return self.store_payload(store, payload)
 
     def store_payload(self, store: IntelStore, payload: bytes) -> Snapshot:

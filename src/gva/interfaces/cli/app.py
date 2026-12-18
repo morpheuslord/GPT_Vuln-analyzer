@@ -28,14 +28,15 @@ from typer.core import TyperGroup
 from gva import __version__
 from gva.core.findings import FindingSet, Ledger, ReconciliationState, Severity
 from gva.core.results import Diff, RunResult
-from gva.core.run import Runner
+from gva.core.run import EventBus, Runner
 from gva.core.tool import registry
 from gva.errors import ConfigError, ExitCode, GVAError, PromptRequired, ScopeViolation, ToolUnavailable
 from gva.interfaces.cli import serve
 from gva.interfaces.cli.console import Console
+from gva.interfaces.cli.progress import ProgressOption, ProgressPrinter, VerboseOption
 from gva.report import get_writer
 from gva.scope import Scope, ScopeGuard
-from gva.settings import LLMMode, Settings, load_settings
+from gva.settings import LLMMode, ProgressMode, Settings, load_settings
 from gva.store.findings_db import FindingsDB
 
 log = logging.getLogger(__name__)
@@ -140,6 +141,15 @@ class ScanRun:
         self.findings_input: FindingSet | None = None
         self.guard: ScopeGuard | None = None
         self.threshold: Severity | None = None
+        # Live progress on stderr; off unless the command sets one up.
+        self.printer: ProgressPrinter = ProgressPrinter(ProgressMode.OFF)
+
+    def show_progress(self, mode: ProgressMode | None, verbose: bool, quiet: bool, no_color: bool) -> ProgressPrinter:
+        """Pick how live progress is shown: flags first, then ``[settings.progress]``."""
+        self.printer = ProgressPrinter.from_settings(
+            self.settings, mode=mode, verbose=verbose, quiet=quiet, no_color=no_color
+        )
+        return self.printer
 
     def prepare(
         self,
@@ -232,17 +242,20 @@ class ScanRun:
         if self.guard is None:
             raise ConfigError("prepare() must run before execute()")
         runner = build_runner(self.settings)
-        return asyncio.run(
-            runner.run_tool(
-                self.tool_name,
-                self.inputs,
-                self.guard,
-                providers=providers,
-                llm_mode=llm_mode,
-                findings_input=self.findings_input,
-                interactive=sys.stdin.isatty(),
+        bus = EventBus()
+        with self.printer.watch(bus):
+            return asyncio.run(
+                runner.run_tool(
+                    self.tool_name,
+                    self.inputs,
+                    self.guard,
+                    providers=providers,
+                    llm_mode=llm_mode,
+                    findings_input=self.findings_input,
+                    interactive=sys.stdin.isatty(),
+                    events=bus,
+                )
             )
-        )
 
     def record(self, result: RunResult) -> Diff:
         """Diff against the last run of this tool, then store this one."""
@@ -350,6 +363,8 @@ def scan_command(
     state: Annotated[Path | None, typer.Option("--state", help="Findings database (default: settings).")] = None,
     no_color: Annotated[bool, typer.Option("--no-color", help="Plain output.")] = False,
     quiet: Annotated[bool, typer.Option("--quiet", help="Only errors.")] = False,
+    progress: ProgressOption = None,
+    verbose: VerboseOption = False,
 ) -> None:
     """Run one tool and report its findings.
 
@@ -360,6 +375,7 @@ def scan_command(
     """
     console = Console(no_color=no_color, quiet=quiet)
     run = ScanRun(console, tool, state)
+    run.show_progress(progress, verbose, quiet, no_color)
     run.prepare(
         inputs or [], target, findings, scope, allow_intrusive, output or [], fail_on, run_id=run_id, cves=cves or []
     )

@@ -18,6 +18,7 @@ from typing import Annotated, Any
 import typer
 
 from gva.errors import ConfigError, GVAError
+from gva.interfaces.cli.progress import ProgressOption, VerboseOption
 from gva.settings import LLMMode
 
 REPORT_FORMATS = ("json", "sarif", "markdown", "html")
@@ -78,6 +79,8 @@ def register(app: typer.Typer) -> None:
         dry_run: Annotated[bool, typer.Option("--dry-run", help="Validate and print the plan; run nothing.")] = False,
         no_color: Annotated[bool, typer.Option("--no-color", help="Plain output.")] = False,
         quiet: Annotated[bool, typer.Option("--quiet", help="Only errors.")] = False,
+        progress: ProgressOption = None,
+        verbose: VerboseOption = False,
     ) -> None:
         """Run a workflow file. Flags override the same settings inside the file."""
         # Imported here so `gva --help` stays fast and the module imports without the engine's extras.
@@ -100,10 +103,24 @@ def register(app: typer.Typer) -> None:
             for number, layer in enumerate(engine.plan(wf, inputs=inputs, allow_intrusive=allow_intrusive), 1):
                 console.message(f"layer {number}: {', '.join(layer)}")
             return
+        from gva.core.run import EventBus
+        from gva.interfaces.cli.progress import ProgressPrinter
+
+        bus = EventBus()
+        printer = ProgressPrinter.from_settings(
+            settings, mode=progress, verbose=verbose, quiet=quiet, no_color=no_color
+        )
         try:
-            outcome = asyncio.run(
-                engine.run_detailed(wf, inputs=inputs, interactive=sys.stdin.isatty(), allow_intrusive=allow_intrusive)
-            )
+            with printer.watch(bus):
+                outcome = asyncio.run(
+                    engine.run_detailed(
+                        wf,
+                        inputs=inputs,
+                        interactive=sys.stdin.isatty(),
+                        allow_intrusive=allow_intrusive,
+                        events=bus,
+                    )
+                )
         except KeyboardInterrupt:
             # Click would turn Ctrl-C into exit 1, which CI reads as "new findings". It is a runtime stop.
             raise GVAError("the run was interrupted; nothing was recorded and no ingest cursor moved") from None
