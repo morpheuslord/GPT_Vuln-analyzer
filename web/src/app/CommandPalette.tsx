@@ -24,6 +24,7 @@ export const CommandPalette = forwardRef<PaletteHandle, { onShowShortcuts: () =>
   ref,
 ) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const [isOpen, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -51,12 +52,21 @@ export const CommandPalette = forwardRef<PaletteHandle, { onShowShortcuts: () =>
     return () => node.removeEventListener("close", onClose);
   }, []);
 
+  // The search box only renders once the dialog is open, after showModal() has already placed
+  // focus. Move focus into it so Ctrl/Cmd+K and typing work in one go, and Escape reaches the dialog.
+  useEffect(() => {
+    if (isOpen) input.current?.focus();
+  }, [isOpen]);
+
   const run = (action: () => void) => {
     dialog.current?.close();
     action();
   };
 
   return (
+    // The handlers below are not the way in: a click on the backdrop and Escape both only close
+    // the modal, which the keyboard can always do. jsx-a11y cannot tell that from a fake button.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <dialog
       ref={dialog}
       aria-label="Search or jump"
@@ -73,6 +83,7 @@ export const CommandPalette = forwardRef<PaletteHandle, { onShowShortcuts: () =>
       {isOpen ? (
         <Command label="Search or jump" loop>
           <Command.Input
+            ref={input}
             value={search}
             onValueChange={setSearch}
             placeholder="Go to a page, a run or an action"

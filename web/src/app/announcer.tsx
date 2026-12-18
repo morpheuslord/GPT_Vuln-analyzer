@@ -16,7 +16,7 @@ export function AnnouncerProvider({ children }: { children: ReactNode }) {
   const announce = useCallback<Announce>((message, urgency = "polite") => {
     // Alternating a trailing no-break space makes repeated identical messages announce again.
     flip.current = !flip.current;
-    const text = flip.current ? message : `${message} `;
+    const text = flip.current ? message : `${message}\u00a0`;
     if (urgency === "assertive") setAssertive(text);
     else setPolite(text);
   }, []);

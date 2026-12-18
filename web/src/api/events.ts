@@ -221,15 +221,23 @@ export class RunEventStream {
     const parser = new SseParser();
     const decoder = new TextDecoder();
     const reader = response.body.getReader();
+    // Browsers fail a pending read when the request is aborted, but not every fetch does (mocked
+    // and polyfilled ones often leave it hanging). Cancel the reader ourselves so stopping is
+    // immediate everywhere.
+    const onAbort = () => void reader.cancel(signal.reason).catch(() => undefined);
+    signal.addEventListener("abort", onAbort, { once: true });
     try {
       for (;;) {
         const { value, done } = await reader.read();
+        // A read cut short by our own cancel is a stop, not a dropped connection to retry.
+        if (signal.aborted) throw signal.reason;
         if (done) return "dropped";
         for (const frame of parser.push(decoder.decode(value, { stream: true }))) {
           if (this.deliver(frame, onEvent)) return "closed";
         }
       }
     } finally {
+      signal.removeEventListener("abort", onAbort);
       // Stop the download when we leave early (run finished or the caller unsubscribed).
       void reader.cancel().catch(() => undefined);
     }
