@@ -29,7 +29,9 @@ class LogsTool(Tool[LogsInput]):
 
     spec = ToolSpec(
         name="logs",
-        summary="Triage syslog, Zeek and Suricata EVE logs: templates, grouped actions, known false positives, severity.",
+        summary=(
+            "Triage syslog, Zeek and Suricata EVE logs: templates, grouped actions, known false positives, severity."
+        ),
         tier=SafetyTier.PASSIVE,
         input_model=LogsInput,
     )

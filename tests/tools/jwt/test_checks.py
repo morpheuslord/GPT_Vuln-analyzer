@@ -124,11 +124,21 @@ def jwe(p2c: Any, salt: bool = True) -> DeterministicReport:
 
 @pytest.mark.parametrize(
     ("p2c", "rule", "severity"),
-    [(600_000, None, None), (600_001, "JWT-P2C-HIGH", "HIGH"), (1_000_000, "JWT-P2C-HIGH", "HIGH"),
-     (1_000_001, "JWT-P2C-HIGH", "CRITICAL"), (999, "JWT-P2C-LOW", "MEDIUM"), (1000, None, None),
-     (0, "JWT-P2C-INVALID", "MEDIUM"), (-5, "JWT-P2C-INVALID", "MEDIUM"), ("1000", "JWT-P2C-INVALID", "MEDIUM"),
-     (True, "JWT-P2C-INVALID", "MEDIUM"), (2**31 + 1, "JWT-P2C-INVALID", "MEDIUM"), (None, "JWT-P2C-INVALID", "MEDIUM")],
-)  # fmt: skip
+    [
+        (600_000, None, None),
+        (600_001, "JWT-P2C-HIGH", "HIGH"),
+        (1_000_000, "JWT-P2C-HIGH", "HIGH"),
+        (1_000_001, "JWT-P2C-HIGH", "CRITICAL"),
+        (999, "JWT-P2C-LOW", "MEDIUM"),
+        (1000, None, None),
+        (0, "JWT-P2C-INVALID", "MEDIUM"),
+        (-5, "JWT-P2C-INVALID", "MEDIUM"),
+        ("1000", "JWT-P2C-INVALID", "MEDIUM"),
+        (True, "JWT-P2C-INVALID", "MEDIUM"),
+        (2**31 + 1, "JWT-P2C-INVALID", "MEDIUM"),
+        (None, "JWT-P2C-INVALID", "MEDIUM"),
+    ],
+)
 def test_p2c_bounds(p2c: Any, rule: str | None, severity: str | None) -> None:
     report = jwe(p2c)
     p2c_rules = {f.rule_id: f for f in report.findings if f.rule_id.startswith("JWT-P2C")}
@@ -212,9 +222,10 @@ def test_hostile_claim_and_header_names() -> None:
 
 
 def test_claim_count_capped_with_warning() -> None:
-    payload = {**GOOD_PAYLOAD, **{f"c{i}": i for i in range(5000)}}
+    # 300 short claims is past the 200-fact cap yet still inside the decoder's token size limit.
+    payload = {**GOOD_PAYLOAD, **{f"c{i}": i for i in range(300)}}
     report = run({"alg": "RS256"}, payload)
-    assert len(report.facts) < 400 and any("5" in w for w in report.warnings)
+    assert len(report.facts) < 400 and any("305 claims" in w for w in report.warnings)
 
 
 def test_big_values_summarised() -> None:

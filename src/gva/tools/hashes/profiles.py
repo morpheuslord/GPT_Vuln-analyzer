@@ -6,6 +6,8 @@ age, so every finding states the floor it compared against.
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from pydantic import BaseModel
 
 from gva.core.evidence import Severity
@@ -30,11 +32,15 @@ class SchemeCatalog:
         {"md5", "sha1", "sha224", "sha256", "sha384", "sha512", "sha3-256", "sha3-512", "ntlm", "mysql5", "mysql323"}
         | {"ldap-md5", "ldap-sha1", "ldap-sha256", "ldap-sha512", "django-md5", "django-sha1"}
     )
-    LEGACY = {
+    LEGACY: ClassVar[dict[str, Severity]] = {
         "md5crypt": Severity.HIGH, "apr1": Severity.HIGH, "descrypt": Severity.HIGH, "lm": Severity.CRITICAL,
         "mysql323": Severity.HIGH, "phpass": Severity.MEDIUM, "sha512crypt": Severity.LOW, "sha256crypt": Severity.LOW,
     }  # fmt: skip
-    PBKDF2_FLOOR = {"pbkdf2-sha1": 1_300_000, "pbkdf2-sha256": 600_000, "pbkdf2-sha512": 210_000}
+    PBKDF2_FLOOR: ClassVar[dict[str, int]] = {
+        "pbkdf2-sha1": 1_300_000,
+        "pbkdf2-sha256": 600_000,
+        "pbkdf2-sha512": 210_000,
+    }
     # (memory in KiB, iterations) pairs that OWASP lists as equivalent for argon2.
     ARGON2_FLOORS = ((19_456, 2), (46_080, 1), (12_288, 3), (9_216, 4), (7_168, 5))
     SHA_CRYPT_FLOOR = 100_000  # a GVA heuristic: OWASP gives no figure for SHA-crypt

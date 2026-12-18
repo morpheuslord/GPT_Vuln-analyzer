@@ -333,7 +333,9 @@ async def test_unknown_methods_never_sent_even_with_every_gate_open(method):
     assert app.requests == []
 
 
-@pytest.mark.parametrize("location", ["http://[::1", "http://exa mple.com/", "\x00", "https://user@evil.example/"])
+@pytest.mark.parametrize(
+    "location", ["http://[::1", "http://exa mple.com/", "\x00", "https://user@evil.example/", "javascript:alert(1)"]
+)
 async def test_hostile_location_header_does_not_crash(location):
     ex = make_executor(transport=httpx.MockTransport(lambda r: httpx.Response(302, headers={"location": location})))
     rec = await ex.execute(req())

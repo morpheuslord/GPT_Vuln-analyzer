@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from pydantic import BaseModel
-from zxcvbn import zxcvbn
+from zxcvbn import zxcvbn  # type: ignore[import-untyped]  # zxcvbn ships no type hints and no stubs are installed
 
 from gva.core.evidence import Severity
 from gva.errors import ConfigError
@@ -92,6 +92,9 @@ class StrengthEstimator:
     """Wraps zxcvbn and keeps only the derived numbers."""
 
     def estimate(self, password: str, context: Sequence[str] = ()) -> StrengthFeatures:
+        if not password:
+            # zxcvbn 4.5 crashes on an empty string; an empty password is one guess, the weakest possible.
+            return StrengthFeatures(score=0, guesses_log10=0.0, length=0)
         words = [c[:64] for c in context if c][:MAX_CONTEXT_WORDS]
         result = zxcvbn(password[:ZXCVBN_MAX_CHARS], user_inputs=words)
         return StrengthFeatures(

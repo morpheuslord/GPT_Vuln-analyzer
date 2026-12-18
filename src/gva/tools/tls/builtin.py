@@ -282,13 +282,13 @@ class BuiltinProber:
         max_age: int | None = None
         include = preload = False
         for part in value[:1000].split(";"):
-            token = part.strip().lower()
-            if token.startswith("max-age="):
-                digits = token.split("=", 1)[1].strip().strip('"')
+            directive = part.strip().lower()
+            if directive.startswith("max-age="):
+                digits = directive.split("=", 1)[1].strip().strip('"')
                 if max_age is None and digits.isdigit() and len(digits) < 12:
                     max_age = int(digits)
-            elif token == "includesubdomains":
+            elif directive == "includesubdomains":
                 include = True
-            elif token == "preload":
+            elif directive == "preload":
                 preload = True
         return max_age, include, preload

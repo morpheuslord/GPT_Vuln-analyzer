@@ -97,7 +97,7 @@ def worst_jwt() -> list[DeterministicReport]:
             },
             {"password": "x", "exp": "never", "nbf": far, "iat": far},
             sig="AAAA",
-        ),  # fmt: skip
+        ),
         make_token({"alg": "HS256", "jwk": {"kty": "oct"}}, {"exp": far, "nbf": far + 10, "iat": far + 10}),
         make_token({"alg": "HS999"}, {"exp": past, "iat": NOW.timestamp() + 3600}),
         make_token({"typ": "JWT"}, "not json"),
@@ -120,6 +120,8 @@ def worst_http(standards: Standards) -> list[DeterministicReport]:
         ("content-security-policy",
          "script-src 'unsafe-inline' 'unsafe-eval' http://cdn.test ajax.googleapis.com *.cloudfront.net * 'nonce-abc'"),
         ("content-security-policy", ""),
+        # The nonce above neutralises 'unsafe-inline' in that policy; this one has no nonce, so it stays unsafe.
+        ("content-security-policy", "script-src 'self' 'unsafe-inline'"),
     ]  # fmt: skip
     cookies = [
         "sessionid=abc", "__Host-x=1; Domain=example.com", "__Secure-y=1", "auth=1; SameSite=None; Max-Age=99999999",

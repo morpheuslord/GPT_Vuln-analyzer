@@ -23,6 +23,11 @@ KNOWN_ALGS = HMAC_ALGS | {
     "PBES2-HS256+A128KW", "PBES2-HS384+A192KW", "PBES2-HS512+A256KW",
 }  # fmt: skip
 REGISTERED_HEADERS = {"alg", "enc", "zip", "jku", "jwk", "kid", "x5u", "x5c", "x5t", "x5t#S256", "typ", "cty", "crit"}
+# Names crit must never list: the JWS/JWE and JWA header parameters (RFC 7515 4.1.11) and the registered
+# JWT claim names (RFC 7519 4.1), which are claims, not critical header extensions.
+CRIT_FORBIDDEN = REGISTERED_HEADERS | {"epk", "apu", "apv", "iv", "tag", "p2s", "p2c"} | {
+    "iss", "sub", "aud", "exp", "nbf", "iat", "jti",
+}  # fmt: skip
 KID_PATH = re.compile(r"(\.\.[/\\])|^[/\\]|^file:|%2e%2e|%2f|%5c", re.I)
 KID_SQL = re.compile(r"['\";]|--|/\*|\bunion\b|\bor\s+\d", re.I)
 KID_CONTROL = re.compile(r"[\x00-\x1f\x7f`|$<>]")
@@ -87,7 +92,7 @@ class JwtChecker:
     @staticmethod
     def _text(value: str) -> str:
         """Cap a string and blank out any token carried inside it (the cap runs last, so no token half survives)."""
-        return JwtDecoder.scrub(value[: MAX_STRING * 4])[:MAX_STRING]
+        return str(JwtDecoder.scrub(value[: MAX_STRING * 4]))[:MAX_STRING]
 
     # ------------------------------------------------------------- algorithm
 
@@ -234,7 +239,7 @@ class JwtChecker:
                 isinstance(crit, list)
                 and bool(crit)
                 and all(isinstance(c, str) for c in crit)
-                and not (set(crit) & REGISTERED_HEADERS)
+                and not (set(crit) & CRIT_FORBIDDEN)
             )
             self.out.finding(
                 "JWT-CRIT",
@@ -273,8 +278,9 @@ class JwtChecker:
             return
         p2c = header.get("p2c")
         ref = refs.get("p2c")
-        valid_int = isinstance(p2c, int) and not isinstance(p2c, bool)
-        if not valid_int or p2c <= 0 or p2c > P2C_INT_MAX:
+        # A bool is an int to Python but never a valid iteration count.
+        count = p2c if isinstance(p2c, int) and not isinstance(p2c, bool) else None
+        if count is None or count <= 0 or count > P2C_INT_MAX:
             self.out.finding(
                 "JWT-P2C-INVALID",
                 "RFC 7518 4.8.1.2",
@@ -283,7 +289,7 @@ class JwtChecker:
                 [ref],
                 remediation="Reject PBES2 tokens whose p2c is missing, non-numeric or outside a set bound.",
             )
-        elif p2c > P2C_CRITICAL:
+        elif count > P2C_CRITICAL:
             self.out.finding(
                 "JWT-P2C-HIGH",
                 "RFC 7518 4.8.1.2",
@@ -294,7 +300,7 @@ class JwtChecker:
                 remediation="Cap p2c at the documented maximum for the service before deriving any key.",
                 cwe="CWE-400",
             )
-        elif p2c > P2C_WARN:
+        elif count > P2C_WARN:
             self.out.finding(
                 "JWT-P2C-HIGH",
                 "RFC 7518 4.8.1.2",
@@ -305,7 +311,7 @@ class JwtChecker:
                 remediation="Cap p2c at the documented maximum for the service before deriving any key.",
                 cwe="CWE-400",
             )
-        elif p2c < P2C_MIN:
+        elif count < P2C_MIN:
             self.out.finding(
                 "JWT-P2C-LOW",
                 "RFC 7518 4.8.1.2",

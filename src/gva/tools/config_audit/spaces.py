@@ -138,6 +138,6 @@ class Box:
         for idx, (mine, theirs) in enumerate(zip(self.sets, other.sets, strict=True)):
             outside = mine.subtract(theirs)
             if not outside.is_empty:
-                pieces.append(Box(tuple(core[:idx]) + (outside,) + tuple(self.sets[idx + 1 :])))
+                pieces.append(Box((*core[:idx], outside, *self.sets[idx + 1 :])))
             core[idx] = mine.intersect(theirs)
         return pieces

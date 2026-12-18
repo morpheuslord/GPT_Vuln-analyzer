@@ -245,6 +245,9 @@ class ProbePlanner:
 
     def follow_up(self, created: ReplayRecord) -> list[ReplayRequest]:
         """Read, delete and re-read the object a create call just made. Only that object, never an owned one."""
+        # Only a create call's own record names an object we made; a read or re-read of it must not chain again.
+        if created.request.purpose != Role.CREATE.value:
+            return []
         body = created.body_json
         oid = str(body.get("id")) if isinstance(body, dict) and body.get("id") is not None else ""
         if not created.ok or not SAFE_ID.match(oid):
@@ -274,7 +277,8 @@ class ProbePlanner:
     @staticmethod
     def _sample_body(schema: dict[str, Any]) -> dict[str, Any]:
         samples = {"string": "gva-probe", "integer": 1, "number": 1, "boolean": False}
-        props = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
+        found = schema.get("properties")
+        props: dict[str, Any] = found if isinstance(found, dict) else {}
         return {
             n: samples[s["type"]]
             for n, s in props.items()

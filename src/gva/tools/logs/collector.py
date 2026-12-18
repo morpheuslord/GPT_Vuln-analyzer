@@ -68,7 +68,8 @@ class LogRedactor:
     PATTERNS = (
         # key = value, key: value, "key": "value", key='value' (a value already redacted is left as it is)
         re.compile(
-            rf"(?i)((?:{KEYS})[\"']?[ \t]{{0,8}}[=:][ \t]{{0,8}})(?!\[REDACTED\])(\"(?:[^\"\\]|\\.){{0,512}}\"|'[^']{{0,512}}'|[^\s,;&\"']{{1,512}})"
+            rf"(?i)((?:{KEYS})[\"']?[ \t]{{0,8}}[=:][ \t]{{0,8}})(?!\[REDACTED\])"
+            rf"(\"(?:[^\"\\]|\\.){{0,512}}\"|'[^']{{0,512}}'|[^\s,;&\"']{{1,512}})"
         ),
         # Authorization / Proxy-Authorization headers, any scheme
         re.compile(r"(?i)(authorization[ \t]{0,8}[:=][ \t]{0,8})((?:[a-z][\w-]{0,30}[ \t]{1,8})?[^\s,;]{1,2048})"),
@@ -131,9 +132,7 @@ class LogCollector:
         if not root.is_dir():
             raise LogsError(f"not a regular file or folder: {root.name or root}")
         found: list[Path] = []
-        dirs_seen = 0
-        for current, dirs, names in os.walk(root, followlinks=False):
-            dirs_seen += 1
+        for dirs_seen, (current, dirs, names) in enumerate(os.walk(root, followlinks=False), start=1):
             if dirs_seen > self.MAX_DIRS:
                 self._cap(f"more than {self.MAX_DIRS} folders; the rest were not searched")
                 return found
@@ -168,7 +167,7 @@ class LogCollector:
         """Text view of an open file, decompressing when it starts with the gzip magic (whatever its name)."""
         compressed = raw.read(2) == self.GZIP_MAGIC
         raw.seek(0)
-        binary: IO[bytes] = gzip.GzipFile(fileobj=raw, mode="rb") if compressed else raw
+        binary: IO[bytes] | gzip.GzipFile = gzip.GzipFile(fileobj=raw, mode="rb") if compressed else raw
         return io.TextIOWrapper(binary, encoding="utf-8", errors="replace")
 
     def _lines(self, handle: IO[str]) -> Iterator[str]:

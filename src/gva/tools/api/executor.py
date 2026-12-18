@@ -50,6 +50,8 @@ PATH_PATTERN = re.compile(r"^/(?!/)[A-Za-z0-9._~%:/\-]*$")
 BAD_ENCODED = re.compile(r"%(2e|2f|5c|00|0d|0a)", re.IGNORECASE)
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 NAME_TOKEN = re.compile(r"[_A-Za-z][_0-9A-Za-z]*|[{}()]")
+# Where the Location header is parked so httpx never tries to parse it (see _park_location).
+PARKED_LOCATION = "x-gva-parked-location"
 
 
 class ReplayRefused(ScopeViolation):
@@ -70,15 +72,15 @@ class GraphQLGate:
         text = re.sub(r"#[^\n]*", "", text)
         depth = 0
         seen_any = False
-        for token in NAME_TOKEN.findall(text):
+        for word in NAME_TOKEN.findall(text):
             seen_any = True
-            if token in "{(":
+            if word in "{(":
                 depth += 1
-            elif token in "})":
+            elif word in "})":
                 depth -= 1
                 if depth < 0:
                     return False
-            elif depth == 0 and token in {"mutation", "subscription"}:
+            elif depth == 0 and word in {"mutation", "subscription"}:
                 return False
         return seen_any and depth == 0
 
@@ -218,7 +220,25 @@ class ReplayExecutor:
         self._limiter = limiter or RateLimiter(rps)
         self._env = os.environ if env is None else env
         self._identities = {i.label: i for i in inputs.identities}
-        self._client = httpx.AsyncClient(transport=transport, follow_redirects=False, timeout=10.0)
+        self._client = httpx.AsyncClient(
+            transport=transport,
+            follow_redirects=False,
+            timeout=10.0,
+            event_hooks={"response": [self._park_location]},
+        )
+
+    @staticmethod
+    async def _park_location(response: httpx.Response) -> None:
+        """Move the Location header out of httpx's way.
+
+        httpx parses Location even with redirects off, and a hostile one (``javascript:``, broken brackets)
+        raises before the reply reaches us. Redirects are never followed here, so parking it under another
+        name loses nothing; ``_send`` puts it back for the redirect note.
+        """
+        location = response.headers.get("location")
+        if location is not None:
+            del response.headers["location"]
+            response.headers[PARKED_LOCATION] = location
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -303,6 +323,8 @@ class ReplayExecutor:
             for k, v in resp_headers.items()
             if k.lower() in KEPT_HEADERS
         }
+        if PARKED_LOCATION in resp_headers:
+            kept["location"] = self._scrub(resp_headers[PARKED_LOCATION], secrets)[: self.MAX_HEADER]
         self._note_redirect(status, kept, url, req)
         return ReplayRecord(
             request=req,

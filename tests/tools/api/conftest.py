@@ -148,7 +148,8 @@ def gql_identities(owned=False, extra_alice_ids=()):
             "owns": {
                 **ids[1].owns,
                 "orders": ["1", "2", *extra_alice_ids],
-                "graphql": [GlobalIdCodec.encode("Order", "1")],
+                # Both of alice's orders, so reading her own neighbour ID is not mistaken for a foreign read.
+                "graphql": [GlobalIdCodec.encode("Order", "1"), GlobalIdCodec.encode("Order", "2")],
             }
         }
     )

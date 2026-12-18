@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from pydantic import BaseModel
 
 from gva.core.evidence import Severity
@@ -18,7 +20,7 @@ class SeverityVerdict(BaseModel):
 class SeverityPolicy:
     """A fixed table over counted facts: IDS severity, failed-login volume, privilege use."""
 
-    EVE = {1: Severity.HIGH, 2: Severity.MEDIUM, 3: Severity.LOW}
+    EVE: ClassVar[dict[int, Severity]] = {1: Severity.HIGH, 2: Severity.MEDIUM, 3: Severity.LOW}
     FAILURES_MEDIUM = 10
     FAILURES_HIGH = 100
 

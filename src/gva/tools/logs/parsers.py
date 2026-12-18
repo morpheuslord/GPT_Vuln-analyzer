@@ -12,7 +12,7 @@ import re
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Iterator
 from datetime import datetime
-from typing import Any
+from typing import Any, ClassVar
 
 from gva.tools.logs.records import FieldValue, LogRecord
 
@@ -106,12 +106,12 @@ class SyslogParser(LogParser):
     def parse_line(self, line: str, line_no: int, source: str) -> LogRecord | None:
         m = self.RFC5424.match(line)
         if m:
-            _, _, ts, host, app, procid, msgid, sd, msg = m.groups()
+            _, _, stamp, host, app, procid, msgid, sd, msg = m.groups()
             fields: dict[str, FieldValue] = {"pri": self.as_int(m.group(1)), "msgid": msgid, "procid": procid}
             if sd != "-":
                 fields["structured_data"] = sd[: self.MAX_FIELD_CHARS]
             return LogRecord(
-                line_no=line_no, source_file=source, kind="syslog", ts=self.iso_ts(ts),
+                line_no=line_no, source_file=source, kind="syslog", ts=self.iso_ts(stamp),
                 host=None if host == "-" else host, program=None if app == "-" else app,
                 message=msg or "", fields=fields,
             )  # fmt: skip
@@ -126,14 +126,21 @@ class SyslogParser(LogParser):
             ts = None
         fields = {"pri": self.as_int(pri), "pid": self.as_int(pid)}
         return LogRecord(
-            line_no=line_no, source_file=source, kind="syslog", ts=ts, host=host, program=prog, message=msg, fields=fields
-        )  # fmt: skip
+            line_no=line_no,
+            source_file=source,
+            kind="syslog",
+            ts=ts,
+            host=host,
+            program=prog,
+            message=msg,
+            fields=fields,
+        )
 
 
 class ZeekParser(LogParser):
     """Zeek logs, either tab-separated with a ``#fields`` header or one JSON object per line."""
 
-    UNSET = {"-", "(empty)", ""}
+    UNSET: ClassVar[set[str]] = {"-", "(empty)", ""}
 
     def __init__(self) -> None:
         self.columns: list[str] = []
@@ -176,10 +183,15 @@ class ZeekParser(LogParser):
                 col: self.clean_value(None if val in self.UNSET else val)
                 for col, val in zip(self.columns, parts, strict=False)
             }
-        get = lambda k: raw.get(k) if raw.get(k) not in (None, "") else None  # noqa: E731
+
+        def get(key: str) -> FieldValue:
+            """A field's value, with an empty string counted as missing."""
+            value = raw.get(key)
+            return None if value == "" else value
+
         ts = raw.get("ts")
         try:
-            tsf: float | None = float(ts) if ts is not None else None  # type: ignore[arg-type]
+            tsf: float | None = float(ts) if ts is not None else None
         except (TypeError, ValueError):
             tsf = None
         if tsf is not None and not math.isfinite(tsf):
@@ -207,7 +219,8 @@ class EveParser(LogParser):
         if obj is None:
             return None
         flat = self.flatten(obj)
-        alert = obj.get("alert") if isinstance(obj.get("alert"), dict) else {}
+        alert_obj = obj.get("alert")
+        alert: dict[str, Any] = alert_obj if isinstance(alert_obj, dict) else {}
         is_alert = obj.get("event_type") == "alert"
         return LogRecord(
             line_no=line_no, source_file=source, kind="eve_alert" if is_alert else "eve_other",

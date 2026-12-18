@@ -139,7 +139,7 @@ def test_internetdata_loc_string():
 def test_available_providers_follow_settings_keys():
     assert [p.name for p in GeoProvider.available(None)] == ["internetdata", "ip2location"]
     assert [p.name for p in GeoProvider.available(GeoSettings())] == ["internetdata", "ip2location"]
-    assert [p.name for p in GeoProvider.available(GeoSettings(geoip_api_key=SecretStr("")))][0] == "internetdata"
+    assert next(p.name for p in GeoProvider.available(GeoSettings(geoip_api_key=SecretStr("")))) == "internetdata"
     providers = GeoProvider.available(GeoSettings(geoip_api_key=SecretStr("k"), ip2location_api_key=SecretStr("j")))
     assert [p.name for p in providers] == ["ipgeolocation", "internetdata", "ip2location"]
     assert all(p.api_key is None or isinstance(p.api_key, SecretStr) for p in providers)

@@ -186,6 +186,12 @@ class ScoreTool(Tool[ScoreInput]):
     RULE_ID: ClassVar[str] = "SCORE-SSVC"
     CANDIDATE_RULE_ID: ClassVar[str] = "SCORE-CANDIDATES"
     OUTCOME_ORDER: ClassVar[dict[str, int]] = {"Track": 0, "Track*": 1, "Attend": 2, "Act": 3}
+    # Class-level CWEs MITRE discourages for mapping a vulnerability. When a CVE also lists a more
+    # specific weakness (Log4Shell: CWE-502 beside CWE-20), the specific one names the finding.
+    BROAD_CWES: ClassVar[frozenset[str]] = frozenset({
+        "CWE-20", "CWE-200", "CWE-284", "CWE-664", "CWE-682", "CWE-691", "CWE-693", "CWE-703", "CWE-707",
+        "CWE-710", "NVD-CWE-Other", "NVD-CWE-noinfo",
+    })  # fmt: skip
 
     def __init__(self, defaults: RuleScoring | None = None, ssvc: SsvcTree | None = None) -> None:
         # Defaults given here win; otherwise the file named in settings is read at collect time.
@@ -299,6 +305,12 @@ class ScoreTool(Tool[ScoreInput]):
     def _all_cves(items: list[ScoredItem]) -> list[str]:
         return sorted({cve for item in items for cve in item.cves})
 
+    @classmethod
+    def _primary_cwe(cls, record: CveRecord) -> str | None:
+        """The most specific CWE the snapshot lists for a CVE, falling back to a broad one."""
+        values = [c.value for c in record.cwes]
+        return next((v for v in values if v not in cls.BROAD_CWES), values[0] if values else None)
+
     @staticmethod
     def _unknown(cve: str, why: str) -> CveRecord:
         return CveRecord(cve_id=cve, known=False, warnings=[f"{why}: unknown, requires lookup"])
@@ -391,8 +403,8 @@ class ScoreTool(Tool[ScoreInput]):
         if scored:
             decision, chosen, _ = max(scored, key=lambda s: (self.OUTCOME_ORDER[s[0].outcome], s[1]))
             known = [cve for cve in item.cves if obs.records.get(cve) is not None and obs.records[cve].known]
-            record = obs.records.get(chosen)
-            cwe = next((c.value for c in record.cwes), None) if record is not None else None
+            chosen_record = obs.records.get(chosen)
+            cwe = self._primary_cwe(chosen_record) if chosen_record is not None else None
             self._emit(item, decision, refs, report, cwe=cwe or item.cwe, cves=known, basis=f"evidence for {chosen}")
         elif item.kind == "finding":
             decision, cwe = self._decide_from_defaults(item, report, refs)

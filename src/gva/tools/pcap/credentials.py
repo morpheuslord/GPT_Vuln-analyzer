@@ -73,20 +73,35 @@ class CredentialDetector:
     TOKEN_WORDS = rb"access_token|refresh_token|id_token|client_secret|api[_-]?key|apikey|secret|token|session_?id|auth"
     # (pattern, kind). The secret is always group 1. Token kinds are masked but not reported.
     STREAM_PATTERNS: tuple[tuple[re.Pattern[bytes], CredKind], ...] = (
-        (re.compile(rb"(?im)^(?:proxy-)?authorization:[ \t]{0,16}basic[ \t]{1,16}([A-Za-z0-9+/=]{4,4096})"), "http_basic"),
+        (
+            re.compile(rb"(?im)^(?:proxy-)?authorization:[ \t]{0,16}basic[ \t]{1,16}([A-Za-z0-9+/=]{4,4096})"),
+            "http_basic",
+        ),
         (re.compile(rb"(?im)^(?:proxy-)?authorization:[ \t]{0,16}(?![ \t]|basic[ \t])([^\r\n]{1,4096})"), "http_auth"),
         (re.compile(rb"(?im)^(?:set-)?cookie:[ \t]{0,16}([^\r\n]{1,8192})"), "http_cookie"),
-        (re.compile(rb"(?im)^(?:x-api-key|x-auth-token|x-access-token|api-key)[ \t]{0,16}:[ \t]{0,16}([^\r\n]{1,4096})"), "http_token"),
+        (
+            re.compile(
+                rb"(?im)^(?:x-api-key|x-auth-token|x-access-token|api-key)[ \t]{0,16}:[ \t]{0,16}([^\r\n]{1,4096})"
+            ),
+            "http_token",
+        ),
         (re.compile(rb"(?i)(?:^|[&?;\s])(?:" + SECRET_WORDS + rb")=([^&\s]{1,1024})"), "http_form"),
         (re.compile(rb"(?i)(?:^|[&?;\s])(?:" + TOKEN_WORDS + rb")=([^&\s\"']{1,1024})"), "http_token"),
-        (re.compile(rb'(?i)"(?:' + SECRET_WORDS + rb')"[ \t]{0,16}:[ \t]{0,16}"((?:[^"\\\r\n]|\\.){1,1024})"'), "http_form"),
-        (re.compile(rb'(?i)"(?:' + TOKEN_WORDS + rb')"[ \t]{0,16}:[ \t]{0,16}"((?:[^"\\\r\n]|\\.){1,1024})"'), "http_token"),
+        (
+            re.compile(rb'(?i)"(?:' + SECRET_WORDS + rb')"[ \t]{0,16}:[ \t]{0,16}"((?:[^"\\\r\n]|\\.){1,1024})"'),
+            "http_form",
+        ),
+        (
+            re.compile(rb'(?i)"(?:' + TOKEN_WORDS + rb')"[ \t]{0,16}:[ \t]{0,16}"((?:[^"\\\r\n]|\\.){1,1024})"'),
+            "http_token",
+        ),
         (re.compile(rb"(?i)\b[a-z][a-z0-9+.-]{1,15}://[^/\s:@]{1,256}:([^/\s@]{1,256})@"), "url_userinfo"),
-    )  # fmt: skip
+    )
     PASS_LINE = re.compile(rb"(?m)^PASS[ \t]+([^\r\n]{1,1024})")
     IMAP_LOGIN = re.compile(rb"(?im)^\S{1,64}[ \t]+LOGIN[ \t]+\S{1,256}[ \t]+([^\r\n]{1,1024})")
     SASL_INLINE = re.compile(
-        rb"(?im)^(?:\S{1,64}[ \t]+)?AUTH(?:ENTICATE)?[ \t]+(?:PLAIN|LOGIN|XOAUTH2|OAUTHBEARER)[ \t]+([A-Za-z0-9+/=]{4,8192})"
+        rb"(?im)^(?:\S{1,64}[ \t]+)?AUTH(?:ENTICATE)?[ \t]+(?:PLAIN|LOGIN|XOAUTH2|OAUTHBEARER)"
+        rb"[ \t]+([A-Za-z0-9+/=]{4,8192})"
     )
     # A SASL exchange whose secrets follow on later lines, each answering a server challenge.
     SASL_START = re.compile(
@@ -170,7 +185,7 @@ class CredentialDetector:
                     secret_length=match.end(1) - match.start(1),
                     spans=spans,
                     reportable=kind not in self.UNREPORTED,
-                )  # fmt: skip
+                )
             )
         return hits
 

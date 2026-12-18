@@ -114,8 +114,9 @@ class ActionGrouper:
             self._remember(g, "hosts", host)
         self._remember(g, "src_ips", r.src_ip)
         self._remember(g, "programs", r.program)
-        if r.sev_hint in self.SEV_HINT_RANGE:  # a forged 0 or negative must not outrank a real 1
-            g.top_sev_hint = r.sev_hint if g.top_sev_hint is None else min(g.top_sev_hint, r.sev_hint)
+        hint = r.sev_hint
+        if hint is not None and hint in self.SEV_HINT_RANGE:  # a forged 0 or negative must not outrank a real 1
+            g.top_sev_hint = hint if g.top_sev_hint is None else min(g.top_sev_hint, hint)
         if category:
             if category == "auth_success" and g.categories.get("auth_failure", 0) > 0:
                 g.success_after_failure = True

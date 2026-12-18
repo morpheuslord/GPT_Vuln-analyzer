@@ -77,7 +77,7 @@ class HashCollector:
         policy = NistPolicy(mfa=inputs.mfa)
         obs = HashesObservation()
         if inputs.hashes_file is not None:
-            self._hashes(inputs, obs, blocklist, policy)
+            self._hashes(inputs.hashes_file, inputs, obs, blocklist, policy)
         if inputs.passwords_file is not None:
             self._passwords(inputs.passwords_file, obs, blocklist, policy)
         return obs
@@ -102,10 +102,11 @@ class HashCollector:
             raise ConfigError(f"{path.name}: larger than {limit // (1024 * 1024)} MiB")
         return data.decode("utf-8", errors="replace")
 
-    def _hashes(self, inputs: HashesInput, obs: HashesObservation, blocklist: Blocklist, policy: NistPolicy) -> None:
-        assert inputs.hashes_file is not None
-        obs.file = inputs.hashes_file.name
-        read = HashFileReader().read(self.read_text(inputs.hashes_file, MAX_HASH_FILE))
+    def _hashes(
+        self, hashes_file: Path, inputs: HashesInput, obs: HashesObservation, blocklist: Blocklist, policy: NistPolicy
+    ) -> None:
+        obs.file = hashes_file.name
+        read = HashFileReader().read(self.read_text(hashes_file, MAX_HASH_FILE))
         obs.locked, obs.oversized, obs.entries = read.locked, read.oversized, len(read.entries)
         obs.over_limit = read.over_limit
         shared = Counter((e.raw, e.salt) for e in read.entries)

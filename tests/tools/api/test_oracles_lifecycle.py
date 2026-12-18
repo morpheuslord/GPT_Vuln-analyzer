@@ -60,7 +60,9 @@ def test_follow_up_ignores_failed_or_hostile_create():
 
     spec = load_spec()
     planner = ProbePlanner(spec, DependencyGraph(spec), owned_inputs())
-    req = ReplayRequest(op_id="createOrder", method="POST", path="/v2/orders", identity="alice", oracle="life")
+    req = ReplayRequest(
+        op_id="createOrder", method="POST", path="/v2/orders", identity="alice", oracle="life", purpose="create"
+    )
     for body, status in (({"id": "../../x"}, 201), ({"id": 1}, 500), (None, 201), ({"id": None}, 201), ([1], 201)):
         assert planner.follow_up(ReplayRecord(request=req, status=status, body_json=body)) == []
 

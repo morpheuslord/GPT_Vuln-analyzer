@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 from pydantic import BaseModel
 
@@ -291,7 +292,11 @@ class SshdAuditor:
             Severity.LOW,
         ),
     )
-    ALGORITHM_IDS = {"ciphers": "GVA-SSH-018", "macs": "GVA-SSH-019", "kexalgorithms": "GVA-SSH-020"}
+    ALGORITHM_IDS: ClassVar[dict[str, str]] = {
+        "ciphers": "GVA-SSH-018",
+        "macs": "GVA-SSH-019",
+        "kexalgorithms": "GVA-SSH-020",
+    }
     ACCESS_LISTS = ("allowusers", "allowgroups", "denyusers", "denygroups")
 
     def audit(self, cfg: SshdConfig) -> list[SshdIssue]:

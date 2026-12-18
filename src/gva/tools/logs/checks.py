@@ -41,7 +41,7 @@ class LogChecks:
         return self.facts, self.findings, self.warnings
 
     def _fact(self, fact_id: str, kind: str, subject: str, value: object) -> str:
-        self.facts.append(Fact(fact_id=fact_id, kind=kind, subject=subject, value=value, source="logs"))  # type: ignore[arg-type]
+        self.facts.append(Fact(fact_id=fact_id, kind=kind, subject=subject, value=value, source="logs"))
         return fact_id
 
     def _groups(self, ranked: list[tuple[ActionGroup, SeverityVerdict]], day: date) -> int:
@@ -67,8 +67,17 @@ class LogChecks:
                 self.warnings.append("more groups than the fact cap; the rest are only counted in the totals")
                 break
             shown += 1
-            ref = self._fact(f"logs-grp-{group.group_id}", "logs.group", subject,
-                             {**value, "severity": verdict.severity.name, "reason": verdict.reason, "borderline": verdict.borderline})  # fmt: skip
+            ref = self._fact(
+                f"logs-grp-{group.group_id}",
+                "logs.group",
+                subject,
+                {
+                    **value,
+                    "severity": verdict.severity.name,
+                    "reason": verdict.reason,
+                    "borderline": verdict.borderline,
+                },
+            )
             if verdict.severity > Severity.INFO:
                 strong = group.key_kind in ("community_id", "signature") or group.top_sev_hint is not None
                 self.findings.append(
@@ -81,7 +90,7 @@ class LogChecks:
                         subject=subject,
                         fact_refs=[ref],
                         rule_confidence=0.9 if strong else 0.7,
-                    )  # fmt: skip
+                    )
                 )
         return suppressed
 
@@ -108,7 +117,7 @@ class LogChecks:
                     subject="input",
                     fact_refs=[ref],
                     rule_confidence=0.5,
-                )  # fmt: skip
+                )
             )
 
     def _templates(self) -> None:

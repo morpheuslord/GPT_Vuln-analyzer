@@ -1,4 +1,5 @@
 import itertools
+import math
 
 from hypothesis import given
 from hypothesis import strategies as st
@@ -77,13 +78,15 @@ def test_custom_min_sources():
     assert GeoConsensus(min_sources=3).decide([reading("a"), reading("b")]).level == "none"
 
 
+# Hypothesis no longer mixes bounds with NaN/infinity in one strategy, so the odd values are added separately.
+odd_floats = st.sampled_from([math.nan, math.inf, -math.inf])
 reading_strategy = st.builds(
     GeoReading,
     source=st.sampled_from(["a", "b", "c", "d"]),
     country_code=st.sampled_from(["DE", "US", "FR", None]),
     city=st.sampled_from(["Frankfurt", "Munich", "Paris", None]),
-    lat=st.floats(-100, 100, allow_nan=True, allow_infinity=True),
-    lon=st.floats(-200, 200, allow_nan=True, allow_infinity=True),
+    lat=st.floats(-100, 100) | odd_floats,
+    lon=st.floats(-200, 200) | odd_floats,
 )
 
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, ClassVar
 
 from gva.core.evidence import DeterministicReport, DetFinding, Fact, Severity
 from gva.core.tool import RawObservation
@@ -55,7 +55,7 @@ class ConfigReportBuilder:
     the parsed rules without repeating the analysis.
     """
 
-    ANOMALY_RULES = {
+    ANOMALY_RULES: ClassVar[dict[str, AnomalyRule]] = {
         "shadowing": AnomalyRule("GVA-FW-001", "Shadowed firewall rule", Severity.MEDIUM,
                                  "Reorder or remove the rule so it can take effect. Review before applying."),
         "redundancy": AnomalyRule("GVA-FW-002", "Redundant firewall rule", Severity.LOW,

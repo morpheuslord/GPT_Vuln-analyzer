@@ -130,7 +130,7 @@ def test_global_header_only_is_valid_and_empty(tmp_path: Path) -> None:
 
 def test_cut_off_capture_keeps_what_was_read(tmp_path: Path) -> None:
     b = PcapBuilder()
-    for i in range(10):
+    for _i in range(10):
         b.udp("10.0.0.1", "10.0.0.2", 1, 2, b"abcdef" * 5)
     p = b.write(tmp_path / "t.pcap")
     p.write_bytes(p.read_bytes()[:-20])
@@ -195,7 +195,8 @@ def test_macs_per_ip_are_capped(tmp_path: Path) -> None:
 
 
 def test_capture_starting_with_server_reply_keeps_client_as_source(tmp_path: Path) -> None:
-    b = PcapBuilder().tcp_packet("10.0.0.2", "10.0.0.1", 80, 50000, b"HTTP/1.1 200 OK\r\n\r\n")
+    b = PcapBuilder()
+    b.tcp_packet("10.0.0.2", "10.0.0.1", 80, 50000, b"HTTP/1.1 200 OK\r\n\r\n")  # returns the packet, not b
     agg, samples = read(b.write(tmp_path / "a.pcap"))
     conv = agg.conversations[0]
     assert (conv.src, conv.dport, conv.service) == ("10.0.0.1", 80, "http")

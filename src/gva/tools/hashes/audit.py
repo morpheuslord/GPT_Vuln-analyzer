@@ -64,7 +64,8 @@ class _DigestSet(_Matcher):
 
     def hits(self, word: bytes) -> list[int]:
         if self.algo == "ntlm":
-            data = hashlib.new("md4", word.decode("utf-8", "replace").encode("utf-16le")).hexdigest()
+            utf16 = word.decode("utf-8", "replace").encode("utf-16le")
+            data = hashlib.new("md4", utf16, usedforsecurity=False).hexdigest()
         else:
             data = getattr(hashlib, self.algo)(word, usedforsecurity=False).hexdigest()
         return self.table.get(data, [])
@@ -305,7 +306,7 @@ class WordlistAuditor:
     ) -> str | None:
         if cand.scheme == "ntlm":
             try:
-                hashlib.new("md4", b"")
+                hashlib.new("md4", b"", usedforsecurity=False)
             except ValueError:
                 return "this Python's OpenSSL has no MD4, which NTLM needs"
         digest = entry.raw.lower()
