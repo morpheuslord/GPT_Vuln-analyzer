@@ -37,7 +37,7 @@ from pydantic import SecretStr
 from gva.errors import ConfigError, GVAError, PromptRequired
 from gva.ingest.guard import ReadOnlyGuard
 from gva.ingest.planner import KeyPlanner
-from gva.ingest.sources import CHUNK_SIZE, LogSource, ObjectRef, Prompt, SourceOptions
+from gva.ingest.sources import CHUNK_SIZE, SKIP_OLDER, LogSource, ObjectRef, Prompt, SourceOptions
 
 _BUCKET = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
 _SESSION_NAME = "gva-ingest"
@@ -231,6 +231,7 @@ class S3Source(LogSource):
         await self.preflight()
         prefixes = await self.planner.plan(self.prefix, since, None, self.list_children)
         self.warnings.extend(self.planner.warnings)
+        self.folders_pruned += self.planner.pruned
         yielded = 0
         for prefix in prefixes:
             params: dict[str, Any] = {"Bucket": self.bucket, "Prefix": prefix}
@@ -242,6 +243,7 @@ class S3Source(LogSource):
                     if key.endswith("/") or (cursor is not None and key <= cursor):
                         continue
                     if since is not None and item["LastModified"] < since:
+                        self.skipped[SKIP_OLDER] += 1
                         continue
                     if yielded >= self.options.max_list:
                         self.warnings.append(f"stopped listing at max_list={self.options.max_list} objects")

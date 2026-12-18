@@ -634,11 +634,15 @@ class FirstSeenDetector(Detector):
     name = "first_seen"
     MAX_HITS_PER_KIND = 50
 
-    def __init__(self, baseline: BaselineStore, source_key: str, now: datetime | None = None) -> None:
+    def __init__(
+        self, baseline: BaselineStore, source_key: str, now: datetime | None = None, *, record: bool = True
+    ) -> None:
         super().__init__()
         self.baseline = baseline
         self.source_key = source_key
         self.now = now or datetime.now(UTC)
+        # False for a dry run: compare against the baseline but never add to it.
+        self.record = record
 
     def run(self, store: EventStore) -> list[DetectorHit]:
         principals = self._first_rows(store, "principal")
@@ -653,6 +657,9 @@ class FirstSeenDetector(Detector):
             if not read_only_operation(row["operation"])
         }
         if not self.baseline.has_baseline(self.source_key):
+            if not self.record:
+                self.warnings.append(f"no baseline yet for {self.source_key}; a dry run does not create one")
+                return []
             self.warnings.append(f"baseline created for {self.source_key}")
             self._record(principals, regions, operations)
             return []
@@ -673,7 +680,8 @@ class FirstSeenDetector(Detector):
                 continue  # everything a new principal does is new; the principal hit covers it
             title = f"First use of {row['operation']} by this principal"
             hits.append(self._hit("GVA-ING-005", Severity.LOW, title, row["principal"], row))
-        self._record(principals, regions, operations)
+        if self.record:
+            self._record(principals, regions, operations)
         return hits
 
     def _first_rows(self, store: EventStore, column: Literal["principal", "region"]) -> dict[str, dict[str, Any]]:

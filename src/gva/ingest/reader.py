@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field, field_validator
 from gva.errors import ScopeViolation
 from gva.ingest.sources import LogSource, ObjectRef
 
-Compression = Literal["none", "gzip", "bzip2", "xz", "zstd", "zip", "evtx"]
+Compression = Literal["none", "gzip", "bzip2", "xz", "zstd", "zip", "evtx", "parquet"]
 
 _MAGIC: tuple[tuple[bytes, Compression], ...] = (
     (b"\x1f\x8b", "gzip"),
@@ -29,6 +29,7 @@ _MAGIC: tuple[tuple[bytes, Compression], ...] = (
     (b"\x28\xb5\x2f\xfd", "zstd"),
     (b"PK\x03\x04", "zip"),
     (b"ElfFile\x00", "evtx"),
+    (b"PAR1", "parquet"),
 )
 _MAGIC_LEN = max(len(magic) for magic, _ in _MAGIC)
 _SIZE = re.compile(r"^\s*(\d+)\s*(B|KB|MB|GB|TB|KIB|MIB|GIB|TIB)?\s*$", re.IGNORECASE)
@@ -306,9 +307,11 @@ class ObjectReader:
             return f"corrupt {result.compression} data: {str(exc)[:200]}"
         return f"read failed: {type(exc).__name__}: {str(exc)[:200]}"
 
-    @staticmethod
-    def _decode(result: DecodedObject, output: bytearray) -> None:
+    def _decode(self, result: DecodedObject, output: bytearray) -> None:
         data = bytes(output)
+        if result.compression == "parquet":
+            self._decode_parquet(result, data)
+            return
         if result.compression == "evtx":
             result.binary = data
             return
@@ -324,3 +327,70 @@ class ObjectReader:
         if (result.truncated or result.error) and "\n" in text and not text.endswith("\n"):
             text = text[: text.rfind("\n") + 1]
         result.text = text
+
+    def _decode_parquet(self, result: DecodedObject, data: bytes) -> None:
+        """Turn a Parquet object into text the parsers know (VPC Flow columns, else JSON lines).
+
+        Parquet keeps its index at the end, so an object cut short by a size limit cannot be
+        read at all. Text output is capped at the per-object decompressed limit.
+        """
+        if result.truncated:
+            result.error = "parquet object is larger than the per-object limit; raise max_object_bytes to read it"
+            result.text = ""
+            return
+        limit = self.budget.limits.max_object_decompressed
+        try:
+            text, cut = parquet_text(data, limit)
+        except ImportError:
+            result.error = "parquet objects need the ingest extra (duckdb)"
+            result.text = ""
+            return
+        except Exception as exc:  # any reader error on a hostile or broken file
+            result.error = f"unreadable parquet data: {type(exc).__name__}"
+            result.text = ""
+            return
+        result.truncated = cut
+        result.decompressed = len(text.encode())
+        result.text = text
+
+
+def parquet_text(data: bytes, limit: int) -> tuple[str, bool]:
+    """Parquet rows as text of at most ``limit`` bytes, and whether rows were left out.
+
+    VPC Flow Logs in Parquet become the space-separated text format with a header line (column
+    names with ``-``, missing values as ``-``), so the built-in VPC Flow spec reads them; any
+    other Parquet becomes one JSON object per row.
+    """
+    import json
+    import os
+    import tempfile
+
+    import duckdb
+
+    fd, name = tempfile.mkstemp(suffix=".parquet")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        with duckdb.connect(":memory:") as conn:
+            cursor = conn.execute("SELECT * FROM read_parquet(?)", [name])
+            columns = [str(item[0]) for item in cursor.description or []]
+            # VPC Flow Logs' Parquet columns use ``_`` where the text format has ``-``.
+            flow = {"srcaddr", "dstaddr"} <= set(columns) or "log_status" in columns
+            lines: list[str] = []
+            size = 0
+            if flow:
+                lines.append(" ".join(column.replace("_", "-") for column in columns))
+                size = len(lines[0]) + 1
+            while rows := cursor.fetchmany(1000):
+                for row in rows:
+                    if flow:
+                        line = " ".join("-" if value is None else str(value).replace(" ", "_") for value in row)
+                    else:
+                        line = json.dumps(dict(zip(columns, row, strict=True)), default=str, ensure_ascii=False)
+                    size += len(line.encode()) + 1
+                    if size > limit:
+                        return "\n".join(lines) + "\n", True
+                    lines.append(line)
+        return ("\n".join(lines) + "\n") if lines else "", False
+    finally:
+        os.unlink(name)

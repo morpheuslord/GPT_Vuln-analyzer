@@ -18,6 +18,7 @@ import importlib
 import os
 import stat
 from abc import ABC, abstractmethod
+from collections import Counter
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -34,6 +35,10 @@ if TYPE_CHECKING:
 
 CHUNK_SIZE = 64 * 1024
 T = TypeVar("T")
+# Why a listing passed over an object, as counted in ``LogSource.skipped``.
+SKIP_OLDER = "last modified before the time window"
+SKIP_OWN_DATA = "GVA's own data folder (its event stores)"
+SKIP_KEY_DATE = "date in the object key outside the time window"
 
 # Asks the user for input: (message, secret) -> answer. ``RunContext.prompt`` has this shape.
 Prompt = Callable[[str, bool], str]
@@ -79,11 +84,15 @@ class LogSource(ABC):
 
     ``list`` and ``open`` are async generators: implement them as ``async def ...: yield``.
     ``warnings`` collects problems that did not stop the listing (unreadable folders, skipped
-    symlinks); it never holds log content or secrets.
+    symlinks); it never holds log content or secrets. ``skipped`` counts objects the listing
+    passed over, by reason (``SKIP_OLDER``), and ``folders_pruned`` the date folders the
+    planner never listed because they lie outside the window; both feed the run's coverage.
     """
 
     def __init__(self) -> None:
         self.warnings: list[str] = []
+        self.skipped: Counter[str] = Counter()
+        self.folders_pruned = 0
 
     @abstractmethod
     def describe(self) -> str:
@@ -133,15 +142,18 @@ class LocalFolderSource(LogSource):
     Only regular files are listed: FIFOs, sockets and devices are skipped because reading them
     can block forever. Symlinks are skipped unless ``follow_symlinks`` is set; when followed,
     each real directory is visited once (so loops end) and nothing outside the root is read.
+    Folders in ``exclude`` (GVA's own data folder, which holds the store being written) are
+    never walked.
     """
 
-    def __init__(self, root: Path, options: SourceOptions | None = None) -> None:
+    def __init__(self, root: Path, options: SourceOptions | None = None, exclude: Iterable[Path] = ()) -> None:
         super().__init__()
         self.options = options or SourceOptions()
         if not root.exists():
             raise ConfigError(f"log folder not found: {root}")
         self.root = root
         self._root_real = root.resolve()
+        self._excluded = {path.resolve() for path in exclude}
 
     def describe(self) -> str:
         follow = ", following symlinks" if self.options.follow_symlinks else ""
@@ -163,6 +175,7 @@ class LocalFolderSource(LogSource):
                 continue
             modified = datetime.fromtimestamp(info.st_mtime, UTC)
             if since is not None and modified < since:
+                self.skipped[SKIP_OLDER] += 1
                 continue
             if yielded >= self.options.max_list:
                 self.warnings.append(f"stopped listing at max_list={self.options.max_list} objects")
@@ -235,6 +248,9 @@ class LocalFolderSource(LogSource):
             if (info.st_dev, info.st_ino) in visited:
                 continue
             visited.add((info.st_dev, info.st_ino))
+            if self._excluded and directory.resolve() in self._excluded:
+                self.skipped[SKIP_OWN_DATA] += 1
+                continue
             for entry in entries:
                 budget -= 1
                 if budget < 0:
@@ -318,10 +334,11 @@ def source_for(
     except ValidationError as exc:
         raise ConfigError(f"invalid source options: {exc.errors(include_url=False, include_input=False)}") from exc
     scheme = urlsplit(text).scheme.lower()
+    own = (Path(settings.data_dir),)  # never read GVA's own stores back in
     if scheme == "" or len(scheme) == 1:  # a plain path, or a Windows drive letter
-        return LocalFolderSource(Path(text), options)
+        return LocalFolderSource(Path(text), options, exclude=own)
     if scheme == "file":
-        return LocalFolderSource(Path(unquote(urlsplit(text).path)), options)
+        return LocalFolderSource(Path(unquote(urlsplit(text).path)), options, exclude=own)
     if scheme in _CLOUD_SCHEMES:
         module = _load_cloud_module(scheme)
         factory: Callable[..., LogSource] = module.from_uri
