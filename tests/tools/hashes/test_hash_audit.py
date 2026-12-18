@@ -8,6 +8,7 @@ from gva.errors import ConfigError
 from gva.tools.hashes import audit as audit_module
 from gva.tools.hashes.audit import WordlistAuditor
 from gva.tools.hashes.identify import HashEntry, HashIdentifier
+from gva.tools.hashes.md4 import ntlm_hex
 
 WORDS = [b"alpha", b"bravo", b"charlie", b"delta", b"echo"]
 
@@ -128,11 +129,11 @@ def test_pbkdf2_with_absurd_iterations_or_bad_base64_skipped(tmp_path):
 
 
 def test_ntlm_via_pwdump_hint(tmp_path):
-    try:
-        hashlib.new("md4", b"", usedforsecurity=False)
-    except ValueError:
-        pytest.skip("OpenSSL without MD4")
-    digest = hashlib.new("md4", "charlie".encode("utf-16le"), usedforsecurity=False).hexdigest()
+    # Runs whether or not this OpenSSL has MD4: the audit falls back to the pure-Python digest.
+    digest = "8846f7eaee8fb117ad06bdd830b7586c"  # NTLM of "password", as published for Windows
+    report = auditor(tmp_path, [b"x", b"password"]).audit([pair(digest, hint="ntlm")])
+    assert report.outcomes[0].cracked and report.outcomes[0].guess_rank == 2
+    digest = ntlm_hex(b"charlie")
     report = auditor(tmp_path).audit([pair(digest, hint="ntlm")])
     assert report.outcomes[0].guess_rank == 3
 
