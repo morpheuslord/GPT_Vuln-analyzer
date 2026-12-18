@@ -84,7 +84,9 @@ def test_running_run_gives_409(rig: Rig) -> None:
 
 
 def test_unknown_and_hostile_run_ids_404(rig: Rig) -> None:
-    for rid in ("r-none", "..", "x" * 100):
+    # ".." is sent percent-encoded: the HTTP client folds a bare "/runs/../findings" into
+    # "/findings" before it leaves, so the hostile id would never reach the run route.
+    for rid in ("r-none", "%2E%2E", "x" * 100):
         assert rig.client.get(f"/runs/{rid}/findings").status_code == 404
 
 

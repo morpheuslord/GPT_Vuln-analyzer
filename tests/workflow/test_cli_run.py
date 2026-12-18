@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 import typer
@@ -15,9 +15,9 @@ from tests.workflow.fakes import ListerTool, ProbeTool
 
 
 class FakeConsole:
-    lines: list[str] = []
-    errors: list[str] = []
-    tables: list[list[Finding]] = []
+    lines: ClassVar[list[str]] = []
+    errors: ClassVar[list[str]] = []
+    tables: ClassVar[list[list[Finding]]] = []
 
     def __init__(self, no_color: bool = False, quiet: bool = False) -> None:
         pass
@@ -56,8 +56,8 @@ def write(rig: Rig, body: str = "") -> Path:
         "version: 1\nname: cli\nstate: s.db\nreport: {out_dir: o, formats: [json]}\n"
         "inputs: {domain: example.com}\n"
         "steps:\n  - {id: subs, tool: lister, with: {domain: '${{ inputs.domain }}'}}\n"
-        "  - {id: live, tool: probe, needs: [subs], for_each: '${{ steps.subs.output.hosts }}', with: {host: '${{ item }}'}}\n"
-        + body
+        "  - {id: live, tool: probe, needs: [subs], for_each: '${{ steps.subs.output.hosts }}',"
+        " with: {host: '${{ item }}'}}\n" + body
     )
     return path
 
@@ -159,7 +159,8 @@ def test_ctrl_c_is_a_runtime_failure_not_exit_one(rig: Rig, cli: Any, monkeypatc
 def test_absolute_paths_in_the_file_need_flags(rig: Rig, cli: Any) -> None:
     path = rig.tmp / "abs.yaml"
     path.write_text(
-        f"version: 1\nname: a\nstate: {rig.tmp / 'x.db'}\nsteps: [{{id: a, tool: lister, with: {{domain: example.com}}}}]\n"
+        f"version: 1\nname: a\nstate: {rig.tmp / 'x.db'}\n"
+        "steps: [{id: a, tool: lister, with: {domain: example.com}}]\n"
     )
     assert isinstance(cli(str(path)).exception, ConfigError)
     ok = rig.tmp / "rel.yaml"

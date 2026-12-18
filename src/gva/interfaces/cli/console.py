@@ -38,9 +38,8 @@ class Console:
     def __init__(self, no_color: bool = False, quiet: bool = False) -> None:
         """``no_color`` turns colour off; ``quiet`` suppresses everything except errors."""
         # Markup, emoji and highlighting are all off: nothing a target sends may style the terminal.
-        options = {"no_color": no_color, "markup": False, "emoji": False, "highlight": False}
-        self._out = RichConsole(**options)
-        self._err = RichConsole(stderr=True, **options)
+        self._out = RichConsole(no_color=no_color, markup=False, emoji=False, highlight=False)
+        self._err = RichConsole(stderr=True, no_color=no_color, markup=False, emoji=False, highlight=False)
         self._quiet = quiet
         self._normaliser = Normaliser(self.MAX_FIELD)
 

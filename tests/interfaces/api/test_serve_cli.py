@@ -23,7 +23,7 @@ def seen(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("GVA_API_TOKEN", raising=False)
     monkeypatch.setattr("gva.interfaces.cli.app.build_runner", lambda settings: runner)
-    monkeypatch.setattr("gva.workflow.engine.WorkflowEngine", lambda settings, r: FakeEngine(runner))
+    monkeypatch.setattr("gva.workflow.engine.WorkflowEngine", lambda settings, r, **kwargs: FakeEngine(runner))
     monkeypatch.setattr("gva.store.findings_db.FindingsDB", lambda path: object())
     monkeypatch.setattr("gva.core.tool.registry", FakeRegistry())
     monkeypatch.setattr("uvicorn.run", lambda app, host, port: calls.update(host=host, port=port))

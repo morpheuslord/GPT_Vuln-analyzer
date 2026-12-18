@@ -8,9 +8,8 @@ from typing import Annotated
 
 import typer
 
-from gva.errors import ConfigError, GVAError
+from gva.errors import ConfigError, ExitCode, GVAError
 from gva.intel.updater import IntelUpdater
-from gva.interfaces.cli.app import ExitCode
 from gva.interfaces.cli.console import Console
 from gva.settings import load_settings
 
