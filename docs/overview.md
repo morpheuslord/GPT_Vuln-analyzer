@@ -16,8 +16,6 @@ It is not a penetration testing tool. It finds, verifies, scores and explains pr
 4. The result is a ledger. Deterministic and LLM analyses sit side by side, each finding carries a
    [reconciliation state](concepts/reconciliation.md), and the model can flag a problem but never clear one.
 
-The reasoning behind this, with the evidence it rests on, is in the [research summary](research.md).
-
 ## What you can do with it
 
 | You want to | Use |
