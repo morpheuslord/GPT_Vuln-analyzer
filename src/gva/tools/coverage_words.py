@@ -64,7 +64,7 @@ def time_range(first: float | None, last: float | None) -> str | None:
     if start is None or end is None:
         return start or end
     if start == end:
-        return start
+        return start if first == last else f"{start} (under a second)"
     return f"{start.removesuffix(' UTC')} to {end}"
 
 
