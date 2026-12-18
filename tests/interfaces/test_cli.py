@@ -43,6 +43,11 @@ class NoPrimaryInput(BaseModel):
     value: str = ""
 
 
+class ListInput(BaseModel):
+    targets: list[str] = Field(json_schema_extra={"primary": True})
+    extra: list[str] | None = None
+
+
 def make_finding(subject: str = "a.test", title: str = "Open thing", severity: Severity = Severity.HIGH) -> Finding:
     return Finding(
         fingerprint=Finding.make_fingerprint("echo", subject, title),
@@ -90,6 +95,7 @@ class FakeRegistry:
         self.tools = {
             "echo": FakeTool("echo", SafetyTier.PASSIVE, EchoInput),
             "noprimary": FakeTool("noprimary", SafetyTier.SAFE_ACTIVE, NoPrimaryInput),
+            "multi": FakeTool("multi", SafetyTier.PASSIVE, ListInput),
         }
         self.broken = {"brokentool": "No module named 'nope'"}
 
@@ -278,6 +284,33 @@ def test_scan_passes_inputs_providers_and_mode(env: SimpleNamespace) -> None:
     assert call["inputs"] == {"host": "a.test", "note": "has=equals"}
     assert call["providers"] == ["openai", "claude"]
     assert call["llm_mode"].value == "off"
+
+
+def test_scan_list_primary_takes_a_single_target(env: SimpleNamespace) -> None:
+    """A list-typed primary input (geo's targets) accepts --target as a one-item list."""
+    result = invoke("scan", "multi", "--target", "a.test")
+    assert result.exit_code == 0, result.output
+    assert env.runner.calls[0]["inputs"] == {"targets": ["a.test"]}
+
+
+def test_scan_list_inputs_split_on_commas_or_read_json(env: SimpleNamespace) -> None:
+    result = invoke("scan", "multi", "-i", "targets=a.test", "-i", 'extra=["x", "y"]')
+    assert result.exit_code == 0, result.output
+    assert env.runner.calls[0]["inputs"] == {"targets": ["a.test"], "extra": ["x", "y"]}
+    result = invoke("scan", "multi", "-i", "targets=a.test", "-i", "extra=x, y,")
+    assert env.runner.calls[1]["inputs"]["extra"] == ["x", "y"]
+
+
+def test_scan_list_input_bad_json_usage_error(env: SimpleNamespace) -> None:
+    result = invoke("scan", "multi", "-i", "targets=[oops")
+    assert result.exit_code == 2
+    assert not env.runner.calls
+
+
+def test_scan_several_targets_need_a_scope_file(env: SimpleNamespace) -> None:
+    result = invoke("scan", "multi", "--target", "a.test,b.test")
+    assert result.exit_code == 2
+    assert not env.runner.calls
 
 
 def test_scan_fail_on_returns_findings_code(env: SimpleNamespace) -> None:
