@@ -1,7 +1,9 @@
 """Shared builder the web tools (tls, http, jwt) use to assemble a ``DeterministicReport``.
 
 It keeps fact IDs unique, caps runaway fact counts, and makes sure a finding can never
-cite a fact that was dropped, so the report's own validation always passes.
+cite a fact that was dropped, so the report's own validation always passes. It also carries
+the report's coverage record: a tool sets it with ``cover``; without one, ``build`` says what
+the builder itself summarised (facts, findings, skipped checks) so a report is never silent.
 """
 
 from __future__ import annotations
@@ -11,7 +13,7 @@ from collections.abc import Iterable
 
 from pydantic import JsonValue
 
-from gva.core.evidence import DeterministicReport, DetFinding, Fact, Severity
+from gva.core.evidence import Coverage, CoverageItem, DeterministicReport, DetFinding, Fact, Severity
 
 _UNSAFE_ID = re.compile(r"[^A-Za-z0-9_.-]")
 
@@ -29,6 +31,8 @@ class ReportBuilder:
         self._warnings: list[str] = []
         self._skipped: list[str] = []
         self._capped = False
+        self._dropped = 0
+        self._coverage: Coverage | None = None
 
     @staticmethod
     def safe_id(text: str, limit: int = 60) -> str:
@@ -41,6 +45,7 @@ class ReportBuilder:
         if fact_id in self._facts:
             return fact_id
         if len(self._facts) >= self.max_facts:
+            self._dropped += 1
             if not self._capped:
                 self._capped = True
                 self._warnings.append(f"more than {self.max_facts} facts; the rest were left out")
@@ -93,6 +98,27 @@ class ReportBuilder:
     def has_fact(self, fact_id: str) -> bool:
         return fact_id in self._facts
 
+    def cover(self, coverage: Coverage) -> None:
+        """Set what the tool examined; it replaces the builder's own summary."""
+        self._coverage = coverage
+
+    def summary_coverage(self) -> Coverage:
+        """What this builder summarised, for a tool that did not describe its own input."""
+        kept = len(self._facts)
+        items = [
+            CoverageItem(label="facts recorded", value=f"{kept:,}"),
+            CoverageItem(label="findings", value=f"{len(self._findings):,}"),
+            CoverageItem(label="checks skipped", value=f"{len(self._skipped):,}"),
+        ]
+        if self._dropped:
+            items.append(
+                CoverageItem(label="facts left out", value=f"{self._dropped:,} over the cap of {self.max_facts:,}")
+            )
+        return Coverage(
+            summary=f"{self.tool} recorded {kept:,} fact(s) and raised {len(self._findings):,} finding(s).",
+            items=items,
+        )
+
     def build(self) -> DeterministicReport:
         return DeterministicReport(
             tool=self.tool,
@@ -101,4 +127,5 @@ class ReportBuilder:
             findings=self._findings,
             warnings=self._warnings,
             checks_skipped=self._skipped,
+            coverage=self._coverage or self.summary_coverage(),
         )

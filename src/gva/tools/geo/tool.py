@@ -21,6 +21,7 @@ from gva.errors import ConfigError
 from gva.scope import SafetyTier, ScopeRules
 from gva.tools.geo.classify import RangeClassifier
 from gva.tools.geo.consensus import GeoConsensus
+from gva.tools.geo.coverage import GeoCoverage
 from gva.tools.geo.models import AsnInfo, GeoInputs, GeoReading, GeoVerdict
 from gva.tools.geo.network_info import NetworkInfoClient
 from gva.tools.geo.providers import GeoProvider, GeoSourceError
@@ -118,7 +119,7 @@ class GeoTool(Tool[GeoInputs]):
         return RawObservation(
             tool="geo",
             subject=", ".join(inputs.targets)[:200],
-            data={"entries": list(entries)},
+            data={"entries": list(entries), "providers": [p.name for p in providers]},
             untrusted_strings={k: v for e in entries for k, v in e["untrusted"].items()},
             collected_at=datetime.now(UTC),
         )
@@ -195,6 +196,7 @@ class GeoTool(Tool[GeoInputs]):
         facts: list[Fact] = []
         findings: list[DetFinding] = []
         warnings: list[str] = []
+        verdicts: dict[str, dict[str, Any]] = {}
         for entry in raw.data["entries"]:
             ip = entry["ip"]
             readings: list[GeoReading] = []
@@ -233,9 +235,17 @@ class GeoTool(Tool[GeoInputs]):
                 facts.append(Fact(fact_id=fid, kind="range_flag", subject=ip, value=flag, source="gva"))
             verdict_id = f"geo:{ip}:verdict"
             verdict_value = verdict.model_dump(mode="json")
+            verdicts[ip] = verdict_value
             facts.append(Fact(fact_id=verdict_id, kind="geo_verdict", subject=ip, source="gva", value=verdict_value))
             findings += self._findings(ip, verdict, verdict_id, flag_refs)
-        return DeterministicReport(tool="geo", subject=raw.subject, facts=facts, findings=findings, warnings=warnings)
+        return DeterministicReport(
+            tool="geo",
+            subject=raw.subject,
+            facts=facts,
+            findings=findings,
+            warnings=warnings,
+            coverage=GeoCoverage().build(raw.data, verdicts),
+        )
 
     def _findings(self, ip: str, verdict: GeoVerdict, verdict_id: str, flag_refs: list[str]) -> list[DetFinding]:
         def make(rule: str, title: str, refs: list[str], description: str) -> DetFinding:

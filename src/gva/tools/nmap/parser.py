@@ -12,7 +12,7 @@ from defusedxml import DefusedXmlException  # type: ignore[import-untyped]
 from defusedxml.ElementTree import fromstring  # type: ignore[import-untyped]
 
 from gva.errors import GVAError
-from gva.tools.nmap.models import HostResult, ScanResult, ScriptResult, ServiceFinding
+from gva.tools.nmap.models import HostResult, ScanInfo, ScanResult, ScriptResult, ServiceFinding
 
 FIELD_CAP = 2048
 BANNER_CAP = 64 * 1024
@@ -20,6 +20,9 @@ PROTOCOLS = frozenset({"tcp", "udp", "sctp", "ip"})
 NO_HOSTS = "nmap reported no hosts"
 # NSE script ids are short names like smb-vuln-ms17-010; anything else would end up inside fact ids.
 _SCRIPT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
+# Port states (open, closed, filtered, open|filtered, ...) and scan types (connect, syn, udp, ...).
+_WORD = re.compile(r"^[a-z][a-z|_-]{0,31}$")
+MAX_PORT_COUNT = 65536
 
 
 # nmap writes exactly this; anything longer could carry entities or an external DTD.
@@ -63,6 +66,12 @@ class NmapXmlParser:
         finished = root.find("runstats/finished")
         if finished is not None:
             result.elapsed = self._number(finished.get("elapsed"))
+        result.scan_info = self._scan_info(root)
+        counts = root.find("runstats/hosts")
+        if counts is not None:
+            result.hosts_up, result.hosts_down, result.hosts_total = (
+                self._count(counts.get(name), 1 << 32) for name in ("up", "down", "total")
+            )
         for host_el in root.findall("host"):
             host = self._host(host_el, result.warnings)
             if host is not None:
@@ -83,6 +92,11 @@ class NmapXmlParser:
             merged.args = " ; ".join(a for a in (merged.args, result.args) if a) or None
             if result.elapsed is not None:
                 merged.elapsed = (merged.elapsed or 0.0) + result.elapsed
+            merged.scan_info += result.scan_info
+            for name in ("hosts_up", "hosts_down", "hosts_total"):
+                mine, theirs = getattr(merged, name), getattr(result, name)
+                if theirs is not None:
+                    setattr(merged, name, (mine or 0) + theirs)
             for host in result.hosts:
                 self._add_host(merged, host)
         if merged is None:
@@ -102,6 +116,8 @@ class NmapXmlParser:
         result.warnings.append(f"host {host.address} appeared more than once; its records were merged")
         earlier.hostnames += [n for n in host.hostnames if n not in earlier.hostnames]
         earlier.os_matches = earlier.os_matches or host.os_matches
+        for state, count in host.extra_ports.items():
+            earlier.extra_ports.setdefault(state, count)
         if earlier.status != "up" and host.status == "up":
             earlier.status = "up"
         for service in host.services:
@@ -123,6 +139,40 @@ class NmapXmlParser:
             return float(value) if value is not None else None
         except ValueError:
             return None
+
+    @staticmethod
+    def _count(value: str | None, limit: int) -> int | None:
+        """A whole number from 0 to ``limit``, or None when the attribute is missing or nonsense."""
+        try:
+            number = int(value) if value is not None else None
+        except ValueError:
+            return None
+        return number if number is not None and 0 <= number <= limit else None
+
+    def _scan_info(self, root: Element) -> list[ScanInfo]:
+        """What each ``<scaninfo>`` says was scanned. Unknown types or protocols are left out."""
+        found: list[ScanInfo] = []
+        for el in root.findall("scaninfo"):
+            scan_type, protocol = (el.get("type") or "").lower(), (el.get("protocol") or "").lower()
+            if _WORD.match(scan_type) and protocol in PROTOCOLS:
+                found.append(
+                    ScanInfo(
+                        scan_type=scan_type,
+                        protocol=protocol,
+                        services=self._count(el.get("numservices"), MAX_PORT_COUNT),
+                    )
+                )
+        return found
+
+    def _extra_ports(self, el: Element) -> dict[str, int]:
+        """Counts of the ports nmap folded into ``<extraports>``, per state."""
+        states: dict[str, int] = {}
+        for extra in el.findall("ports/extraports"):
+            state = (extra.get("state") or "").lower()
+            count = self._count(extra.get("count"), MAX_PORT_COUNT)
+            if _WORD.match(state) and count is not None:
+                states[state] = min(states.get(state, 0) + count, MAX_PORT_COUNT)
+        return states
 
     @staticmethod
     def _cap(value: str | None, limit: int, what: str, warnings: list[str]) -> str | None:
@@ -154,6 +204,7 @@ class NmapXmlParser:
         )
         matches = sorted(el.findall("os/osmatch"), key=lambda m: -(self._number(m.get("accuracy")) or 0.0))
         host.os_matches = [m.get("name", "") for m in matches if m.get("name")]
+        host.extra_ports = self._extra_ports(el)
         for port_el in el.findall("ports/port"):
             service = self._service(address, port_el, warnings)
             if service is not None:

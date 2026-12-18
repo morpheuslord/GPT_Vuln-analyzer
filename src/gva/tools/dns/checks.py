@@ -12,6 +12,7 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 from gva.core.evidence import DeterministicReport, DetFinding, Fact, Severity
+from gva.tools.dns.coverage import DnsCoverage
 from gva.tools.dns.observation import DnsObservation
 from gva.tools.dns.spf import SpfAnalysis, SpfParser
 
@@ -352,4 +353,5 @@ class CheckSuite:
             findings=out.findings,
             warnings=list(obs.warnings),
             checks_skipped=skipped,
+            coverage=DnsCoverage().build(obs),
         )

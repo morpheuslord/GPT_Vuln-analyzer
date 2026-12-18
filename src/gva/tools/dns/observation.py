@@ -51,6 +51,12 @@ class DnsObservation(BaseModel):
     axfr: list[dict[str, Any]] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     skipped: list[str] = Field(default_factory=list)
+    # What was asked, for the coverage record: resolvers used, how many questions went out,
+    # how each answered (status -> count) and the distinct names asked about (capped).
+    resolvers: list[str] = Field(default_factory=list)
+    queries: int = 0
+    answer_statuses: dict[str, int] = Field(default_factory=dict)
+    names_queried: list[str] = Field(default_factory=list)
 
     def of(self, rtype: str) -> list[str]:
         return self.records.get(rtype, [])

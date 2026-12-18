@@ -17,6 +17,7 @@ from gva.llm.quarantine import Quarantine
 from gva.scope import SafetyTier
 from gva.tools.http.checks import BODY_SPAN, HttpChecker
 from gva.tools.http.cors import CorsProber, CorsResult
+from gva.tools.http.coverage import HttpCoverage
 from gva.tools.http.evidence import INSTRUCTIONS, HttpEvidenceBuilder
 from gva.tools.http.fetcher import FetchError, SafeFetcher
 from gva.tools.http.models import HttpInput, HttpResponseRecord
@@ -130,13 +131,16 @@ class HttpTool(Tool[HttpInput]):
                 [fid],
                 remediation="Check that the URL is reachable from this machine and that TLS validates.",
             )
+            out.cover(HttpCoverage().build(data))
             return out.build()
         primary = HttpResponseRecord.model_validate(data["primary"])
         second = HttpResponseRecord.model_validate(data["second"]) if data.get("second") else None
         cors = CorsResult.model_validate(data["cors"]) if data.get("cors") else None
-        return HttpChecker(raw.collected_at, self.standards, data.get("check_hosts", True)).check(
+        report = HttpChecker(raw.collected_at, self.standards, data.get("check_hosts", True)).check(
             raw.subject, primary, second, cors
         )
+        report.coverage = HttpCoverage().build(data)
+        return report
 
     def evidence_pack(
         self, report: DeterministicReport, raw: RawObservation, quarantine: Quarantine

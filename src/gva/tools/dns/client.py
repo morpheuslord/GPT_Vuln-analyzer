@@ -102,6 +102,10 @@ class DnsClient(ABC):
     async def is_authoritative(self, server_ip: str, zone: str) -> bool | None:
         """Ask ``server_ip`` directly for the zone's SOA. ``None`` means it did not answer at all."""
 
+    def resolvers(self) -> list[str]:
+        """The recursive resolvers queries go through, for the coverage record. Empty when unknown."""
+        return []
+
 
 class DnspythonClient(DnsClient):
     """dnspython-backed client with a bounded lifetime for every call."""
@@ -115,6 +119,9 @@ class DnspythonClient(DnsClient):
         self._resolver.lifetime = timeout
         self._resolver.timeout = timeout
         self._resolver.use_edns(0, dns.flags.DO, 1232)
+
+    def resolvers(self) -> list[str]:
+        return [str(server) for server in self._resolver.nameservers][:10]
 
     async def query(self, name: str, rtype: str) -> DnsAnswer:
         try:

@@ -69,6 +69,7 @@ class SubdomainCollector:
                 for warning in result.warnings:
                     await self.progress.warning(f"subdomains: {warning}", source=source)
                 before = len(ordered)
+                obs.source_counts[source] = len(result.candidates)
                 for candidate in result.candidates:
                     ordered.setdefault(candidate.name, candidate)
                 await sources.advance(item=source, message=f"{len(ordered) - before} new name(s)")
@@ -175,6 +176,7 @@ class SubdomainCollector:
                     not_probed += 1
                 if may_probe:
                     budget -= 1
+                    obs.takeover_probed += 1
                 unreachable = len(probe.unreachable)
                 match = await checker.check(res.name, res.cname_chain, res.target_status, may_probe=may_probe)
                 if match:
@@ -182,6 +184,8 @@ class SubdomainCollector:
                 if len(probe.unreachable) > unreachable:
                     await self.progress.warning(f"subdomains: {res.name} did not answer over HTTP(S)", host=res.name)
                 await task.advance(item=res.name)
+        obs.takeover_checked = len(confirmed)
+        obs.takeover_unreachable = len(set(probe.unreachable))
         if not_probed:
             obs.warnings.append(
                 f"{not_probed} aliased host(s) were not fetched over HTTP (outside the scope's hosts, "
@@ -201,6 +205,8 @@ class SubdomainCollector:
         obs.wildcard_addresses = sorted(wildcard)
         await self.progress.stage(f"subdomains: resolving {len(candidates)} name(s)", names=len(candidates))
         resolutions = await resolver.resolve_all(candidates)
+        for res in resolutions:
+            obs.resolve_counts[res.status] = obs.resolve_counts.get(res.status, 0) + 1
         failed = sum(1 for r in resolutions if r.status == "failed")
         if failed:
             await self.progress.warning(

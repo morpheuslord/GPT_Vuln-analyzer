@@ -17,6 +17,7 @@ from gva.llm.quarantine import Quarantine
 from gva.scope import SafetyTier
 from gva.tools.tls.builtin import BuiltinProber
 from gva.tools.tls.checks import TlsChecker
+from gva.tools.tls.coverage import TlsCoverage
 from gva.tools.tls.evidence import INSTRUCTIONS, TlsEvidenceBuilder
 from gva.tools.tls.models import TlsInput, TlsObservation
 from gva.tools.tls.profiles import ProfileCatalog
@@ -72,7 +73,7 @@ class TlsTool(Tool[TlsInput]):
                     untrusted[fact_id] = text
         data: dict[str, Any] = {
             "observation": obs.model_dump(mode="json"), "profile": inputs.profile, "host": host, "port": port,
-            "fallback_reason": reason,
+            "fallback_reason": reason, "addresses": list(ips)[:10],
         }  # fmt: skip
         return RawObservation(
             tool="tls",
@@ -141,6 +142,9 @@ class TlsTool(Tool[TlsInput]):
         report = TlsChecker(profile, raw.collected_at).check(obs, raw.subject, raw.data["host"])
         if raw.data.get("fallback_reason"):
             report.warnings.append(raw.data["fallback_reason"])
+        report.coverage = TlsCoverage().build(
+            obs, raw.subject, profile.name, raw.data.get("addresses"), now=raw.collected_at
+        )
         return report
 
     def evidence_pack(
