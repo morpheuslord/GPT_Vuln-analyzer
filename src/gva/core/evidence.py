@@ -68,6 +68,44 @@ class DetFinding(BaseModel):
     remediation: str = ""
 
 
+COVERAGE_SAMPLE_LIMIT = 5
+COVERAGE_TEXT_LIMIT = 300
+
+
+class CoverageItem(BaseModel):
+    """One line of "what was analysed": a short label and its value, e.g. ``objects read: 50 of 312``."""
+
+    label: str = Field(max_length=80)
+    value: str = Field(max_length=COVERAGE_TEXT_LIMIT)
+
+
+class Coverage(BaseModel):
+    """What a tool actually looked at, so a result with no findings can still be understood.
+
+    ``summary`` is one plain sentence ("Read 50 S3 objects (12.3 MB): 48,210 VPC flow records
+    from 17 Dec 08:00 to 18 Dec 08:00 UTC"). ``items`` are the counts behind it. ``sample`` holds
+    up to ``COVERAGE_SAMPLE_LIMIT`` short, already redacted examples of the input; they are
+    untrusted text, so every display normalises or escapes them and none is sent to a model.
+    ``empty_reason`` says why nothing was analysed, when that happened. ``stored`` is False for a
+    dry run that analysed data but kept none of it.
+    """
+
+    summary: str = Field(default="", max_length=COVERAGE_TEXT_LIMIT * 2)
+    items: list[CoverageItem] = Field(default_factory=list)
+    sample: list[str] = Field(default_factory=list)
+    empty_reason: str | None = None
+    stored: bool = True
+
+    @model_validator(mode="after")
+    def _cap(self) -> Self:
+        self.sample = [line[:COVERAGE_TEXT_LIMIT] for line in self.sample[:COVERAGE_SAMPLE_LIMIT]]
+        return self
+
+    @property
+    def is_empty(self) -> bool:
+        return not (self.summary or self.items or self.sample or self.empty_reason)
+
+
 class DeterministicReport(BaseModel):
     """Everything a tool found without any model involved."""
 
@@ -77,6 +115,7 @@ class DeterministicReport(BaseModel):
     findings: list[DetFinding]
     warnings: list[str] = []
     checks_skipped: list[str] = []
+    coverage: Coverage = Field(default_factory=Coverage)
 
     @model_validator(mode="after")
     def _check_references(self) -> Self:
