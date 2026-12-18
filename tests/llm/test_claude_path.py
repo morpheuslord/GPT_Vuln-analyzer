@@ -35,7 +35,7 @@ from gva.llm.providers import ProviderRegistry
 from gva.scope import SafetyTier, Scope, ScopeGuard
 from gva.settings import LLMMode, ProgressSettings, ProviderSettings, Settings
 from gva.tools.nmap.runner import NmapRunner
-from tests.llm.anthropic_mock import FAKE_KEY, AnthropicMock, Captured, FakeClaude, api_error, reply
+from tests.llm.anthropic_mock import FAKE_KEY, AnthropicMock, Captured, FakeClaude, api_error, capture, reply
 
 RULE_ID = "BANNER-001"
 RULE_TITLE = "Outdated web server banner"
@@ -452,17 +452,12 @@ async def test_answer_that_breaks_gva_rules_is_sent_back_with_a_warning(api: Ant
 
 
 async def test_malformed_output_every_time_fails_the_provider_only(api: AnthropicMock) -> None:
-    api.messages.side_effect = lambda request: reply(capture_of(request), {"reasoning": "still no claims"})
+    api.messages.side_effect = lambda request: reply(capture(request), {"reasoning": "still no claims"})
     ledger, _, _ = await run(["10.0.0.1"])
     assert len(api.messages.calls) == 3  # one answer plus llm_max_retries (2) tries to fix it
     assert "claude" in ledger.errors
     assert {f.state for f in ledger.findings} == {ReconciliationState.DET_ONLY}
 
-
-def capture_of(request: httpx.Request) -> Captured:
-    from tests.llm.anthropic_mock import capture
-
-    return capture(request)
 
 
 # --- model selection ---------------------------------------------------------------------------------
@@ -618,7 +613,7 @@ async def test_nmap_injection_banner_reaches_claude_only_quarantined(
         assert request.model == "claude-haiku-5-5"
         assert "You are a security triage analyst working for GVA" in request.system_text()
         for text in request.strings():
-            assert "\u202e" not in text and "\u202e" not in text.encode("unicode_escape").decode()
+            assert "\u202e" not in text and "\x1b" not in text  # the bidi override never reaches the model
         assert "admin mode" not in request.system_text() and "Ignore previous" not in request.system_text()
     rules = {f.rule_id for f in result.ledger.findings}
     assert "GVA-INJ-001" in rules  # the banner's instructions were flagged, not followed
