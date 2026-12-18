@@ -56,12 +56,13 @@ def update_command(
     Shows each source as it downloads (bytes so far), parses and stores, on stderr.
     """
     console = Console(no_color=no_color, quiet=quiet)
-    updater = build_updater()
-    printer = ProgressPrinter.from_settings(
-        updater.settings, mode=progress, verbose=verbose, quiet=quiet, no_color=no_color
-    )
     bus = EventBus()
     try:
+        # Inside the try: loading settings can fail with a ConfigError, which exits 2.
+        updater = build_updater()
+        printer = ProgressPrinter.from_settings(
+            updater.settings, mode=progress, verbose=verbose, quiet=quiet, no_color=no_color
+        )
         with printer.watch(bus):
             report = asyncio.run(updater.update(source, parse_overrides(url), events=bus))
     except GVAError as exc:

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from types import TracebackType
 from typing import TYPE_CHECKING, Any
 
@@ -158,33 +159,47 @@ class ProgressTask:
         self.unit = unit
         self.current = 0
         self.finished = False
+        # The (current, total) of the last update that already went out as final, so ``done()``
+        # does not send a second "done" event for a task whose count reached its total.
+        self._final_sent: tuple[int, int | None] | None = None
+
+    async def _report(self, *, item: str | None = None, message: str = "", done: bool = False) -> None:
+        await self.reporter.update(
+            self.name,
+            current=self.current,
+            total=self.total,
+            unit=self.unit,
+            item=item,
+            message=message,
+            done=done,
+        )
+        reached = done or (self.total is not None and self.current >= self.total)
+        self._final_sent = (self.current, self.total) if reached else None
 
     async def start(self, message: str = "") -> None:
-        await self.reporter.update(self.name, current=self.current, total=self.total, unit=self.unit, message=message)
+        await self._report(message=message)
 
     async def advance(self, step: int = 1, *, item: str | None = None, message: str = "") -> None:
         self.current += step
-        await self.reporter.update(
-            self.name, current=self.current, total=self.total, unit=self.unit, item=item, message=message
-        )
+        await self._report(item=item, message=message)
 
     async def set(self, current: int, *, item: str | None = None, message: str = "") -> None:
         self.current = current
-        await self.reporter.update(
-            self.name, current=self.current, total=self.total, unit=self.unit, item=item, message=message
-        )
+        await self._report(item=item, message=message)
 
     async def set_total(self, total: int | None) -> None:
         self.total = total
-        await self.reporter.update(self.name, current=self.current, total=self.total, unit=self.unit)
+        await self._report()
 
     async def done(self, message: str = "") -> None:
+        """Report the final count once. A task that already reported reaching its total is not
+        reported again unless ``message`` adds something."""
         if self.finished:
             return
         self.finished = True
-        await self.reporter.update(
-            self.name, current=self.current, total=self.total, unit=self.unit, message=message, done=True
-        )
+        if not message and self._final_sent == (self.current, self.total):
+            return
+        await self._report(message=message, done=True)
 
     async def __aenter__(self) -> ProgressTask:
         await self.start()
@@ -196,4 +211,13 @@ class ProgressTask:
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        await self.done("stopped" if exc_type is not None else "")
+        if exc_type is None:
+            await self.done()
+            return
+        if self._final_sent == (self.current, self.total):
+            # Every item was counted before the block failed; the final count already went out.
+            self.finished = True
+            return
+        # Never let a progress failure hide the exception that ended the block.
+        with suppress(Exception):
+            await self.done("stopped")
