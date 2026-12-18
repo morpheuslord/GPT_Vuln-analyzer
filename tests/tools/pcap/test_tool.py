@@ -13,8 +13,9 @@ from gva.tools.pcap.tool import PcapTool
 pytest.importorskip("scapy")  # the capture builder needs the optional pcap extra
 from tests.fixtures.pcap.builder import MAC_A, MAC_B, PcapBuilder
 from tests.tools.pcap.conftest import FakeQuarantine
+from tests.tools.progress_recorder import null_ctx
 
-CTX: RunContext = None  # type: ignore[assignment]  # collect never touches the context
+CTX: RunContext = null_ctx()  # type: ignore[assignment]  # collect only reports progress through it
 
 
 async def run(builder: PcapBuilder, tmp_path: Path, **kw: object) -> tuple[PcapTool, RawObservation]:
