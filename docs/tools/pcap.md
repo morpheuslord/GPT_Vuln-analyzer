@@ -1,6 +1,6 @@
 # pcap
 
-Offline triage of a packet capture (`gva scan pcap capture.pcap`). Tier: `passive`. Needs the optional extra: `pip install 'gpt-vuln-analyzer[pcap]'` (Scapy, GPL-2.0, kept optional on purpose). Without it the tool reports itself unavailable and names the extra; nothing else breaks.
+Offline triage of a packet capture (`gva scan pcap --target capture.pcap`). Tier: `passive`. Needs the optional extra: `pip install 'gpt-vuln-analyzer[pcap]'` (Scapy, GPL-2.0, kept optional on purpose). Without it the tool reports itself unavailable and names the extra; nothing else breaks.
 
 ## What the deterministic layer computes
 

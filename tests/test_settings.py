@@ -353,3 +353,16 @@ class TestGeoKeys:
         (clean_cwd / "gva.toml").write_text("[settings.geo]\ngeoip_api_key = [1, 2]\n")
         with pytest.raises(ConfigError):
             load_settings()
+
+
+def test_env_example_names_each_providers_default_model() -> None:
+    """The model lines in .env.example are the defaults the code really uses."""
+    import re
+
+    from gva.llm.providers import ProviderRegistry
+
+    text = (Path(__file__).resolve().parents[1] / ".env.example").read_text(encoding="utf-8")
+    shown = dict(re.findall(r"^# GVA_([A-Z]+)__MODEL=(\S+)$", text, flags=re.MULTILINE))
+    section = {"openai": "OPENAI", "claude": "ANTHROPIC", "gemini": "GEMINI", "ollama": "OLLAMA"}
+    for key, info in ProviderRegistry.PROVIDERS.items():
+        assert shown[section[key]] == info.default_model, key

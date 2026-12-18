@@ -25,6 +25,9 @@ uv run mkdocs build --strict      # when you touch docs
 
 Mypy runs in strict mode on `gva.core`, `gva.llm` and `gva.scope`.
 
+The end-to-end tests in `tests/e2e/` drive the real `gva` command against local targets; run them
+alone with `uv run pytest -m e2e tests/e2e`. See [End-to-end tests](development/e2e.md).
+
 ## Pull requests run only affected tests
 
 CI runs the tests mapped to the files you changed. `tests/affected.toml` maps source globs to test folders.
