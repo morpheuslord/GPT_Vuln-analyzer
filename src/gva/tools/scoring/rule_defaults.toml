@@ -1,0 +1,136 @@
+# Scoring defaults for findings that carry no CVE.
+#
+# A CVE gets its SSVC inputs from evidence (KEV, ExploitDB, EPSS, the NVD vector). A finding such as
+# "HSTS missing" has none of that, so the score tool falls back to this table: first the rule id,
+# then the finding's CWE, then [generic]. Every value taken from here is a default, not evidence, and
+# the score tool lists it as assumed in the finding it writes.
+#
+# Fields (all optional):
+#   cwe               CWE id used for the CWE-level lookup when the finding has none
+#   exploitation      "none", "public poc" or "active" (leave unset unless the rule itself proves it)
+#   automatable       "no" or "yes"
+#   technical_impact  "partial" or "total"
+#   cvss4_vector      a CVSS 4.0 base vector; its score is computed in code and shown next to the SSVC result
+
+# Nothing is known about an unlisted rule with an unlisted CWE: every input stays a conservative guess.
+[generic]
+
+[cwe."CWE-79"]
+technical_impact = "partial"
+automatable = "no"
+cvss4_vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N"
+
+[cwe."CWE-89"]
+technical_impact = "total"
+automatable = "yes"
+cvss4_vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+
+[cwe."CWE-200"]
+technical_impact = "partial"
+automatable = "yes"
+cvss4_vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N"
+
+[cwe."CWE-285"]
+technical_impact = "partial"
+automatable = "yes"
+cvss4_vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N"
+
+[cwe."CWE-287"]
+technical_impact = "total"
+automatable = "yes"
+cvss4_vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N"
+
+[cwe."CWE-306"]
+technical_impact = "total"
+automatable = "yes"
+cvss4_vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+
+[cwe."CWE-311"]
+technical_impact = "partial"
+automatable = "no"
+cvss4_vector = "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N"
+
+[cwe."CWE-319"]
+technical_impact = "partial"
+automatable = "no"
+cvss4_vector = "CVSS:4.0/AV:A/AC:H/AT:P/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N"
+
+[cwe."CWE-327"]
+technical_impact = "partial"
+automatable = "no"
+cvss4_vector = "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N"
+
+[cwe."CWE-345"]
+technical_impact = "partial"
+automatable = "yes"
+cvss4_vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:H/VA:N/SC:N/SI:N/SA:N"
+
+[cwe."CWE-352"]
+technical_impact = "partial"
+automatable = "no"
+cvss4_vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:A/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N"
+
+[cwe."CWE-502"]
+technical_impact = "total"
+automatable = "yes"
+cvss4_vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+
+[cwe."CWE-639"]
+technical_impact = "partial"
+automatable = "yes"
+cvss4_vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N"
+
+[cwe."CWE-798"]
+technical_impact = "total"
+automatable = "yes"
+cvss4_vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+
+[cwe."CWE-862"]
+technical_impact = "partial"
+automatable = "yes"
+cvss4_vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N"
+
+[cwe."CWE-863"]
+technical_impact = "partial"
+automatable = "yes"
+cvss4_vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N"
+
+[cwe."CWE-918"]
+technical_impact = "partial"
+automatable = "yes"
+cvss4_vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:L/VA:N/SC:L/SI:N/SA:N"
+
+[cwe."CWE-1021"]
+technical_impact = "partial"
+automatable = "no"
+cvss4_vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:A/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N"
+
+# Rule ids from other GVA tools whose findings usually carry no CWE of their own.
+[rule."TLS-PROTO-SSL2"]
+cwe = "CWE-327"
+
+[rule."TLS-PROTO-SSL3"]
+cwe = "CWE-327"
+
+[rule."TLS-PROTO-TLS10"]
+cwe = "CWE-327"
+
+[rule."TLS-PROTO-TLS11"]
+cwe = "CWE-327"
+
+[rule."TLS-SUITE-WEAK"]
+cwe = "CWE-327"
+
+[rule."TLS-HSTS-MISSING"]
+cwe = "CWE-319"
+
+[rule."HTTP-HSTS-MISSING"]
+cwe = "CWE-319"
+
+[rule."TLS-SUITE-NOFS"]
+cwe = "CWE-327"
+
+[rule."GVA-SUB-TAKEOVER-001"]
+cwe = "CWE-345"
+technical_impact = "total"
+automatable = "yes"

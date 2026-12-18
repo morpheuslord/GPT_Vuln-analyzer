@@ -1,0 +1,42 @@
+# Cross-tool correlation rules for `gva scan correlate`.
+#
+# A rule links findings that share a join key read from each finding's subject:
+#   host       a URL, host:port, [v6]:port, bare host name or IP (lower-cased, trailing dot removed)
+#   cert       a subject written as cert:<sha256 fingerprint>
+#   principal  a subject written as principal:<name>
+# `requires` is a list of groups of rule-id globs; for each group a different finding must match one
+# of its globs. `min_members` and `min_tools` add further conditions on the linked findings.
+# `severity = "max"` gives the link the highest member severity; "info" makes it informational.
+# A link never changes its members.
+
+[[rule]]
+id = "TAKEOVER-X-WEB"
+title = "Subdomain takeover on a host that also has weak browser-side protections"
+join = "host"
+requires = [["GVA-SUB-TAKEOVER-*"], ["HTTP-CSP-*", "CORS-*", "HTTP-CORS-*"]]
+explain = "A taken-over subdomain can serve content that the host's weak CSP or CORS policy trusts."
+
+[[rule]]
+id = "WEAK-TLS-SHARED-CERT"
+title = "Weak TLS findings on one certificate reported more than once"
+join = "cert"
+requires = [["TLS-*"], ["TLS-*"]]
+min_members = 2
+explain = "The same certificate is weak in more than one place, so fixing one endpoint is not enough."
+
+[[rule]]
+id = "PRINCIPAL-MULTI-SOURCE"
+title = "One principal flagged by more than one log finding"
+join = "principal"
+requires = [["LOG-*", "GVA-LOG-*", "INGEST-*", "GVA-INGEST-*"], ["LOG-*", "GVA-LOG-*", "INGEST-*", "GVA-INGEST-*"]]
+min_members = 2
+explain = "Several independent log findings point at the same account."
+
+[[rule]]
+id = "HOST-MULTI-TOOL"
+title = "Findings from several tools on one host"
+join = "host"
+requires = [["*"], ["*"]]
+min_tools = 2
+severity = "info"
+explain = "More than one tool found something on this host; review them together."

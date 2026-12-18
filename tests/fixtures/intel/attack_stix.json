@@ -1,0 +1,7 @@
+{"type":"bundle","id":"bundle--1","objects":[
+{"type":"attack-pattern","name":"Exploit Public-Facing Application","external_references":[{"source_name":"mitre-attack","external_id":"T1190"}]},
+{"type":"attack-pattern","name":"PowerShell","external_references":[{"source_name":"mitre-attack","external_id":"T1059.001"}]},
+{"type":"attack-pattern","name":"Old thing","revoked":true,"external_references":[{"source_name":"mitre-attack","external_id":"T1000"}]},
+{"type":"attack-pattern","name":"Deprecated thing","x_mitre_deprecated":true,"external_references":[{"source_name":"mitre-attack","external_id":"T1001"}]},
+{"type":"attack-pattern","name":"No external id","external_references":[{"source_name":"capec","external_id":"CAPEC-1"}]},
+{"type":"malware","name":"NotAPattern","external_references":[{"source_name":"mitre-attack","external_id":"S0001"}]}]}

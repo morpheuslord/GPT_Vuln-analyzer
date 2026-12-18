@@ -1,0 +1,5 @@
+{"title":"CISA KEV","vulnerabilities":[
+{"cveID":"CVE-2021-44228","dateAdded":"2021-12-10"},
+{"cveID":"cve-2022-22965","dateAdded":"2022-04-04"},
+{"cveID":"not-a-cve","dateAdded":"2022-01-01"},
+{"cveID":"CVE-2023-1234; DROP TABLE kev","dateAdded":"2023-01-01"}]}

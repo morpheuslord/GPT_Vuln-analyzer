@@ -148,6 +148,8 @@ class ScanRun:
         allow_intrusive: bool,
         formats: list[str],
         fail_on: str | None,
+        run_id: str | None = None,
+        cves: list[str] | None = None,
     ) -> None:
         """Validate everything that can be checked before any tool touches a target."""
         spec = registry.get(self.tool_name).spec
@@ -158,6 +160,18 @@ class ScanRun:
             if not spec.consumes_findings:
                 raise ConfigError(f"tool {spec.name!r} does not take --findings")
             self.findings_input = self._read_findings(findings)
+        if run_id is not None:
+            if findings is not None:
+                raise ConfigError("use --findings or --run, not both")
+            if not spec.consumes_findings:
+                raise ConfigError(f"tool {spec.name!r} does not take --run")
+            self.findings_input = self._stored_findings(run_id)
+        if cves:
+            if "cves" not in spec.input_model.model_fields:
+                raise ConfigError(f"tool {spec.name!r} does not take --cve")
+            if "cves" in self.inputs:
+                raise ConfigError("--cve and --target or --input cves=... both set 'cves'")
+            self.inputs["cves"] = [part.strip() for value in cves for part in value.split(",") if part.strip()]
         for fmt in formats:
             get_writer(fmt)
         if fail_on is not None:
@@ -201,6 +215,15 @@ class ScanRun:
             return FindingSet.model_validate_json(path.read_text(encoding="utf-8"))
         except (OSError, ValidationError, ValueError) as exc:
             raise ConfigError(f"cannot read findings file {path}: {exc.__class__.__name__}") from None
+
+    def _stored_findings(self, run_id: str) -> FindingSet:
+        """The findings recorded for an earlier run (``--run``). An unknown run is an error."""
+        if not self.state.is_file():
+            raise ConfigError(f"no findings database at {self.state}; run a scan first")
+        db = FindingsDB(self.state)
+        if db.run_name(run_id) is None:
+            raise ConfigError(f"no run {run_id!r} in {self.state}")
+        return FindingSet(findings=db.load(run_id))
 
     def execute(self, llm_mode: LLMMode | None, providers: list[str] | None) -> RunResult:
         """Run the tool. Prompts are allowed only when a person is at the keyboard."""
@@ -309,6 +332,8 @@ def scan_command(
     findings: Annotated[
         Path | None, typer.Option("--findings", help="Findings JSON for tools that consume findings.")
     ] = None,
+    run_id: Annotated[str | None, typer.Option("--run", help="Use the findings recorded for this run ID.")] = None,
+    cves: Annotated[list[str] | None, typer.Option("--cve", help="CVE ID to score; repeatable.")] = None,
     scope: Annotated[Path | None, typer.Option("--scope", help="Scope YAML file.")] = None,
     allow_intrusive: Annotated[bool, typer.Option("--allow-intrusive", help="Permit intrusive tiers.")] = False,
     llm_mode: Annotated[LLMMode | None, typer.Option("--llm-mode", help="blind-reveal, seeded or off.")] = None,
@@ -332,7 +357,9 @@ def scan_command(
     """
     console = Console(no_color=no_color, quiet=quiet)
     run = ScanRun(console, tool, state)
-    run.prepare(inputs or [], target, findings, scope, allow_intrusive, output or [], fail_on)
+    run.prepare(
+        inputs or [], target, findings, scope, allow_intrusive, output or [], fail_on, run_id=run_id, cves=cves or []
+    )
     result = run.execute(llm_mode, _split_providers(providers))
     diff = run.record(result)
     run.report(result, diff, output or [], out_dir)
