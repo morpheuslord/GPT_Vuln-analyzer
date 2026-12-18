@@ -86,7 +86,9 @@ export class GvaClient {
 		return this.request('POST', '/workflows/runs', req);
 	}
 
-	getRun(runId: string): Promise<Run> {
+	// async so a bad run ID comes back as a rejected promise, like every other call, instead of
+	// throwing before the caller has a promise to catch.
+	async getRun(runId: string): Promise<Run> {
 		return this.request('GET', `/runs/${this.runSegment(runId)}`);
 	}
 
