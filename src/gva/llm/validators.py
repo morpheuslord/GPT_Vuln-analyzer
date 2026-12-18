@@ -122,9 +122,15 @@ class ModelText:
 
     # Last labels that mean "file name", not "host" (index.html, app.min.js, web.config).
     # Only suffixes that are not real top-level domains, so "evil.sh" still counts as a host.
-    FILE_SUFFIXES: ClassVar[frozenset[str]] = frozenset(
-        ["html", "htm", "xhtml", "php", "asp", "aspx", "jsp", "js", "mjs", "cjs", "ts", "tsx", "jsx", "css", "scss", "json", "jsonl", "ndjson", "xml", "yaml", "yml", "toml", "ini", "conf", "cfg", "config", "properties", "txt", "log", "bak", "old", "tmp", "swp", "pem", "crt", "cer", "csr", "der", "exe", "dll", "jar", "war", "gz", "tgz", "bz2", "xz", "sql", "csv", "env", "lock", "htaccess", "pcap", "pcapng", "evtx", "tf", "tfstate", "tfvars", "hcl", "rules", "yar", "yara", "java", "cpp", "hpp", "rb", "ps1", "bat"]
-    )
+    # fmt: off
+    FILE_SUFFIXES: ClassVar[frozenset[str]] = frozenset({
+        "html", "htm", "xhtml", "php", "asp", "aspx", "jsp", "js", "mjs", "cjs", "ts", "tsx", "jsx", "css", "scss",
+        "json", "jsonl", "ndjson", "xml", "yaml", "yml", "toml", "ini", "conf", "cfg", "config", "properties",
+        "txt", "log", "bak", "old", "tmp", "swp", "pem", "crt", "cer", "csr", "der", "exe", "dll", "jar", "war",
+        "gz", "tgz", "bz2", "xz", "sql", "csv", "env", "lock", "htaccess", "pcap", "pcapng", "evtx", "tf",
+        "tfstate", "tfvars", "hcl", "rules", "yar", "yara", "java", "cpp", "hpp", "rb", "ps1", "bat"
+    })
+    # fmt: on
 
     # Product names that look like hosts but are not meant as targets.
     NOT_HOSTS: ClassVar[frozenset[str]] = frozenset({"asp.net", "ado.net", "vb.net", "socket.io"})
@@ -186,12 +192,20 @@ class ModelText:
     )
     _SPACES: ClassVar[re.Pattern[str]] = re.compile(r"\s+")
     _SHELL_QUOTES: ClassVar[re.Pattern[str]] = re.compile(r"[\"'^`]")
-    # Cyrillic and Greek letters that look like Latin ones ("сurl", "СVE"), as look-alike/Latin pairs.
-    _CONFUSABLES: ClassVar[dict[int, str]] = str.maketrans(
-        {
-            pair[0]: pair[1]
-            for pair in ["аa", "еe", "оo", "рp", "сc", "уy", "хx", "іi", "јj", "ѕs", "ԁd", "ӏl", "һh", "ԛq", "ԝw", "ѵv", "АA", "ВB", "ЕE", "КK", "МM", "НH", "ОO", "РP", "СC", "ТT", "ХX", "УY", "ЅS", "ІI", "ЈJ", "ԌG", "αa", "εe", "ιi", "κk", "νv", "οo", "ρp", "τt", "υu", "χx", "ΑA", "ΒB", "ΕE", "ΖZ", "ΗH", "ΙI", "ΚK", "ΜM", "ΝN", "ΟO", "ΡP", "ΤT", "ΥY", "ΧX"]
-        }
+    # Cyrillic and Greek letters that look like Latin ones ("\u0441url" for "curl", "\u0421VE" for
+    # "CVE"). The look-alikes are written as escapes so the source stays plain ASCII; the
+    # comment on each line names, in order, the Latin letters that line's look-alikes become.
+    _CONFUSABLES: ClassVar[dict[int, int]] = str.maketrans(
+        (
+            "\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0456"  # aeopcyxi (Cyrillic)
+            "\u0458\u0455\u0501\u04cf\u04bb\u051b\u051d\u0475"  # jsdlhqwv (Cyrillic)
+            "\u0410\u0412\u0415\u041a\u041c\u041d\u041e\u0420"  # ABEKMHOP (Cyrillic)
+            "\u0421\u0422\u0425\u0423\u0405\u0406\u0408\u050c"  # CTXYSIJG (Cyrillic)
+            "\u03b1\u03b5\u03b9\u03ba\u03bd\u03bf\u03c1\u03c4"  # aeikvopt (Greek)
+            "\u03c5\u03c7\u0391\u0392\u0395\u0396\u0397\u0399"  # uxABEZHI (Greek)
+            "\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7"  # KMNOPTYX (Greek)
+        ),
+        "aeopcyxijsdlhqwvABEKMHOPCTXYSIJGaeikvoptuxABEZHIKMNOPTYX",
     )
 
     @classmethod

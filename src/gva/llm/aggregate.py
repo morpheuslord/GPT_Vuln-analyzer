@@ -62,7 +62,7 @@ class _Entry(NamedTuple):
     """One reconcile item, remembered with the provider that wrote it and its position."""
 
     provider: str
-    index: int
+    position: int
     item: ReconcileItem
 
 
@@ -141,7 +141,7 @@ class Aggregator:
         for report in reports:
             for det in report.findings:
                 aimed = [e for e in entries if self._aims_at(e.item, det, rule_counts[det.rule_id] == 1)]
-                used.update((e.provider, e.index) for e in aimed)
+                used.update((e.provider, e.position) for e in aimed)
                 fingerprint = self._fingerprint(tool, det.subject, det.rule_id, seen_keys)
                 findings.append(self._det_finding(tool, report, det, fingerprint, aimed, labels, views, verification))
 
@@ -152,7 +152,7 @@ class Aggregator:
             if entry.item.claim is not None
             and (
                 entry.item.stance is Stance.ADD
-                or (entry.item.stance is Stance.REFINE and (entry.provider, entry.index) not in used)
+                or (entry.item.stance is Stance.REFINE and (entry.provider, entry.position) not in used)
             )
         ]
         clusters: list[list[tuple[_Entry, Claim]]] = []
@@ -205,7 +205,7 @@ class Aggregator:
             e.item.stance is Stance.REFINE
             and e.item.claim is not None
             and e.item.claim.severity > det.severity
-            and verification.get(self.claim_key(e.provider, e.index)) is VerificationStatus.VERIFIED
+            and verification.get(self.claim_key(e.provider, e.position)) is VerificationStatus.VERIFIED
             for e in supports
         )
         severity = Severity(min(det.severity + 1, Severity.CRITICAL)) if raised else det.severity
@@ -257,7 +257,7 @@ class Aggregator:
     ) -> Finding:
         """Turn one cluster of model-added claims into a supported finding or a hypothesis."""
         statuses = [
-            verification.get(self.claim_key(entry.provider, entry.index), VerificationStatus.NOT_CHECKED)
+            verification.get(self.claim_key(entry.provider, entry.position), VerificationStatus.NOT_CHECKED)
             for entry, _ in cluster
         ]
         lead = cluster[0][1]

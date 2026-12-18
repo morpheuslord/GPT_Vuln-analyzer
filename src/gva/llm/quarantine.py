@@ -11,6 +11,7 @@ Owned by Foundation Task 6.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import ipaddress
 import re
@@ -280,9 +281,14 @@ class Pseudonymiser:
 
     # Last labels that mean "file name", not "host" (index.html, nginx.conf). Only suffixes
     # that are not real top-level domains, so "evil.sh" is still treated as a host.
-    FILE_SUFFIXES: ClassVar[frozenset[str]] = frozenset(
-        ["html", "htm", "xhtml", "php", "asp", "aspx", "jsp", "js", "mjs", "cjs", "ts", "tsx", "jsx", "css", "scss", "json", "xml", "yaml", "yml", "toml", "ini", "conf", "cfg", "config", "txt", "log", "bak", "old", "tmp", "swp", "pem", "crt", "cer", "csr", "der", "exe", "dll", "jar", "war", "gz", "tgz", "sql", "csv", "env", "lock", "htaccess"]
-    )
+    # fmt: off
+    FILE_SUFFIXES: ClassVar[frozenset[str]] = frozenset({
+        "html", "htm", "xhtml", "php", "asp", "aspx", "jsp", "js", "mjs", "cjs", "ts", "tsx", "jsx", "css", "scss",
+        "json", "xml", "yaml", "yml", "toml", "ini", "conf", "cfg", "config", "txt", "log", "bak", "old", "tmp",
+        "swp", "pem", "crt", "cer", "csr", "der", "exe", "dll", "jar", "war", "gz", "tgz", "sql", "csv", "env",
+        "lock", "htaccess"
+    })
+    # fmt: on
 
     # (label, pattern), applied in order. The ``secret`` group is what gets replaced; an
     # optional ``keep`` group before it (a header or key name) stays readable. Value classes
@@ -362,7 +368,7 @@ class Pseudonymiser:
         # Input that already looks like a placeholder must not be mistaken for one of ours.
         text = self._RESERVED.sub("", text)
         for label, pattern in self._SECRETS:
-            text = pattern.sub(lambda match, label=label: self._redact(match, label), text)
+            text = pattern.sub(functools.partial(self._redact, label=label), text)
         return self._PATTERN.sub(self._replace, text)
 
     def _redact(self, match: re.Match[str], label: str) -> str:
