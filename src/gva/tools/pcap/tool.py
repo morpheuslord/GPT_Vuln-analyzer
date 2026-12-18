@@ -5,10 +5,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack, Fact
+from gva.core.evidence import Coverage, DeterministicReport, DetFinding, EvidencePack, Fact
 from gva.core.progress_thread import ThreadProgress
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.scope import SafetyTier
+from gva.tools import coverage_words as words
 from gva.tools.pcap.aggregates import CaptureAggregates, PayloadSample
 from gva.tools.pcap.capture import CaptureReader
 from gva.tools.pcap.checks import PcapChecks
@@ -106,7 +107,95 @@ class PcapTool(Tool[PcapInput]):
             findings=findings,
             warnings=list(agg.warnings),
             checks_skipped=skipped,
+            coverage=self.coverage(
+                agg,
+                raw.subject,
+                len(raw.data.get("samples", [])),
+                sum(1 for h in hits if h.reportable),
+                self._payload_kinds(raw.data.get("samples", [])),
+            ),
         )
+
+    HTTP_SERVICES = frozenset({"http", "http-alt"})
+    TLS_SERVICES = frozenset({"https"})
+    HTTP_METHODS = (b"GET ", b"POST ", b"PUT ", b"DELETE ", b"HEAD ", b"OPTIONS ", b"PATCH ", b"CONNECT ")
+
+    @classmethod
+    def _payload_kinds(cls, samples: list[dict[str, Any]]) -> dict[str, set[str]]:
+        """Flows whose kept payload starts like an HTTP request or a TLS handshake, whatever their port.
+
+        Only the first bytes of each slice are looked at; nothing of the payload is kept.
+        """
+        kinds: dict[str, set[str]] = {"http": set(), "tls": set()}
+        for sample in samples:
+            head = bytes.fromhex(str(sample.get("hex", ""))[:32])
+            conv = str(sample.get("conv_id", ""))
+            if sample.get("direction") == "c2s" and head.startswith(cls.HTTP_METHODS):
+                kinds["http"].add(conv)
+            elif head[:2] == b"\x16\x03":
+                kinds["tls"].add(conv)
+        return kinds
+
+    @classmethod
+    def coverage(
+        cls,
+        agg: CaptureAggregates,
+        name: str,
+        payloads: int = 0,
+        credentials: int = 0,
+        payload_kinds: dict[str, set[str]] | None = None,
+    ) -> Coverage:
+        """Packets, bytes, time range, protocols, flows, hosts and DNS/HTTP/TLS records; sample = flow lines.
+
+        Flow lines name endpoints, ports, counts and frame numbers only, never payload bytes.
+        """
+        file_name = words.safe_label(agg.file_name or name)
+        convs = agg.conversations
+        services = {s: sum(1 for c in convs if c.service == s) for s in {c.service for c in convs if c.service}}
+        dns_names = len(agg.dns_queries)
+        dns_total = sum(q.count for q in agg.dns_queries)
+        kinds = payload_kinds or {}
+        http = len({c.conv_id for c in convs if c.service in cls.HTTP_SERVICES} | kinds.get("http", set()))
+        tls = len({c.conv_id for c in convs if c.service in cls.TLS_SERVICES} | kinds.get("tls", set()))
+        time_range = words.time_range(agg.first_ts, agg.last_ts) if agg.packets else None
+        protos = {k: v for k, v in agg.proto_counts.items() if k != "overflow_conversations"}
+        items = [
+            words.item("capture file", f"{file_name} ({words.size(agg.file_bytes)})" if agg.file_bytes else file_name),
+            words.item("packets", words.count(agg.packets)
+                       + (f" ({words.count(agg.unparsed_packets)} undecodable)" if agg.unparsed_packets else "")),
+            words.item("bytes on the wire", words.size(agg.bytes)),
+            words.item("time range", time_range or "no packets"),
+            words.item("protocols", words.mix(protos)),
+            words.item("flows", words.count(len(convs))),
+            words.item("hosts", words.count(agg.unique_ips)),
+            words.item("services by port", words.mix(services)),
+            words.item("DNS queries", f"{words.count(dns_total)} for {words.plural(dns_names, 'name')}"),
+            words.item("HTTP flows (by port or request line)", words.count(http)),
+            words.item("TLS flows (by port or handshake)", words.count(tls)),
+            words.item("ARP requests", words.count(agg.arp_requests)),
+            words.item("payload slices checked for cleartext credentials",
+                       f"{words.count(payloads)} ({words.count(credentials)} hits)"),
+        ]  # fmt: skip
+        if agg.truncated:
+            items.append(words.item("read cap", "the read stopped early; totals cover only part of the capture"))
+        ranked = sorted(convs, key=lambda c: (-c.bytes, c.first_frame))[:5]
+        sample = [
+            words.sample_line(
+                f"{c.proto} {c.src}:{c.sport if c.sport is not None else '-'} -> "
+                f"{c.dst}:{c.dport if c.dport is not None else '-'}" + (f" ({c.service})" if c.service else "")
+                + f": {words.plural(c.packets, 'packet')}, {words.size(c.bytes)}, frames {c.first_frame}-{c.last_frame}"
+            )
+            for c in ranked
+        ]  # fmt: skip
+        summary = (
+            f"Read {words.plural(agg.packets, 'packet')} ({words.size(agg.bytes)}) from {file_name}"
+            + (f", {time_range}" if time_range else "")
+            + f": {words.plural(len(convs), 'flow')} between {words.plural(agg.unique_ips, 'host')}, "
+            f"{words.plural(dns_total, 'DNS query', 'DNS queries')}, "
+            f"{words.count(http)} HTTP and {words.count(tls)} TLS flows."
+        )
+        empty = None if agg.packets else "the capture held no packets"
+        return Coverage(summary=summary, items=items, sample=sample, empty_reason=empty)
 
     def evidence_pack(
         self, report: DeterministicReport, raw: RawObservation, quarantine: Quarantine
