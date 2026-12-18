@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from gva.core.progress import ProgressReporter
 from gva.errors import ConfigError, IntelUnavailable
 from gva.intel.feeds import FEED_CLASSES
+from gva.intel.feeds.base import move_to
 from gva.intel.store import IntelStore, Snapshot
 from gva.settings import Settings
 
@@ -102,10 +103,10 @@ class IntelUpdater:
         overall = progress.task("sources", total=len(names), unit="sources")
         try:
             await overall.start()
-            for name in names:
+            for position, name in enumerate(names, start=1):
                 loader = FEED_CLASSES[name](client, overrides.get(name))
                 loader.progress = progress
-                await progress.stage(f"{name}: updating", source=name)
+                await progress.stage(f"{name}: updating ({position}/{len(names)})", source=name)
                 try:
                     snap = await loader.update(store)
                     results[name] = SourceResult(ok=True, snapshot=snap)
@@ -116,7 +117,7 @@ class IntelUpdater:
                 except Exception as exc:
                     results[name] = SourceResult(ok=False, error=f"{name}: unexpected {type(exc).__name__}")
                     await progress.warning(f"{name}: failed (unexpected {type(exc).__name__})", source=name)
-                await overall.advance(item=name)
+                await move_to(overall, position, item=name)
         finally:
             await overall.done()
             store.close()

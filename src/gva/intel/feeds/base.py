@@ -20,7 +20,7 @@ from urllib.parse import urljoin, urlparse
 import httpx
 from pydantic import BaseModel
 
-from gva.core.progress import ProgressReporter
+from gva.core.progress import ProgressReporter, ProgressTask
 from gva.errors import IntelUnavailable
 from gva.intel.store import IntelStore, Snapshot
 
@@ -30,6 +30,24 @@ MAX_TEXT = 4000
 # table name -> rows, as returned by ``FeedLoader.parse``. Read-only types, so a loader can
 # hand back its own lists of tuples without copying them.
 Rows = Mapping[str, Sequence[Sequence[Any]]]
+
+
+def size_text(size: int) -> str:
+    """``3_400_000`` -> ``"3.2 MB"``, for progress messages."""
+    value = float(size)
+    for suffix in ("B", "KB", "MB"):
+        if value < 1024:
+            return f"{size} B" if suffix == "B" else f"{value:.1f} {suffix}"
+        value /= 1024
+    return f"{value:.1f} GB"
+
+
+async def move_to(task: ProgressTask, current: int, *, item: str | None = None, message: str = "") -> None:
+    """Move ``task`` to ``current``. Reaching the total is left to ``task.done()``, so it is reported once."""
+    if task.total is not None and current >= task.total:
+        task.current = current
+    else:
+        await task.set(current, item=item, message=message)
 
 
 class FeedRateLimited(IntelUnavailable):
@@ -96,14 +114,16 @@ class FeedLoader(ABC):
                     task = self.progress.task(f"{name} download", total=size, unit="bytes")
                     await task.start()
                     body = bytearray()
+                    complete = False
                     try:
                         async for chunk in resp.aiter_bytes():
                             body.extend(chunk)
                             if len(body) > cap:
                                 raise IntelUnavailable(f"{name}: download larger than {cap} bytes")
-                            await task.set(len(body))
+                            await move_to(task, len(body))
+                        complete = True
                     finally:
-                        await task.done()
+                        await task.done("" if complete else "stopped")
                     return bytes(body)
             except httpx.HTTPError as exc:
                 raise IntelUnavailable(f"{name}: network error ({type(exc).__name__})") from exc
@@ -111,7 +131,12 @@ class FeedLoader(ABC):
 
     async def fetch(self) -> bytes:
         """Download the feed and undo its compression, within the expansion cap."""
-        return self.expand(await self.get(self.url))
+        data = await self.get(self.url)
+        if self.source.kind in ("csv-gz", "xml-zip", "json-zip"):
+            await self.progress.stage(
+                f"{self.source.name}: decompressing {size_text(len(data))}", source=self.source.name, bytes=len(data)
+            )
+        return self.expand(data)
 
     def expand(self, data: bytes) -> bytes:
         kind, name, cap = self.source.kind, self.source.name, self.source.max_expanded_bytes
@@ -162,15 +187,26 @@ class FeedLoader(ABC):
 
     async def update(self, store: IntelStore) -> Snapshot:
         """Download, parse, then replace this source's tables atomically."""
-        await self.progress.stage(f"{self.source.name}: downloading", source=self.source.name)
+        name = self.source.name
+        await self.progress.stage(f"{name}: downloading from {urlparse(self.url).hostname}", source=name)
         payload = await self.fetch()
+        # Parsing is synchronous CPU work and can take a while on the big feeds, so say so first.
+        await self.progress.stage(f"{name}: parsing {size_text(len(payload))}", source=name, bytes=len(payload))
+        rows = self.parse_safely(payload)
+        records = len(rows[self.primary])
         await self.progress.stage(
-            f"{self.source.name}: parsing {len(payload)} bytes and storing", source=self.source.name
+            f"{name}: parsed {records} records ({self.skipped} skipped), storing",
+            source=name,
+            records=records,
+            skipped=self.skipped,
         )
-        return self.store_payload(store, payload)
+        return self.store_rows(store, payload, rows)
 
     def store_payload(self, store: IntelStore, payload: bytes) -> Snapshot:
-        rows = self.parse_safely(payload)
+        return self.store_rows(store, payload, self.parse_safely(payload))
+
+    def store_rows(self, store: IntelStore, payload: bytes, rows: Rows) -> Snapshot:
+        """Replace this source's tables with ``rows`` (already parsed from ``payload``) in one transaction."""
         snap = Snapshot(
             source=self.source.name,
             fetched_at=store.now(),
