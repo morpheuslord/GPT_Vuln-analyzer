@@ -9,12 +9,13 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack, Severity
+from gva.core.evidence import Coverage, DeterministicReport, DetFinding, EvidencePack, Severity
 from gva.core.findings import Claim, VerificationStatus
 from gva.core.run import RunContext
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.llm.quarantine import Quarantine
 from gva.scope import SafetyTier
+from gva.tools import coverage_words as words
 from gva.tools.jwt.checks import JwtChecker
 from gva.tools.jwt.decoder import JwtDecodeError, JwtDecoder
 from gva.tools.jwt.evidence import INSTRUCTIONS, JwtEvidenceBuilder
@@ -32,6 +33,8 @@ CLAIM_RULES = {
     "kid injection": ("JWT-KID-INJECTION",),
     "algorithm confusion": ("JWT-ALG-CONFUSION",),
 }
+# What the coverage says about signing keys: none is ever tried.
+KEYS_TRIED = "0 (GVA never tries, guesses or cracks signing keys)"
 # Statements about the signing secret. Nothing in the evidence can show them, because the tool
 # deliberately never tries to guess or crack the key.
 SECRET_PHRASES = ("weak secret", "weak key", "guessable secret", "cracked", "brute-force", "brute force")
@@ -77,9 +80,56 @@ class JwtTool(Tool[JwtInput]):
                 [fid],
                 remediation="Check that the whole compact token was copied, without quotes or line breaks.",
             )
-            return out.build()
+            report = out.build()
+            coverage = Coverage(
+                summary=f"Read 1 token; it could not be decoded ({words.safe_label(str(raw.data['error']))}).",
+                items=[words.item("tokens read", "1 (not decoded)"), words.item("keys tried", KEYS_TRIED)],
+                empty_reason="the token is not a well-formed JWT, so no header or claim was checked",
+            )
+            return report.model_copy(update={"coverage": coverage})
         decoded = DecodedToken.model_validate(raw.data["decoded"])
-        return JwtChecker(raw.collected_at).check(decoded)
+        report = JwtChecker(raw.collected_at).check(decoded)
+        return report.model_copy(update={"coverage": self.coverage(decoded, report)})
+
+    @staticmethod
+    def coverage(decoded: DecodedToken, report: DeterministicReport) -> Coverage:
+        """Token kind, algorithm, header and claim names, signature size and which check groups ran.
+
+        Never the token, its signature or any claim value: names and counts only.
+        """
+        header = decoded.header
+        alg = words.safe_label(str(header.get("alg", "not set")), 40)
+        claims = list(decoded.payload or {}) if decoded.payload_is_json else []
+        groups = ["algorithm", "header key references (jku, jwk, x5u, x5c, kid)", "key-management parameters"]
+        if decoded.kind == "jws" and decoded.payload_is_json:
+            groups.append("claims (exp, nbf, iat, aud, iss, sub, sensitive names)")
+        items = [
+            words.item("tokens read", f"1 {decoded.kind.upper()} ({decoded.segments} segments)"),
+            words.item(
+                "algorithm", alg + (f", enc {words.safe_label(str(header['enc']), 40)}" if "enc" in header else "")
+            ),
+            words.item("header fields", f"{len(header)}: {words.names(map(str, header), 12)}"),
+        ]
+        if decoded.kind == "jws":
+            payload = (
+                f"{len(claims)}: {words.names(map(str, claims), 12)}"
+                if decoded.payload_is_json
+                else "not a JSON object"
+            )
+            items.append(words.item("claims read", payload))
+            signature = f"present ({words.size(decoded.signature_length)})" if decoded.signature_present else "none"
+            items.append(words.item("signature", signature + "; not verified"))
+        items += [
+            words.item("check groups run", words.names(groups)),
+            words.item("checks skipped", words.count(len(report.checks_skipped))),
+            words.item("keys tried", KEYS_TRIED),
+        ]
+        what = f"{len(claims)} claims" if decoded.kind == "jws" else "an encrypted payload"
+        summary = (
+            f"Decoded 1 {decoded.kind.upper()} token {decoded.fingerprint} (alg {alg}) with "
+            f"{len(header)} header fields and {what}; ran the RFC 8725 checks; no signing key was tried."
+        )
+        return Coverage(summary=summary, items=items)
 
     def evidence_pack(
         self, report: DeterministicReport, raw: RawObservation, quarantine: Quarantine

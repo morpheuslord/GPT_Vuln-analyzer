@@ -62,6 +62,12 @@ class HashesObservation(BaseModel):
     audit_tried: int = 0
     audit_stopped: str | None = None
     notes: list[str] = []
+    # What was read, for the report's coverage: sizes and line counts only.
+    bytes_read: int = 0
+    lines_read: int = 0
+    password_bytes: int = 0
+    password_lines: int = 0
+    audit_wordlist: str | None = None
 
 
 class HashCollector:
@@ -85,13 +91,18 @@ class HashCollector:
             self._passwords(inputs.passwords_file, obs, blocklist, policy, progress)
         return obs
 
-    @staticmethod
-    def read_text(path: Path, limit: int) -> str:
+    @classmethod
+    def read_text(cls, path: Path, limit: int) -> str:
         """Read a regular file of at most ``limit`` bytes as text; anything else is a ``ConfigError``.
 
         The cap applies to the bytes actually read, so special files and files that grow after
         the check cannot get past it. Error messages name the file, never its contents.
         """
+        return cls.read_counted(path, limit)[0]
+
+    @staticmethod
+    def read_counted(path: Path, limit: int) -> tuple[str, int]:
+        """``read_text`` plus the number of bytes read."""
         try:
             if not path.exists():
                 raise ConfigError(f"{path.name}: file not found")
@@ -103,7 +114,7 @@ class HashCollector:
             raise ConfigError(f"{path.name}: cannot be read ({type(exc).__name__})") from None
         if len(data) > limit:
             raise ConfigError(f"{path.name}: larger than {limit // (1024 * 1024)} MiB")
-        return data.decode("utf-8", errors="replace")
+        return data.decode("utf-8", errors="replace"), len(data)
 
     def _hashes(
         self,
@@ -116,7 +127,9 @@ class HashCollector:
     ) -> None:
         obs.file = hashes_file.name
         progress.stage(f"hashes: reading {hashes_file.name}", file=hashes_file.name)
-        read = HashFileReader().read(self.read_text(hashes_file, MAX_HASH_FILE))
+        text, obs.bytes_read = self.read_counted(hashes_file, MAX_HASH_FILE)
+        obs.lines_read = len(text.splitlines())
+        read = HashFileReader().read(text)
         obs.locked, obs.oversized, obs.entries = read.locked, read.oversized, len(read.entries)
         obs.over_limit = read.over_limit
         progress.stage(f"hashes: identifying {len(read.entries)} hashes", entries=len(read.entries))
@@ -148,6 +161,7 @@ class HashCollector:
                 wordlist=inputs.audit_wordlist.name,
             )
             obs.audit_requested = True
+            obs.audit_wordlist = inputs.audit_wordlist.name
             auditor = WordlistAuditor(
                 inputs.audit_wordlist,
                 confirm_ownership=inputs.i_own_these_hashes,
@@ -166,7 +180,9 @@ class HashCollector:
     ) -> None:
         obs.passwords_file = path.name
         progress.stage(f"hashes: rating passwords in {path.name}", file=path.name)
-        lines = self.read_text(path, MAX_PASSWORD_FILE).replace("\x00", "").splitlines()
+        text, obs.password_bytes = self.read_counted(path, MAX_PASSWORD_FILE)
+        lines = text.replace("\x00", "").splitlines()
+        obs.password_lines = len(lines)
         with progress.task("passwords", len(lines), "lines") as task:
             for line_no, password in enumerate(lines, start=1):
                 task.advance()
