@@ -10,7 +10,7 @@ import tomllib
 from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 import platformdirs
 from dotenv import dotenv_values
@@ -48,6 +48,21 @@ class GeoSettings(BaseModel):
 
     geoip_api_key: SecretStr | None = None
     ip2location_api_key: SecretStr | None = None
+
+
+class ScoringSettings(BaseModel):
+    """How the score tool fills SSVC decision points that the evidence does not settle.
+
+    Set them in ``[settings.scoring]`` of the config file or as ``GVA_SCORING__<NAME>``.
+    """
+
+    # An EPSS probability at or above this counts as a public proof of concept.
+    epss_poc_threshold: float = Field(default=0.5, ge=0.0, le=1.0)
+    # Mission and well-being for any subject the run's asset context does not name. Unset means
+    # the conservative "medium", marked as assumed in the decision.
+    default_mission: Literal["low", "medium", "high"] | None = None
+    # A TOML file that replaces the shipped per-rule and per-CWE scoring defaults.
+    rule_defaults: Path | None = None
 
 
 class LegacyEnvSource(PydanticBaseSettingsSource):
@@ -129,6 +144,7 @@ class Settings(BaseSettings):
     gemini: ProviderSettings = Field(default_factory=ProviderSettings)
     ollama: ProviderSettings = Field(default_factory=ProviderSettings)
     geo: GeoSettings = Field(default_factory=GeoSettings)
+    scoring: ScoringSettings = Field(default_factory=ScoringSettings)
 
     # None means auto: blind-reveal if any provider is usable, otherwise off.
     llm_mode: LLMMode | None = None

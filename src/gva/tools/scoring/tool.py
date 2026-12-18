@@ -171,6 +171,7 @@ class ScoreObservation(BaseModel):
     intel_age_days: float | None = None
     stale_sources: list[str] = []
     truncated: int = 0
+    epss_poc_threshold: float = 0.5
 
 
 class ScoreTool(Tool[ScoreInput]):
@@ -188,6 +189,8 @@ class ScoreTool(Tool[ScoreInput]):
     OUTCOME_ORDER: ClassVar[dict[str, int]] = {"Track": 0, "Track*": 1, "Attend": 2, "Act": 3}
 
     def __init__(self, defaults: RuleScoring | None = None, ssvc: SsvcTree | None = None) -> None:
+        # Defaults given here win; otherwise the file named in settings is read at collect time.
+        self._fixed_defaults = defaults is not None
         self.defaults = defaults or RuleScoring.load()
         self.ssvc = ssvc or SsvcTree.load()
         self.cvss = CvssScorer()
@@ -198,9 +201,20 @@ class ScoreTool(Tool[ScoreInput]):
         findings = inputs.findings if inputs.findings is not None else ctx.findings_input
         if findings is None and not inputs.cves and not inputs.cpes:
             raise ConfigError("score needs findings (--findings FILE or --run ID), CVE ids (--cve) or CPE strings.")
+        scoring = ctx.settings.scoring
+        if scoring.rule_defaults is not None and not self._fixed_defaults:
+            self.defaults = RuleScoring.load(scoring.rule_defaults)
         items, truncated = self._items(findings, inputs)
+        if scoring.default_mission is not None:
+            for item in items:
+                item.mission = item.mission or MissionWellbeing(scoring.default_mission)
         observation = ScoreObservation(
-            items=items, records={}, candidates={}, intel_available=False, truncated=truncated
+            items=items,
+            records={},
+            candidates={},
+            intel_available=False,
+            truncated=truncated,
+            epss_poc_threshold=scoring.epss_poc_threshold,
         )
         path = Path(ctx.settings.data_dir) / INTEL_DB
         try:
@@ -371,7 +385,7 @@ class ScoreTool(Tool[ScoreInput]):
             record = obs.records.get(cve) or self._unknown(cve, "not looked up")
             cve_refs = self._cve_facts(item, record, report)
             refs.extend(cve_refs)
-            decision = self._decide_for_cve(item, record)
+            decision = self._decide_for_cve(item, record, obs.epss_poc_threshold)
             if decision is not None:
                 scored.append((decision, cve, cve_refs))
 
@@ -444,13 +458,13 @@ class ScoreTool(Tool[ScoreInput]):
         report.facts.extend(facts)
         return [f.fact_id for f in facts]
 
-    def _decide_for_cve(self, item: ScoredItem, record: CveRecord) -> SsvcDecision | None:
+    def _decide_for_cve(self, item: ScoredItem, record: CveRecord, epss_poc_threshold: float) -> SsvcDecision | None:
         """SSVC from evidence. An unknown CVE is not scored unless KEV lists it."""
         kev = record.kev.value if record.kev else None
         if not record.known and not kev:
             return None
         epss = record.epss.value if record.epss else None
-        exploitation, why = self.ssvc.derive_exploitation(kev, len(record.exploit_refs), epss)
+        exploitation, why = self.ssvc.derive_exploitation(kev, len(record.exploit_refs), epss, epss_poc_threshold)
         has_exploit_data = kev is not None or epss is not None or bool(record.exploit_refs)
         known: dict[str, Any] = {
             "exploitation": exploitation if has_exploit_data else None,

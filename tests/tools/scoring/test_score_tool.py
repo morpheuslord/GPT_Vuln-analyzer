@@ -388,3 +388,65 @@ def test_registry_resolves_score_entry_point() -> None:
     found = {ep.name: ep for ep in importlib.metadata.entry_points(group="gva.tools")}
     assert found["score"].load() is ScoreTool
     assert ScoreTool.spec.name == "score" and ScoreTool.spec.consumes_findings
+
+
+# ---- user settings for the SSVC defaults ------------------------------------------------------
+
+
+async def scored_with(data_dir: Path, scoring: dict[str, Any], **inputs: Any) -> tuple[DeterministicReport, RawObservation]:
+    tool = ScoreTool()
+    ctx = context(data_dir)
+    ctx.settings = Settings(data_dir=data_dir, scoring=scoring)
+    raw = await tool.collect(ScoreInput(**inputs), ctx)
+    return tool.analyse(raw), raw
+
+
+async def test_default_mission_setting_replaces_the_assumed_medium(data_dir: Path) -> None:
+    report, _ = await scored_with(data_dir, {"default_mission": "low"}, cves=[LOG4J])
+    assert ssvc_values(report)["mission_wellbeing"] == "low" and ssvc_values(report)["assumed"] == []
+    assert report.findings[0].severity is Severity.HIGH  # active/yes/total/low is Attend
+
+
+async def test_asset_context_beats_the_default_mission_setting(data_dir: Path) -> None:
+    report, _ = await scored_with(data_dir, {"default_mission": "low"}, cves=[LOG4J], asset={"mission_wellbeing": "high"})
+    assert ssvc_values(report)["mission_wellbeing"] == "high"
+
+
+async def test_epss_threshold_setting_reaches_the_decision(data_dir: Path) -> None:
+    _, raw = await scored_with(data_dir, {"epss_poc_threshold": 0.99}, cves=[LOG4J])
+    assert raw.data["epss_poc_threshold"] == 0.99
+
+
+@pytest.mark.parametrize("bad", [-0.1, 1.5, "half", None])
+def test_epss_threshold_outside_zero_to_one_is_refused(bad: Any) -> None:
+    with pytest.raises(ValidationError):
+        Settings(scoring={"epss_poc_threshold": bad})
+
+
+@pytest.mark.parametrize("bad", ["existential", "", "HIGH; DROP TABLE"])
+def test_unknown_default_mission_is_refused(bad: str) -> None:
+    with pytest.raises(ValidationError):
+        Settings(scoring={"default_mission": bad})
+
+
+async def test_rule_defaults_file_from_settings_is_used(data_dir: Path, tmp_path: Path) -> None:
+    custom = tmp_path / "defaults.toml"
+    custom.write_text(
+        '[rule."PROVEN-RCE"]\nexploitation = "active"\nautomatable = "yes"\ntechnical_impact = "total"\n',
+        encoding="utf-8",
+    )
+    fs = FindingSet(findings=[finding(rule_id="PROVEN-RCE", severity=Severity.LOW)])
+    report, _ = await scored_with(data_dir, {"rule_defaults": custom, "default_mission": "high"}, findings=fs)
+    assert report.findings[0].severity is Severity.CRITICAL
+
+
+async def test_broken_rule_defaults_file_from_settings_is_a_config_error(data_dir: Path, tmp_path: Path) -> None:
+    broken = tmp_path / "broken.toml"
+    broken.write_text("[rule\n", encoding="utf-8")
+    with pytest.raises(ConfigError):
+        await scored_with(data_dir, {"rule_defaults": broken}, cves=[LOG4J])
+
+
+async def test_missing_rule_defaults_file_from_settings_is_a_config_error(data_dir: Path, tmp_path: Path) -> None:
+    with pytest.raises(ConfigError):
+        await scored_with(data_dir, {"rule_defaults": tmp_path / "nope.toml"}, cves=[LOG4J])

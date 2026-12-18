@@ -46,6 +46,19 @@ A CVE given directly that is not in the NVD snapshot is not scored unless KEV li
 
 A CPE is matched against the NVD version ranges in the snapshot. Each match is a `candidate_cve` fact with a confidence: 0.9 inside a stated range, lower for an unbounded entry, a version with a distribution suffix (a likely backport) or a range bound that could not be parsed. Candidates are hints. They produce one informational `SCORE-CANDIDATES` finding with confidence at most 0.5 and are never listed as confirmed CVEs.
 
+## Settings
+
+Every SSVC guess the tool makes can be changed. Put them in the config file or the environment:
+
+```toml
+[settings.scoring]
+epss_poc_threshold = 0.5      # EPSS at or above this counts as a public proof of concept
+default_mission = "medium"    # low, medium or high; unset means medium, marked as assumed
+rule_defaults = "my-defaults.toml"  # replaces the shipped per-rule and per-CWE defaults
+```
+
+The same names work as `GVA_SCORING__EPSS_POC_THRESHOLD`, `GVA_SCORING__DEFAULT_MISSION` and `GVA_SCORING__RULE_DEFAULTS`. A mission given for one run with `--input asset=...` beats `default_mission`. A defaults file follows the layout of the shipped `rule_defaults.toml`.
+
 ## What the model may do
 
 Explain the priority, and draft a detection rule with the `draft_rule` helper (at most 3 calls per run). The model fills a typed draft for Sigma, Suricata or YARA; code renders the rule text, so draft fields cannot break out of it. ATT&CK tags are kept only when the technique exists in the snapshot. The answer reports how far validation got:
