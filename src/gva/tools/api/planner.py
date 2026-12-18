@@ -245,6 +245,9 @@ class ProbePlanner:
 
     def follow_up(self, created: ReplayRecord) -> list[ReplayRequest]:
         """Read, delete and re-read the object a create call just made. Only that object, never an owned one."""
+        # Only a create call's own record names an object we made; a read or re-read of it must not chain again.
+        if created.request.purpose != Role.CREATE.value:
+            return []
         body = created.body_json
         oid = str(body.get("id")) if isinstance(body, dict) and body.get("id") is not None else ""
         if not created.ok or not SAFE_ID.match(oid):

@@ -18,7 +18,8 @@ def gid(n):
 def gql_inputs(**kw):
     ids = [
         Identity(label="anon", kind="anonymous"),
-        Identity(label="alice", token_env="ALICE_TOKEN", owns={"graphql": [gid(1)]}),
+        # The app gives alice orders 1 and 2; declaring both keeps her own neighbour ID out of the foreign reads.
+        Identity(label="alice", token_env="ALICE_TOKEN", owns={"graphql": [gid(1), gid(2)]}),
         Identity(label="bob", token_env="BOB_TOKEN", owns={"graphql": [gid(3)]}),
     ]
     return make_inputs(graphql_path="/graphql", **kw).model_copy(update={"identities": ids})

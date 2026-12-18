@@ -515,7 +515,11 @@ class MassAssignmentOracle(Oracle):
                 field, value = next(iter((marker.request.json_body or {"": None}).items()))
                 after = rec.body_json.get(field) if isinstance(rec.body_json, dict) else None
                 before = base.body_json.get(field) if isinstance(base.body_json, dict) else None
-                if field and after == value and before != value:
+                echoed = marker.body_json.get(field) if isinstance(marker.body_json, dict) else None
+                # Writing an ownership field can move the object out of reach, so the re-read answers 403/404.
+                # The write still stuck when the PATCH answer itself carried the new value.
+                lost = rec.status in (403, 404) and echoed == value
+                if field and before != value and (after == value or lost):
                     hits.append(
                         self.hit(
                             ctx,
