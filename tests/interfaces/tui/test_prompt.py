@@ -54,6 +54,7 @@ def everything_visible(app) -> str:
         app.progress.title_plain,
         app.progress.summary_plain,
         app.progress.grid_plain,
+        app.progress.tasks_plain,
         *app.progress.log_lines,
         app.export_screenshot(),
     ]
@@ -213,6 +214,11 @@ async def test_a_code_the_tool_echoes_is_redacted_in_events_and_errors():
     events = [
         RunEvent(run_id="x", kind="run_started"),
         RunEvent(run_id="x", kind="warning", message=f"sts said {CODE} was used", provider=f"p-{CODE}"),
+        RunEvent(
+            run_id="x",
+            kind="progress",
+            data={"task": f"t-{CODE}", "current": 1, "total": 2, "unit": "", "item": f"i-{CODE}", "done": False},
+        ),
     ]
     backend = FakeBackend(tools=[cloud_tool()], events=events, fail_with=RuntimeError(f"code {CODE} rejected"))
     app = make_app(backend)
@@ -225,6 +231,8 @@ async def test_a_code_the_tool_echoes_is_redacted_in_events_and_errors():
         assert "[redacted]" in app.progress.summary_plain
         assert any("[redacted]" in line for line in app.progress.log_lines)
         assert all(CODE not in message for _, message in app.run_state.notes)
+        assert CODE not in app.progress.tasks_plain
+        assert "t-[redacted]" in app.progress.tasks_plain
 
 
 async def test_workflow_input_refuses_a_typed_mfa_code(tmp_path):

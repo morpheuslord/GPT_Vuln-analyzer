@@ -81,6 +81,13 @@ Input:focus {
     background: $surface;
 }
 
+#tasks {
+    height: auto;
+    max-height: 12;
+    margin: 0 0 1 0;
+    padding: 0 1;
+}
+
 #event-log {
     height: 1fr;
     border-top: solid $panel;

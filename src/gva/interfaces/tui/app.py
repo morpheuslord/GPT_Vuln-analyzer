@@ -216,13 +216,19 @@ class GvaTuiApp(App[None]):
             return
         active = self._active
         if active is not None and active.mfa_token is not None:
-            event = event.model_copy(
-                update={
-                    "message": active.redact(event.message),
-                    "provider": active.redact(event.provider) if event.provider else event.provider,
-                    "step_id": active.redact(event.step_id) if event.step_id else event.step_id,
-                }
-            )
+            update: dict[str, Any] = {
+                "message": active.redact(event.message),
+                "provider": active.redact(event.provider) if event.provider else event.provider,
+                "step_id": active.redact(event.step_id) if event.step_id else event.step_id,
+            }
+            if event.kind == "progress":
+                # The task list shows the task name and item, so they are redacted the same way.
+                data = dict(event.data)
+                for key in ("task", "item"):
+                    if isinstance(data.get(key), str):
+                        data[key] = active.redact(data[key])
+                update["data"] = data
+            event = event.model_copy(update=update)
         self.run_state.apply(event)
         self.progress.record(event)
 
