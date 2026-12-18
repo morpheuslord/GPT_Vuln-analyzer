@@ -14,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, Field, SecretStr
 
-from gva.core.evidence import Severity
+from gva.core.evidence import DeterministicReport, Severity
 from gva.core.findings import (
     Confidence,
     Finding,
@@ -133,6 +133,7 @@ class FakeRunner:
         self.fail: Exception | None = None
         self.gate: asyncio.Event | None = None
         self.emit_finished = True
+        self.reports: list[DeterministicReport] = []
 
     async def run_tool(
         self, name: str, inputs: Any, guard: Any, *, events: EventBus, run_id: str, **kw: Any
@@ -160,7 +161,14 @@ class FakeRunner:
             errors={},
         )
         return RunResult(
-            run_id=run_id, kind=kind, name=name, started=now, finished=now, ledger=ledger, reports=[], errors={}
+            run_id=run_id,
+            kind=kind,
+            name=name,
+            started=now,
+            finished=now,
+            ledger=ledger,
+            reports=self.reports,
+            errors={},
         )  # type: ignore[arg-type]
 
 

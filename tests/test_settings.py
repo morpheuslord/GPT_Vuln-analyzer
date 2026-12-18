@@ -353,3 +353,24 @@ class TestGeoKeys:
         (clean_cwd / "gva.toml").write_text("[settings.geo]\ngeoip_api_key = [1, 2]\n")
         with pytest.raises(ConfigError):
             load_settings()
+
+
+class TestCoverageSettings:
+    def test_defaults(self, clean_cwd: Path) -> None:
+        coverage = load_settings().coverage
+        assert (coverage.show, coverage.sample_lines, coverage.in_reports) == (True, 3, True)
+
+    def test_toml_table_and_env(self, clean_cwd: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        (clean_cwd / "gva.toml").write_text("[settings.coverage]\nshow = false\nsample_lines = 0\n")
+        coverage = load_settings().coverage
+        assert coverage.show is False and coverage.sample_lines == 0
+        monkeypatch.setenv("GVA_COVERAGE__SAMPLE_LINES", "5")
+        monkeypatch.setenv("GVA_COVERAGE__IN_REPORTS", "false")
+        coverage = load_settings().coverage
+        assert coverage.sample_lines == 5 and coverage.in_reports is False
+
+    @pytest.mark.parametrize("value", ["-1", "6"])
+    def test_sample_lines_stay_in_range(self, clean_cwd: Path, monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+        monkeypatch.setenv("GVA_COVERAGE__SAMPLE_LINES", value)
+        with pytest.raises(ConfigError):
+            load_settings()

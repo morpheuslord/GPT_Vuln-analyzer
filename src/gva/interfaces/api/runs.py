@@ -22,6 +22,7 @@ from gva.interfaces.api.auth import ApiError
 from gva.interfaces.api.events import EventHub
 from gva.interfaces.api.schemas import (
     ErrorBody,
+    ReportCoverage,
     RunAccepted,
     RunOptions,
     RunState,
@@ -93,6 +94,36 @@ class ErrorMapper:
         return ErrorBody(code=code, detail=detail)
 
 
+def report_coverage(result: RunResult, samples: int, secrets_: tuple[str, ...] = ()) -> list[ReportCoverage]:
+    """What each tool analysed, cleaned for clients and with any run secret blanked out."""
+    from gva.report import coverage as cov
+
+    shown: list[ReportCoverage] = []
+    for view in cov.views(result):
+        data = cov.cleaned(view.coverage, samples)
+        if secrets_:
+            data = data.model_copy(
+                update={
+                    "summary": ErrorMapper.clean(data.summary, secrets_),
+                    "items": [
+                        item.model_copy(update={"value": ErrorMapper.clean(item.value, secrets_)})
+                        for item in data.items
+                    ],
+                    "sample": [ErrorMapper.clean(line, secrets_) for line in data.sample],
+                }
+            )
+        shown.append(
+            ReportCoverage(
+                tool=ErrorMapper.clean(view.tool, secrets_),
+                subject=ErrorMapper.clean(view.subject, secrets_),
+                finding_count=view.finding_count,
+                fallback=view.fallback,
+                coverage=data,
+            )
+        )
+    return shown
+
+
 @dataclass
 class RunRecord:
     """Everything the API remembers about one run."""
@@ -111,6 +142,7 @@ class RunRecord:
     error: ErrorBody | None = None
     exit_code: int | None = None
     task: asyncio.Task[None] | None = None
+    coverage: list[ReportCoverage] = field(default_factory=list)
 
     @property
     def active(self) -> bool:
@@ -136,6 +168,7 @@ class RunRecord:
             exit_code=self.exit_code,
             errors=self.errors,
             error=self.error,
+            coverage=self.coverage,
         )
 
 
@@ -389,6 +422,8 @@ class RunManager:
             record.findings = list(result.ledger.findings)
             record.hypotheses = list(result.ledger.hypotheses)
             record.errors = {k: ErrorMapper.clean(v, secrets_) for k, v in result.errors.items()}
+            samples = int(getattr(getattr(self.settings, "coverage", None), "sample_lines", 3))
+            record.coverage = report_coverage(result, samples, secrets_)
             record.state, record.exit_code = "succeeded", 0
         except asyncio.CancelledError:
             self._mark_cancelled(record)

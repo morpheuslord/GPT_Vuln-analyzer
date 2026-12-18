@@ -61,6 +61,13 @@ class TuiBackend(ABC):
     def intel_status(self) -> list[SnapshotAge]:
         """Ages of the local intel snapshots."""
 
+    def coverage_display(self) -> tuple[bool, int]:
+        """Whether a finished run shows "What was analysed", and how many sample lines.
+
+        Defaults match ``[settings.coverage]``; ``LiveBackend`` reads the real settings.
+        """
+        return True, 3
+
 
 class LiveBackend(TuiBackend):
     """The real backend. Anything unfinished upstream surfaces as an error the UI shows inline.
@@ -85,6 +92,10 @@ class LiveBackend(TuiBackend):
         self._workflow_dirs = workflow_dirs if workflow_dirs is not None else [Path("integrations/workflows")]
         self._state_path = state_path or settings.state_path
         self._previous: dict[str, str | None] = {}
+
+    def coverage_display(self) -> tuple[bool, int]:
+        conf = self._settings.coverage
+        return conf.show, conf.sample_lines
 
     def _get_runner(self) -> Runner:
         if self._runner is None:

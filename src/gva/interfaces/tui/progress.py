@@ -24,6 +24,7 @@ from gva.interfaces.tui.models import LaunchRequest
 from gva.interfaces.tui.safe import Safe
 from gva.interfaces.tui.state import CellStatus, RunState, TaskProgress
 from gva.interfaces.tui.theme import Look
+from gva.report import coverage as cov
 
 
 class ProgressView(Vertical):
@@ -102,7 +103,9 @@ class ProgressView(Vertical):
         note = f" ({event.message})" if event.message else ""
         return f"{task.task}: done, {ProgressView._counts(task, done=True)}{note}"
 
-    def finish(self, result: RunResult) -> None:
+    def finish(self, result: RunResult, *, coverage: bool = True, samples: int = 3) -> None:
+        """Show the outcome, then what each tool analysed (``coverage``), with up to ``samples``
+        masked sample lines. With no findings each report reads "No findings in ..."."""
         self._stop_timer()
         count = len(result.ledger.findings)
         hypotheses = len(result.ledger.hypotheses)
@@ -111,6 +114,13 @@ class ProgressView(Vertical):
         out.append(f"Finished. {count} finding{'s' if count != 1 else ''}", style="bold")
         plural = "es" if hypotheses != 1 else "is"
         out.append(f", {hypotheses} hypothes{plural}. Press 3 for the ledger.", style=palette.text)
+        views = cov.views(result) if coverage else []
+        if views:
+            out.append(f"\n{cov.HEADING}", style="bold")
+        for view in views:
+            for number, line in enumerate(cov.text_block(view, samples, empty=count == 0)):
+                # Every line is already cleaned; Text keeps it literal (no markup is parsed).
+                out.append("\n" + line, style=palette.text if number == 0 else palette.muted)
         self._outcome = out
         self.redraw()
 

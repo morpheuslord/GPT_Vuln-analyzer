@@ -77,6 +77,70 @@
         "title": "Confidence",
         "type": "object"
       },
+      "Coverage": {
+        "description": "What a tool actually looked at, so a result with no findings can still be understood.\n\n``summary`` is one plain sentence (\"Read 50 S3 objects (12.3 MB): 48,210 VPC flow records\nfrom 17 Dec 08:00 to 18 Dec 08:00 UTC\"). ``items`` are the counts behind it. ``sample`` holds\nup to ``COVERAGE_SAMPLE_LIMIT`` short, already redacted examples of the input; they are\nuntrusted text, so every display normalises or escapes them and none is sent to a model.\n``empty_reason`` says why nothing was analysed, when that happened. ``stored`` is False for a\ndry run that analysed data but kept none of it.",
+        "properties": {
+          "empty_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Empty Reason"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "sample": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sample",
+            "type": "array"
+          },
+          "stored": {
+            "default": true,
+            "title": "Stored",
+            "type": "boolean"
+          },
+          "summary": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "title": "Coverage",
+        "type": "object"
+      },
+      "CoverageItem": {
+        "description": "One line of \"what was analysed\": a short label and its value, e.g. ``objects read: 50 of 312``.",
+        "properties": {
+          "label": {
+            "maxLength": 80,
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 300,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "title": "CoverageItem",
+        "type": "object"
+      },
       "DetFinding": {
         "description": "A finding produced by a deterministic rule, always tied to facts.",
         "properties": {
@@ -615,6 +679,41 @@
         "title": "ReconciliationState",
         "type": "string"
       },
+      "ReportCoverage": {
+        "additionalProperties": false,
+        "description": "What one tool analysed in a run (one per deterministic report).\n\n``coverage`` is the tool's own record, or one built from its report when ``fallback`` is\ntrue. All text is cleaned and secrets in ``coverage.sample`` are masked; the number of\nsample lines follows ``[settings.coverage].sample_lines``. ``finding_count`` counts the\ntool's rule findings. ``coverage.stored`` is false for a dry run that kept nothing.",
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/Coverage"
+          },
+          "fallback": {
+            "default": false,
+            "title": "Fallback",
+            "type": "boolean"
+          },
+          "finding_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Finding Count",
+            "type": "integer"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "subject",
+          "coverage"
+        ],
+        "title": "ReportCoverage",
+        "type": "object"
+      },
       "RunAccepted": {
         "additionalProperties": false,
         "description": "202 response to ``POST /scans`` and ``POST /workflows/runs``: where to follow the run.",
@@ -647,8 +746,15 @@
       },
       "RunStatus": {
         "additionalProperties": false,
-        "description": "Body of ``GET /runs/{id}``.\n\n``finding_counts`` counts findings per reconciliation state; ``hypothesis_count`` counts\nhypotheses separately. ``exit_code`` follows the CLI codes once the run has finished.\n``errors`` maps provider or step ID to its error message.",
+        "description": "Body of ``GET /runs/{id}``.\n\n``finding_counts`` counts findings per reconciliation state; ``hypothesis_count`` counts\nhypotheses separately. ``exit_code`` follows the CLI codes once the run has finished.\n``errors`` maps provider or step ID to its error message. ``coverage`` says what each\ntool analysed, once the run has finished.",
         "properties": {
+          "coverage": {
+            "items": {
+              "$ref": "#/components/schemas/ReportCoverage"
+            },
+            "title": "Coverage",
+            "type": "array"
+          },
           "created": {
             "format": "date-time",
             "title": "Created",
@@ -1174,7 +1280,7 @@
   },
   "info": {
     "title": "GVA API",
-    "version": "1.1.10.dev360+g1348c76cc"
+    "version": "1.1.10.dev421+gb9e1e49af.d20261218"
   },
   "openapi": "3.1.0",
   "paths": {

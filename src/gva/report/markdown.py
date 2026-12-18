@@ -49,6 +49,7 @@ class MarkdownWriter(ReportWriter):
         for severity in sorted({f.severity for f in findings}, reverse=True):
             lines.append(f"| {severity.name} | {sum(f.severity == severity for f in findings)} |")
         lines.append("")
+        lines += self.coverage_section(result)
 
         for state in ReconciliationState:
             group = [f for f in findings if f.state is state]
@@ -73,6 +74,31 @@ class MarkdownWriter(ReportWriter):
             lines += [f"- {self.escape(key)}: {self.escape(value)}" for key, value in errors.items()]
             lines.append("")
         return "\n".join(lines)
+
+    def coverage_section(self, result: RunResult) -> list[str]:
+        """``## What was analysed``: per report its summary, counts, sample lines and dry-run note."""
+        from gva.report import coverage as cov
+
+        views = self.coverage_views(result)
+        if not views:
+            return []
+        empty = not result.ledger.findings
+        lines = [f"## {cov.HEADING}", ""]
+        for view in views:
+            lines += [f"### {self.escape(view.tool)} on {self.escape(view.subject or 'no subject')}", ""]
+            lead = cov.no_findings_line(view) if empty else cov.summary_line(view)
+            lines += [self.escape(lead), ""]
+            if view.coverage.empty_reason and view.coverage.summary:
+                lines += [f"Nothing was analysed: {self.escape(cov.clean(view.coverage.empty_reason))}", ""]
+            items = cov.item_lines(view.coverage)
+            if items:
+                lines += [f"- {self.escape(line)}" for line in items] + [""]
+            samples = cov.sample_lines(view.coverage, len(view.coverage.sample))
+            if samples:
+                lines += ["Sample (redacted):", ""] + [f"- {self.escape(line)}" for line in samples] + [""]
+            if not view.coverage.stored:
+                lines += [f"**{cov.DRY_RUN_TEXT}.**", ""]
+        return lines
 
     def analyses(self, findings: list[Finding]) -> list[str]:
         """Per finding: the deterministic note and each provider view, side by side."""

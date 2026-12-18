@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { RUN_FAILED, RUN_LLM_OFF, RUN_RUNNING, RUN_WORKFLOW } from "@/mocks/fixtures";
+import { RUN_DRY_INGEST, RUN_FAILED, RUN_LLM_OFF, RUN_RUNNING, RUN_WORKFLOW } from "@/mocks/fixtures";
 import { mockServer } from "@/mocks/node";
 import { expectNoAxeViolations } from "@/test/axe";
 import { renderRoute } from "@/test/render";
@@ -91,6 +91,42 @@ describe("RunView", () => {
     await waitFor(() => expect(tab(/^Ledger/)).toHaveTextContent("Ledger 3"));
   });
 
+  it("says what a run with findings analysed", async () => {
+    renderRoute(`/runs/${RUN_LLM_OFF}`);
+    const panel = await screen.findByRole("region", { name: "What was analysed" });
+    expect(within(panel).getByRole("heading", { level: 3 })).toHaveTextContent("nmap on 10.20.0.0/28");
+    expect(within(panel).getByText("Parsed nmap XML for 16 hosts: 4 up, 9 open ports")).toBeInTheDocument();
+    expect(within(panel).getByText("hosts").closest("dt")?.nextElementSibling).toHaveTextContent("16 scanned, 4 up");
+    expect(within(panel).queryByText(/Dry run/)).toBeNull();
+    await waitFor(() => expect(tab(/^Ledger/)).toHaveTextContent("Ledger 3"));
+    expect(within(panel).queryByText(/No findings in/)).toBeNull();
+  });
+
+  it("reads an empty dry run as no findings in what was analysed", async () => {
+    renderRoute(`/runs/${RUN_DRY_INGEST}`);
+    const panel = await screen.findByRole("region", { name: "What was analysed" });
+    await waitFor(() =>
+      expect(within(panel).getByText("No findings in ingest on s3://flow-logs/: Read 50 S3 objects (12.3 MB): 48,210 VPC flow records")).toBeInTheDocument(),
+    );
+    expect(within(panel).getByText("Dry run: nothing was stored")).toBeInTheDocument();
+    expect(within(panel).getByText("objects read").closest("dt")?.nextElementSibling).toHaveTextContent("50 of 312");
+    const sample = within(panel).getByText(/ACCEPT OK/);
+    expect(sample.tagName).toBe("PRE");
+    // A hostile sample line stays text.
+    expect(sample).toHaveTextContent('<img src=x onerror="alert(1)"> token=REDACTED');
+    expect(document.querySelector("img")).toBeNull();
+    // The ledger's empty note names what was analysed too.
+    const ledger = screen.getByRole("tabpanel");
+    expect(within(ledger).getByText("No findings.")).toBeInTheDocument();
+    expect(within(ledger).getByText(/^No findings in ingest on s3:\/\/flow-logs\//)).toBeInTheDocument();
+  });
+
+  it("shows nothing about coverage while a run is going", async () => {
+    renderRoute(`/runs/${RUN_RUNNING}`);
+    expect(await screen.findByRole("heading", { level: 1, name: "tls" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "What was analysed" })).toBeNull();
+  });
+
   it("shows why a run failed", async () => {
     renderRoute(`/runs/${RUN_FAILED}`);
     expect(await screen.findByText("The S3 source needs an MFA code. Send mfa_token with the run.")).toBeInTheDocument();
@@ -101,6 +137,12 @@ describe("RunView", () => {
     renderRoute("/runs/r-00000000");
     expect(await screen.findByRole("heading", { level: 1, name: "No such run" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to runs" })).toHaveAttribute("href", "#/");
+  });
+
+  it("has no axe violations with the coverage panel", async () => {
+    const { container } = renderRoute(`/runs/${RUN_DRY_INGEST}`);
+    await screen.findByRole("region", { name: "What was analysed" });
+    await expectNoAxeViolations(container);
   });
 
   it("has no axe violations", async () => {

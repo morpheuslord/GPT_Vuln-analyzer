@@ -33,6 +33,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `/runs/{id}/events`, the terminal UI shows a bar per task under its stage grid, `gva serve`, `gva gui` and
   `gva tui` say where progress shows when they start, and the GitHub Action and GitLab template take
   `progress` and `verbose` settings.
+- "What was analysed" for every report: each tool's coverage (summary, counts, masked sample lines,
+  why nothing was read, whether a dry run stored anything), or one built from its facts when a tool
+  gives none. `gva scan`, `gva run` and `gva ingest` print it after the findings, print
+  `No findings in <tool> on <subject>: ...` instead of an empty table, and say `Dry run: nothing was stored`.
+  `--coverage/--no-coverage` and `[settings.coverage]` (`show`, `sample_lines`, `in_reports`;
+  `GVA_COVERAGE__*`) control it. Markdown, HTML, JSON and SARIF reports gain the section, `GET /runs/{id}`
+  returns `coverage`, and the web UI and terminal UI show it on a finished run.
 
 ### Changed
 

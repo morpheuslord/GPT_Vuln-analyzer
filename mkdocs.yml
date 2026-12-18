@@ -107,6 +107,7 @@ nav:
       - Scope and safety tiers: concepts/scope-and-safety.md
       - Injection model: concepts/injection-model.md
       - Live progress: concepts/progress.md
+      - What was analysed: concepts/coverage.md
   - Tools:
       - nmap: tools/nmap.md
       - dns: tools/dns.md
