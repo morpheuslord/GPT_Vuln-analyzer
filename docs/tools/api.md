@@ -33,6 +33,9 @@ mistakes and old API versions that skipped a fix. It is triage, not exploitation
 | `version_prefixes` | For version diffs, oldest first, for example `["/v1", "/v2"]` |
 | `extra_deny_paths` | Path fragments that must never be requested |
 
+On the command line (`-i KEY=VALUE`), the list inputs `identities`, `version_prefixes` and `extra_deny_paths` take a
+JSON or YAML flow list; the two plain lists also take comma-separated values (`-i version_prefixes=/v1,/v2`).
+
 ### Identities
 
 ```yaml
@@ -105,11 +108,14 @@ range with `cidrs` when that matters.
 
 ```bash
 # Spec lint only: no identities, nothing is sent
-gva scan api --target https://api.example.com --set spec_path=openapi.yaml
+gva scan api --target https://api.example.com -i spec_path=openapi.yaml
 
-# Owner-versus-other checks against a staging API
-ALICE_TOKEN=... BOB_TOKEN=... gva scan api --scope scope.yaml --inputs api.yaml
+# Owner-versus-other checks against a staging API (identities as a JSON or YAML flow list)
+ALICE_TOKEN=... BOB_TOKEN=... gva scan api --scope scope.yaml --target https://staging.example.com \
+  -i spec_path=openapi.yaml \
+  -i 'identities=[{label: alice, token_env: ALICE_TOKEN, owned: true, owns: {users: ["1"]}},
+                  {label: bob, token_env: BOB_TOKEN, owned: true, owns: {users: ["2"]}}]'
 
 # Passive review of a recorded HAR
-gva scan api --target https://api.example.com --set har_path=session.har
+gva scan api --target https://api.example.com -i har_path=session.har
 ```

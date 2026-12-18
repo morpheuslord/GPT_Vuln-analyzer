@@ -134,8 +134,10 @@ class SpecParser:
         components = self._dict(data.get("components"))
         schemas = data.get("definitions") if swagger2 else components.get("schemas")
         defs = data.get("securityDefinitions") if swagger2 else components.get("securitySchemes")
+        declared = data.get("swagger") if swagger2 else data.get("openapi")
         return ApiSpec(
             kind="openapi",
+            version=str(declared)[:20] if isinstance(declared, str | int | float) else "",
             servers=self._servers(data, swagger2),
             operations=operations,
             security_schemes=sorted(str(k) for k in self._dict(defs)),

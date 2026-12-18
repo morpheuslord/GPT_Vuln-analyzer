@@ -11,16 +11,18 @@ from urllib.parse import parse_qsl, urlsplit
 
 from pydantic import ValidationError
 
-from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack
+from gva.core.evidence import Coverage, DeterministicReport, DetFinding, EvidencePack
 from gva.core.findings import Claim, VerificationStatus
 from gva.core.progress import ProgressReporter
 from gva.core.run import RunContext
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.errors import ConfigError
 from gva.scope import SafetyTier
+from gva.tools import coverage_words as words
 from gva.tools.api.checks import ApiChecks
 from gva.tools.api.executor import HttpTransport, RateLimiter, ReplayExecutor, ReplayRefused
 from gva.tools.api.graph import DependencyGraph
+from gva.tools.api.lint import SpecLinter
 from gva.tools.api.llm import ReplayBroker, ReplaySession
 from gva.tools.api.models import ApiInputs, ApiObservation, ApiSpec, Identity, ReplayRecord, ReplayRequest
 from gva.tools.api.planner import ProbePlanner
@@ -257,7 +259,91 @@ class ApiTool(Tool[ApiInputs]):
             obs = ApiObservation.model_validate(raw.data)
         except ValidationError as exc:
             raise ConfigError("api observation is malformed") from exc
-        return ApiChecks(obs).report(raw.subject)
+        report = ApiChecks(obs).report(raw.subject)
+        return report.model_copy(update={"coverage": self.coverage(obs)})
+
+    @staticmethod
+    def coverage(obs: ApiObservation) -> Coverage:
+        """Spec file and version, operations and paths, auth schemes, checks run and what was probed.
+
+        Probe sample lines give method, path, identity label and status only: never a query, body or token.
+        """
+        inputs = obs.inputs
+        items = []
+        spec = obs.spec
+        source = "none"
+        if inputs is not None and inputs.spec_path:
+            source = Path(inputs.spec_path).name
+        elif inputs is not None and inputs.spec_url:
+            source = "fetched from spec_url"
+        if spec is not None:
+            kind = ("Swagger " if spec.version.startswith("2") else "OpenAPI ") if spec.kind == "openapi" else ""
+            version = f"{kind}{spec.version}".strip() if spec.kind == "openapi" else "GraphQL introspection"
+            methods: dict[str, int] = {}
+            for op in spec.operations:
+                methods[op.method.upper()] = methods.get(op.method.upper(), 0) + 1
+            paths = len({op.path for op in spec.operations})
+            secured = sum(1 for op in spec.operations if op.secured)
+            items += [
+                words.item("spec", f"{words.safe_label(source)} ({version or 'version not stated'})"),
+                words.item("operations", f"{words.count(len(spec.operations))} on {words.plural(paths, 'path')}"
+                           f" ({words.mix(methods)})"),
+                words.item("auth schemes", words.names(spec.security_schemes) if spec.security_schemes else "none"),
+                words.item("operations marked secured", words.count(secured)),
+                words.item("spec lint hits", words.count(len(SpecLinter(spec).run()))),
+            ]  # fmt: skip
+        else:
+            items.append(words.item("spec", "none given or none could be loaded"))
+        if obs.traffic:
+            items.append(words.item("traffic entries read", words.count(len(obs.traffic))))
+        oracles = [cls.__name__.removesuffix("Oracle") for cls in ApiChecks.ORACLES]
+        probed = len({(r.request.method.upper(), r.request.path) for r in obs.records})
+        identities = sorted({r.request.identity for r in obs.records})
+        if obs.records or obs.traffic:
+            items.append(words.item("differential checks run", words.names(oracles, 12)))
+        else:
+            items.append(words.item("differential checks run", "none (no requests sent and no traffic file)"))
+        if obs.records:
+            statuses: dict[str, int] = {}
+            for r in obs.records:
+                key = str(r.status) if r.status is not None else "error"
+                statuses[key] = statuses.get(key, 0) + 1
+            items += [
+                words.item("requests sent", f"{words.count(len(obs.records))} to {words.plural(probed, 'endpoint')}"
+                           f" as {words.names(identities)}"),
+                words.item("responses", words.mix(statuses)),
+            ]  # fmt: skip
+        else:
+            items.append(words.item("requests sent", "none"))
+        if obs.refusals:
+            items.append(words.item("requests refused by policy", words.count(len(obs.refusals))))
+        sample = [
+            words.sample_line(
+                f"{r.request.method.upper()} {r.request.path} as {r.request.identity} -> {r.status or r.error or '?'}"
+            )
+            for r in obs.records[:5]
+        ]
+        if not sample and spec is not None:
+            sample = [
+                words.sample_line(f"{op.method.upper()} {op.path}" + (" (secured)" if op.secured else ""))
+                for op in spec.operations[:5]
+            ]
+        operations = len(spec.operations) if spec is not None else 0
+        summary = (
+            f"Read {words.plural(operations, 'operation')} from {words.safe_label(source)}"
+            + (f", {words.plural(len(obs.traffic), 'traffic entry', 'traffic entries')}" if obs.traffic else "")
+            + (
+                f"; sent {words.plural(len(obs.records), 'request')} to {words.plural(probed, 'endpoint')}."
+                if obs.records
+                else "; sent no requests."
+            )
+        )
+        empty = None
+        if spec is None and not obs.traffic and not obs.records:
+            empty = "no spec, traffic or responses were available to check"
+        elif spec is not None and not spec.operations and not obs.traffic and not obs.records:
+            empty = "the spec lists no operations"
+        return Coverage(summary=summary, items=items, sample=sample, empty_reason=empty)
 
     def evidence_pack(
         self, report: DeterministicReport, raw: RawObservation, quarantine: Quarantine
