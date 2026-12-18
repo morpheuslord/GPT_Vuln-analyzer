@@ -18,6 +18,7 @@ import importlib
 import os
 import stat
 from abc import ABC, abstractmethod
+from collections import Counter
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -34,6 +35,8 @@ if TYPE_CHECKING:
 
 CHUNK_SIZE = 64 * 1024
 T = TypeVar("T")
+# Why a listing passed over an object, as counted in ``LogSource.skipped``.
+SKIP_OLDER = "last modified before the time window"
 
 # Asks the user for input: (message, secret) -> answer. ``RunContext.prompt`` has this shape.
 Prompt = Callable[[str, bool], str]
@@ -79,11 +82,15 @@ class LogSource(ABC):
 
     ``list`` and ``open`` are async generators: implement them as ``async def ...: yield``.
     ``warnings`` collects problems that did not stop the listing (unreadable folders, skipped
-    symlinks); it never holds log content or secrets.
+    symlinks); it never holds log content or secrets. ``skipped`` counts objects the listing
+    passed over, by reason (``SKIP_OLDER``), and ``folders_pruned`` the date folders the
+    planner never listed because they lie outside the window; both feed the run's coverage.
     """
 
     def __init__(self) -> None:
         self.warnings: list[str] = []
+        self.skipped: Counter[str] = Counter()
+        self.folders_pruned = 0
 
     @abstractmethod
     def describe(self) -> str:
@@ -163,6 +170,7 @@ class LocalFolderSource(LogSource):
                 continue
             modified = datetime.fromtimestamp(info.st_mtime, UTC)
             if since is not None and modified < since:
+                self.skipped[SKIP_OLDER] += 1
                 continue
             if yielded >= self.options.max_list:
                 self.warnings.append(f"stopped listing at max_list={self.options.max_list} objects")

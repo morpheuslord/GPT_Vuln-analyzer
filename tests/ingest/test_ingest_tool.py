@@ -285,16 +285,38 @@ async def test_forced_format(monkeypatch: pytest.MonkeyPatch, settings: Settings
         await collect(settings, formats=["no_such_format"])
 
 
-async def test_dry_run_reads_little_and_stores_nothing(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
+async def test_preview_dry_run_reads_little_and_stores_nothing(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
+    use_source(monkeypatch, MemorySource({"a.json": SCENARIO, "b.json": SCENARIO}))
+    tool = IngestTool()
+    raw = await collect(settings, tool, dry_run=True, dry_run_detect=False, cursor="0")
+    obs = observation(raw)
+    assert obs.dry_run and obs.preview and obs.store_path is None and obs.hits == [] and obs.records == 0
+    assert obs.formats["cloudtrail"].objects == 2
+    assert obs.next_cursor == "0"
+    assert not (settings.data_dir / "ingest" / "runs").exists()
+    report = tool.analyse(raw)
+    assert report.findings == []
+    assert "format-only dry run" in report.coverage.summary and not report.coverage.stored
+    assert report.coverage.sample and SECRET_KEY_ID not in json.dumps(report.coverage.model_dump())
+
+
+async def test_dry_run_detects_but_keeps_nothing(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
     use_source(monkeypatch, MemorySource({"a.json": SCENARIO, "b.json": SCENARIO}))
     tool = IngestTool()
     raw = await collect(settings, tool, dry_run=True, cursor="0")
     obs = observation(raw)
-    assert obs.dry_run and obs.store_path is None and obs.hits == [] and obs.records == 0
-    assert obs.formats["cloudtrail"].objects == 2
-    assert obs.next_cursor == "0"
+    assert obs.dry_run and not obs.preview and obs.store_path is None
+    assert obs.records == 18 and obs.hits and obs.next_cursor == "0"
     assert not (settings.data_dir / "ingest" / "runs").exists()
-    assert tool.analyse(raw).findings == []
+    # The throwaway store is gone, and no baseline was started for the source.
+    assert {p.name for p in (settings.data_dir / "ingest").iterdir()} <= {"specs"}
+    assert any("a dry run does not create one" in check for check in obs.skipped_checks)
+    report = tool.analyse(raw)
+    assert {f.rule_id for f in report.findings} >= {"GVA-ING-002", NO_MFA_RULE}
+    assert report.coverage.stored is False and "dry run, nothing stored" in report.coverage.summary
+    assert tool.llm_tools(report, raw) == [] and tool.recheck(Claim.model_construct(), report, raw) is None
 
 
 async def test_empty_source(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
@@ -397,12 +419,29 @@ async def test_progress_counts_objects_bytes_records_and_detections(
 
 
 async def test_listing_cut_short_leaves_the_total_open(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
-    use_source(monkeypatch, MemorySource({key: SCENARIO for key in ("a.json", "b.json", "c.json")}))
+    use_source(monkeypatch, MemorySource({key: SCENARIO for key in ("a.json", "b.json", "c.json", "d.json")}))
     ctx, events = watched(settings)
-    await collect(settings, ctx=ctx, limits=ReadLimits(max_objects=2))
+    raw = await collect(settings, ctx=ctx, limits=ReadLimits(max_objects=2), count_unread=0)
     listed = last(events, "objects listed")
     assert listed.data["total"] is None and listed.data["current"] == 3
     assert last(events, "objects read").data["current"] == 2
+    obs = observation(raw)
+    assert obs.objects_unread == 1 and not obs.unread_counted_all
+
+
+async def test_listing_goes_on_to_count_what_was_left(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
+    use_source(monkeypatch, MemorySource({key: SCENARIO for key in ("a.json", "b.json", "c.json", "d.json")}))
+    ctx, events = watched(settings)
+    raw = await collect(settings, ctx=ctx, limits=ReadLimits(max_objects=2))
+    listed = last(events, "objects listed")
+    assert listed.data["total"] == listed.data["current"] == 4
+    obs = observation(raw)
+    assert obs.objects_read == 2 and obs.objects_unread == 2 and obs.unread_counted_all
+    assert obs.next_cursor == "b.json"  # counting never moves the cursor
+    coverage = IngestTool().analyse(raw).coverage
+    values = {item.label: item.value for item in coverage.items}
+    assert values["files read"] == "2 of 4"
+    assert values["files not read"] == "not read: over the max-objects limit (2): 2"
 
 
 async def test_dry_run_progress_stores_nothing(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
@@ -411,7 +450,10 @@ async def test_dry_run_progress_stores_nothing(monkeypatch: pytest.MonkeyPatch, 
     await collect(settings, ctx=ctx, dry_run=True)
     stored = last(events, "records stored")
     assert stored.data["current"] == 0 and stored.message == "dry run: nothing stored"
-    assert not any(e.kind == "progress" and e.data["task"] == "detections" for e in events)
+    assert last(events, "records parsed").data["current"] == 9
+    assert last(events, "detections").data["current"] == 4
+    await collect(settings, ctx=ctx, dry_run=True, dry_run_detect=False)
+    assert last(events, "detections")  # only the first run's detections
 
 
 async def test_automap_calls_are_counted(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:

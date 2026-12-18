@@ -10,7 +10,10 @@ call a few fixed, read-only queries; it never writes, and it never decides what 
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+import shutil
+import tempfile
+from collections import Counter
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
@@ -52,7 +55,12 @@ MAX_WARNINGS = 200
 MAX_AUTOMAP_NOTES = 50
 SPAN_CHARS = 8 * 1024
 TOOL_RESULT_BYTES = 16 * 1024
+# Reasons an object was passed over or only partly used, as the coverage section words them.
+SKIP_KEY_DATE = "date in the object key outside the time window"
+PROBLEM_BUDGET_CUT = "only partly read (the run's byte budget ran out)"
 PROGRESS_EVERY = 100
+MAX_SAMPLES = 5
+SAMPLE_CHARS = 200
 EXACT_CONFIDENCE = 0.9
 STATEFUL_CONFIDENCE = 0.7
 
@@ -86,6 +94,18 @@ class IngestInput(BaseModel):
     formats: list[str] = Field(default_factory=list, max_length=22, description="Force these formats")
     automap: bool = True
     dry_run: bool = False
+    dry_run_detect: bool = Field(
+        True,
+        description="A dry run still parses every record and runs the detectors, in a throwaway store that is "
+        "deleted afterwards; False makes a dry run only list objects and recognise their formats",
+    )
+    count_unread: int = Field(
+        10_000,
+        ge=0,
+        le=1_000_000,
+        description="When a read limit stops the run, keep listing up to this many more objects (without reading "
+        "them) so the report can say how many were left unread; 0 stops listing at once",
+    )
     store_retention: int = Field(10, ge=1, le=1000)
 
     @field_validator("uri", "cursor", "since", "until", "profile", "region", "role_arn", "mfa_serial", "external_id")
@@ -134,6 +154,15 @@ class RecordSummary(BaseModel):
     error_code: str | None = None
 
 
+class DetectorRun(BaseModel):
+    """One detector's part in a run: how many hits, and how many records it could look at."""
+
+    name: str
+    hits: int = 0
+    records: int = 0
+    note: str = ""
+
+
 class AutomapSummary(BaseModel):
     key: str
     spec: str | None = None
@@ -170,6 +199,21 @@ class IngestObservation(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     bombs: list[str] = Field(default_factory=list)
     dry_run: bool = False
+    # What was analysed, for the report's coverage section (see ``gva.ingest.coverage``).
+    preview: bool = False
+    window_since: datetime | None = None
+    window_until: datetime | None = None
+    folders_pruned: int = 0
+    objects_skipped: dict[str, int] = Field(default_factory=dict)
+    objects_unread: int = 0
+    unread_counted_all: bool = True
+    stopped_reason: str | None = None
+    object_problems: dict[str, int] = Field(default_factory=dict)
+    first_event: datetime | None = None
+    last_event: datetime | None = None
+    detectors: list[DetectorRun] = Field(default_factory=list)
+    automap_state: str = ""
+    samples: list[str] = Field(default_factory=list)
 
 
 class _Run:
@@ -192,7 +236,20 @@ class _Run:
         for directory in inputs.spec_dirs:
             for spec in self.cache.load_dir(directory):
                 self.registry.add(spec)
-        self.obs = IngestObservation(uri=inputs.uri, source="", identity="", dry_run=inputs.dry_run)
+        # A preview dry run only lists and recognises formats; any other run parses and detects.
+        self.preview = inputs.dry_run and not inputs.dry_run_detect
+        self.obs = IngestObservation(
+            uri=inputs.uri,
+            source="",
+            identity="",
+            dry_run=inputs.dry_run,
+            preview=self.preview,
+            window_since=self.since,
+            window_until=self.until,
+        )
+        self.skipped: Counter[str] = Counter()
+        self.problems: Counter[str] = Counter()
+        self.sampled: Counter[str] = Counter()
         self.next_cursor: str | None = inputs.cursor
         self.frozen = False
         self.automapper: Automapper | None = None
@@ -210,6 +267,21 @@ class _Run:
         """The object was dealt with for good; the cursor may move past it unless it is frozen."""
         if not self.frozen:
             self.next_cursor = ref.key
+
+    def seen(self, moment: datetime) -> None:
+        """Widen the event time range of the records analysed."""
+        if self.obs.first_event is None or moment < self.obs.first_event:
+            self.obs.first_event = moment
+        if self.obs.last_event is None or moment > self.obs.last_event:
+            self.obs.last_event = moment
+
+    def sample(self, fmt: str, line: str) -> None:
+        """Keep a few short, already masked example lines: at most two per format."""
+        text = " ".join(line.split())[:SAMPLE_CHARS]
+        if not text or len(self.obs.samples) >= MAX_SAMPLES or self.sampled[fmt] >= 2:
+            return
+        self.sampled[fmt] += 1
+        self.obs.samples.append(f"{fmt}: {text}")
 
 
 class IngestTool(Tool[IngestInput]):
@@ -239,7 +311,7 @@ class IngestTool(Tool[IngestInput]):
 
     async def collect(self, inputs: IngestInput, ctx: RunContext) -> RawObservation:
         run = _Run(inputs, ctx, self)
-        if not inputs.dry_run:
+        if not run.preview:
             from gva.ingest.detectors import SigmaDetector
 
             run.sigma = SigmaDetector(inputs.sigma_dirs)  # bad rule dirs fail before any read
@@ -254,26 +326,43 @@ class IngestTool(Tool[IngestInput]):
         await self._event(ctx, f"Reading as {run.obs.identity}", {"identity": run.obs.identity})
         run.automapper = self._automapper(run)
         store = None
-        if not inputs.dry_run:
+        path: Path | None = None
+        scratch: Path | None = None
+        if not run.preview:
             from gva.ingest.store import EventStore, StoreRetention
 
-            path = run.ingest_dir / "runs" / StoreRetention.file_name(ctx.run_id)
-            for stale in (path, path.with_name(path.name + ".wal")):
-                stale.unlink(missing_ok=True)  # a rerun with the same id starts clean
+            if inputs.dry_run:
+                # A dry run analyses in a throwaway store under the private data dir, deleted below.
+                run.ingest_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+                scratch = Path(tempfile.mkdtemp(prefix="dry-run-", dir=run.ingest_dir))
+                path = scratch / "events.duckdb"
+            else:
+                path = run.ingest_dir / "runs" / StoreRetention.file_name(ctx.run_id)
+                for stale in (path, path.with_name(path.name + ".wal")):
+                    stale.unlink(missing_ok=True)  # a rerun with the same id starts clean
+                run.obs.store_path = str(path)
             store = EventStore(path)
-            run.obs.store_path = str(path)
         try:
-            await self._read_all(run, source, store)
-        finally:
-            if store is not None:
-                store.close()
-        run.obs.warnings[:0] = [w[:400] for w in source.warnings[:50]]
-        run.obs.warnings.extend(w[:400] for w in run.cache.warnings[:20])
-        if store is not None and run.obs.store_path:
-            await self._detect(run, Path(run.obs.store_path))
-            from gva.ingest.store import StoreRetention
+            try:
+                await self._read_all(run, source, store)
+            finally:
+                if store is not None:
+                    store.close()
+            run.obs.warnings[:0] = [w[:400] for w in source.warnings[:50]]
+            run.obs.warnings.extend(w[:400] for w in run.cache.warnings[:20])
+            run.skipped.update(source.skipped)
+            run.obs.folders_pruned = source.folders_pruned
+            run.obs.objects_skipped = dict(run.skipped)
+            run.obs.object_problems = dict(run.problems)
+            if store is not None and path is not None:
+                await self._detect(run, path)
+                if not inputs.dry_run:
+                    from gva.ingest.store import StoreRetention
 
-            StoreRetention().prune(run.ingest_dir / "runs", keep=inputs.store_retention)
+                    StoreRetention().prune(run.ingest_dir / "runs", keep=inputs.store_retention)
+        finally:
+            if scratch is not None:
+                shutil.rmtree(scratch, ignore_errors=True)
         run.obs.next_cursor = run.next_cursor if not inputs.dry_run else inputs.cursor
         return RawObservation(
             tool=self.spec.name,
@@ -297,10 +386,16 @@ class IngestTool(Tool[IngestInput]):
 
     def _automapper(self, run: _Run) -> Automapper | None:
         ctx, inputs = run.ctx, run.inputs
-        if not inputs.automap or inputs.dry_run:
+        if not inputs.automap:
+            run.obs.automap_state = "off (--no-automap)"
+            return None
+        if inputs.dry_run:
+            run.obs.automap_state = "off (a dry run asks no model)"
             return None
         if ctx.llm_mode is LLMMode.OFF or not ctx.providers:
+            run.obs.automap_state = "off (no LLM provider)"
             return Automapper(None, [], run.cache, run.registry)
+        run.obs.automap_state = "on"
         builder = self.agent_builder
         normalise = self._normalise_function(ctx.settings.quarantine_max_field)
         if builder is None:
@@ -311,6 +406,7 @@ class IngestTool(Tool[IngestInput]):
                 builder = AgentFactory(ProviderRegistry(ctx.settings), ctx.settings).extract
             except NotImplementedError:
                 run.warn("automapping is not available in this build; unknown formats are stored raw")
+                run.obs.automap_state = "off (not available in this build)"
                 return Automapper(None, [], run.cache, run.registry)
         attempts = ctx.settings.llm_max_retries + 1
         return Automapper(builder, list(ctx.providers), run.cache, run.registry, attempts, normalise)
@@ -337,7 +433,7 @@ class IngestTool(Tool[IngestInput]):
 
     async def _read_all(self, run: _Run, source: LogSource, store: EventStore | None) -> None:
         limits = run.inputs.limits
-        if run.inputs.dry_run:
+        if run.preview:
             limits = limits.model_copy(
                 update={
                     "max_object_decompressed": min(limits.max_object_decompressed, 64 * 1024),
@@ -353,14 +449,25 @@ class IngestTool(Tool[IngestInput]):
         volume = progress.task("bytes read", None, "bytes")
         parsed = progress.task("records parsed", None, "records")
         stored = progress.task("records stored", None, "records")
-        async with listed, read, volume, parsed, stored:
-            complete = await self._read_objects(run, source, reader, store, listed, read, volume, parsed, stored)
-            if complete:
-                listed.total = listed.current  # the listing ran to its end, so this is every object
-            await read.done(f"{run.obs.objects_read} of {run.obs.objects_listed} listed objects read")
-            await volume.done(f"{run.obs.bytes_read} bytes read")
-            await parsed.done(f"{run.obs.records} records parsed, {run.obs.parse_errors} parse errors")
-            await stored.done("dry run: nothing stored" if run.inputs.dry_run else "")
+        listing = source.list(run.since, run.inputs.cursor)
+        try:
+            async with listed, read, volume, parsed, stored:
+                tasks = (listed, read, volume, parsed, stored)
+                complete = await self._read_objects(run, source, listing, reader, store, tasks)
+                if not complete and run.inputs.count_unread:
+                    complete = await self._count_unread(run, listing, listed)
+                if complete:
+                    listed.total = listed.current  # the listing ran to its end, so this is every object
+                else:
+                    run.obs.unread_counted_all = False
+                await read.done(f"{run.obs.objects_read} of {run.obs.objects_listed} listed objects read")
+                await volume.done(f"{run.obs.bytes_read} bytes read")
+                await parsed.done(f"{run.obs.records} records parsed, {run.obs.parse_errors} parse errors")
+                await stored.done("dry run: nothing stored" if run.inputs.dry_run else "")
+        finally:
+            close = getattr(listing, "aclose", None)
+            if close is not None:
+                await close()
         if run.automap_task is not None:
             await run.automap_task.done()
 
@@ -368,21 +475,20 @@ class IngestTool(Tool[IngestInput]):
         self,
         run: _Run,
         source: LogSource,
+        listing: AsyncIterator[ObjectRef],
         reader: ObjectReader,
         store: EventStore | None,
-        listed: ProgressTask,
-        read: ProgressTask,
-        volume: ProgressTask,
-        parsed: ProgressTask,
-        stored: ProgressTask,
+        tasks: tuple[ProgressTask, ProgressTask, ProgressTask, ProgressTask, ProgressTask],
     ) -> bool:
         """Read every listed object in the window. False when reading stopped before the listing ended."""
-        async for ref in source.list(run.since, run.inputs.cursor):
+        listed, read, volume, parsed, stored = tasks
+        async for ref in listing:
             run.obs.objects_listed += 1
             await listed.set(run.obs.objects_listed, item=ref.key)
             if not KeyPlanner.key_in_window(ref.key, run.since, run.until):
                 # Older than the window: never needed, so the cursor may pass it. Newer than
                 # ``until``: a later run will want it, so the cursor stops here.
+                run.skipped[SKIP_KEY_DATE] += 1
                 moment = KeyPlanner.key_time(ref.key)
                 if run.until is not None and moment is not None and moment > run.until:
                     run.frozen = True
@@ -392,6 +498,8 @@ class IngestTool(Tool[IngestInput]):
             decoded = await reader.read(source, ref)
             if decoded.skipped:
                 run.frozen = True
+                run.obs.objects_unread += 1
+                run.obs.stopped_reason = decoded.error
                 run.warn(f"stopped reading: {decoded.error}; the cursor stays before {ref.key!r}")
                 return False
             run.obs.objects_read += 1
@@ -401,10 +509,13 @@ class IngestTool(Tool[IngestInput]):
             cut_by_budget = bool(decoded.truncated and reader.budget.exhausted_reason)
             if cut_by_budget:
                 run.frozen = True  # only part of this object fit in the run's budget: read it again next time
-            await self._one_object(run, decoded, store)
+                run.problems[PROBLEM_BUDGET_CUT] += 1
+            await self._one_object(run, decoded, store, cut_by_budget)
             await parsed.set(run.obs.records, item=ref.key)
-            await stored.set(sum(stats.records for stats in run.obs.formats.values()), item=ref.key)
+            kept = 0 if run.inputs.dry_run else sum(stats.records for stats in run.obs.formats.values())
+            await stored.set(kept, item=ref.key)
             if cut_by_budget:
+                run.obs.stopped_reason = reader.budget.exhausted_reason
                 run.warn(f"stopped reading: {reader.budget.exhausted_reason}; the cursor stays before {ref.key!r}")
                 return False
             if run.obs.objects_read % PROGRESS_EVERY == 0:
@@ -415,24 +526,49 @@ class IngestTool(Tool[IngestInput]):
                 )
             if run.obs.records >= MAX_RECORDS:
                 run.frozen = True
+                run.obs.stopped_reason = f"reached the {MAX_RECORDS:,} record limit"
                 run.warn(f"stopped after {MAX_RECORDS} records; the next run continues from the cursor")
                 return False
         return True
 
-    async def _one_object(self, run: _Run, decoded: DecodedObject, store: EventStore | None) -> None:
+    async def _count_unread(self, run: _Run, listing: AsyncIterator[ObjectRef], listed: ProgressTask) -> bool:
+        """Go on listing (never reading) after a limit stopped the run, to count what was left.
+
+        Stops after ``count_unread`` more objects; True when the listing reached its end.
+        """
+        async for ref in listing:
+            if run.obs.objects_unread >= run.inputs.count_unread:
+                run.obs.unread_counted_all = False
+                return False
+            run.obs.objects_listed += 1
+            await listed.set(run.obs.objects_listed, item=ref.key)
+            if KeyPlanner.key_in_window(ref.key, run.since, run.until):
+                run.obs.objects_unread += 1
+            else:
+                run.skipped[SKIP_KEY_DATE] += 1
+        return True
+
+    async def _one_object(
+        self, run: _Run, decoded: DecodedObject, store: EventStore | None, budget_cut: bool = False
+    ) -> None:
         ref = decoded.ref
-        if decoded.bomb_suspected and not run.inputs.dry_run:
+        if decoded.bomb_suspected and not run.preview:
             run.obs.bombs.append(ref.key)
+            run.problems["looks like a decompression bomb (not parsed)"] += 1
             run.warn(f"{ref.key!r} looks like a decompression bomb and was not parsed")
             run.handled(ref)
             return
         if decoded.error:
             transient = decoded.error.startswith("read failed")
+            run.problems[self._problem(decoded)] += 1
             run.warn(f"{ref.key!r}: {decoded.error}")
             if transient:
                 run.frozen = True  # the object may read fine next time: do not move the cursor past it
-        elif decoded.truncated and not run.inputs.dry_run:
+        elif decoded.truncated and not run.preview and not budget_cut:
+            run.problems["larger than the per-object limit (only its start was read)"] += 1
             run.warn(f"{ref.key!r} is larger than the per-object limit; only its start was read")
+        if not (decoded.text or "").strip() and not decoded.binary and not decoded.error:
+            run.problems["empty"] += 1
         sample = Sample.from_decoded(decoded)
         detection = self._detect_format(run, sample)
         if (
@@ -459,7 +595,11 @@ class IngestTool(Tool[IngestInput]):
         )
         stats.objects += 1
         stats.confidence = max(stats.confidence, round(detection.confidence, 3))
-        if run.inputs.dry_run or store is None:
+        if store is None:  # a preview dry run: formats only, plus an example line of each
+            for line in (decoded.text or "")[:SPAN_CHARS].split("\n"):
+                if line.strip() and not self._looks_like_header(line):
+                    run.sample(name, self.masker.mask_text(line))
+                    break
             run.handled(ref)
             return
         try:
@@ -475,6 +615,28 @@ class IngestTool(Tool[IngestInput]):
         stats.records += added
         if not (decoded.error and decoded.error.startswith("read failed")):
             run.handled(ref)
+
+    @staticmethod
+    def _problem(decoded: DecodedObject) -> str:
+        """One object's read problem, worded for the coverage section (never the raw error)."""
+        error = decoded.error or ""
+        if error.startswith("read failed"):
+            return "read failed (network or permission error)"
+        if error.startswith("corrupt"):
+            return f"corrupt {decoded.compression} data"
+        if "ends early" in error:
+            return f"cut off ({decoded.compression} data ends early)"
+        if "not supported" in error:
+            return f"unsupported container ({decoded.compression})"
+        if decoded.compression == "parquet":
+            return "parquet object not readable"
+        return "unreadable"
+
+    @staticmethod
+    def _looks_like_header(line: str) -> bool:
+        """A header or comment line (VPC Flow, W3C, Zeek) is no example of a record."""
+        words = line.split()
+        return line.startswith("#") or (len(words) > 2 and all(word.replace("-", "").isalpha() for word in words))
 
     def _detect_format(self, run: _Run, sample: Sample) -> Detection:
         if run.forced:
@@ -533,6 +695,9 @@ class IngestTool(Tool[IngestInput]):
                 run.obs.records_mapped += 1
             elif mapped.time_invalid:
                 run.obs.records_time_invalid += 1
+            if moment is not None:
+                run.seen(moment)
+            run.sample(compiled.spec.name, raw_line)
             rows.append(
                 StoredRecord(
                     record_id=StoredRecord.make_id(ref.uri, record.index),
@@ -569,6 +734,7 @@ class IngestTool(Tool[IngestInput]):
                 continue
             masked = self.masker.mask_text(line[:SPAN_CHARS])
             run.obs.records += 1
+            run.sample("unknown", masked)
             rows.append(
                 StoredRecord(
                     record_id=StoredRecord.make_id(ref.uri, number),
@@ -602,21 +768,40 @@ class IngestTool(Tool[IngestInput]):
 
         hits: list[DetectorHit] = []
         with EventStore(path, read_only=True) as store:
+            inputs = self._detector_inputs(run, store)
             detectors: list[Any] = [run.sigma, ErrorBurstDetector(), LoggingGapDetector()]
             # The stateful first-seen check runs last, against the baseline.
             async with run.ctx.progress.task("detections", len(detectors) + 1, "detectors") as counter:
                 for detector in detectors:
-                    hits.extend(detector.run(store))
+                    found = detector.run(store)
+                    hits.extend(found)
                     run.obs.warnings.extend(w[:400] for w in detector.warnings[:20])
                     name = self.DETECTOR_NAMES.get(type(detector).__name__, type(detector).__name__)
+                    records, note = inputs[name]
+                    run.obs.detectors.append(DetectorRun(name=name, hits=len(found), records=records, note=note))
                     await counter.advance(item=name, message=f"{len(hits)} hits so far")
-                try:
-                    with BaselineStore(run.ingest_dir / "baseline.duckdb") as baseline:
-                        first_seen = FirstSeenDetector(baseline, self.source_key(run.inputs.uri))
-                        hits.extend(first_seen.run(store))
-                        run.obs.skipped_checks.extend(first_seen.warnings[:5])
-                except duckdb.Error as exc:
-                    run.obs.skipped_checks.append(f"first_seen: baseline unavailable ({type(exc).__name__})")
+                records, note = inputs["first seen"]
+                first = DetectorRun(name="first seen", records=records, note=note)
+                baseline_path = run.ingest_dir / "baseline.duckdb"
+                if run.inputs.dry_run and not baseline_path.is_file():
+                    check = "first_seen: no baseline yet; a dry run does not create one"
+                    run.obs.skipped_checks.append(check)
+                    first.note = "skipped: no baseline yet, and a dry run does not create one"
+                else:
+                    try:
+                        with BaselineStore(baseline_path) as baseline:
+                            key = self.source_key(run.inputs.uri)
+                            first_seen = FirstSeenDetector(baseline, key, record=not run.inputs.dry_run)
+                            found = first_seen.run(store)
+                            hits.extend(found)
+                            first.hits = len(found)
+                            run.obs.skipped_checks.extend(first_seen.warnings[:5])
+                            if first_seen.warnings:
+                                first.note = f"{note}; {first_seen.warnings[0][:120]}"
+                    except duckdb.Error as exc:
+                        run.obs.skipped_checks.append(f"first_seen: baseline unavailable ({type(exc).__name__})")
+                        first.note = "skipped: the baseline could not be opened"
+                run.obs.detectors.append(first)
                 await counter.advance(item="first seen", message=f"{len(hits)} hits")
             run.obs.rules_loaded = run.sigma.rules_loaded
             run.obs.skipped_checks.extend(
@@ -642,6 +827,28 @@ class IngestTool(Tool[IngestInput]):
         run.obs.hits = [hit.model_dump(mode="json") for hit in hits]
         run.obs.rollups = [rollup.model_dump(mode="json") for rollup in rollups]
 
+    def _detector_inputs(self, run: _Run, store: EventStore) -> dict[str, tuple[int, str]]:
+        """How many stored records each detector can look at, with a short note on what it reads."""
+        covered = sorted({fmt for rule in run.sigma.rules for fmt in rule.formats})
+        marks = ", ".join("?" * len(covered)) or "NULL"
+        row = store.query(
+            "SELECT count(*) FILTER (WHERE principal IS NOT NULL AND error_code IS NOT NULL) AS errors, "  # noqa: S608
+            "count(*) FILTER (WHERE operation IS NOT NULL) AS operations, "
+            "count(*) FILTER (WHERE principal IS NOT NULL OR region IS NOT NULL) AS identities, "
+            f"count(*) FILTER (WHERE format IN ({marks})) AS sigma FROM events",
+            covered,
+        )[0]
+        sigma, errors = int(row["sigma"] or 0), int(row["errors"] or 0)
+        operations, identities = int(row["operations"] or 0), int(row["identities"] or 0)
+        rules = run.sigma.rules_loaded
+        formats = ", ".join(covered) or "no format"
+        return {
+            "sigma rules": (sigma, f"{rules} rules, for {formats} records; {sigma:,} such records"),
+            "error bursts": (errors, f"{errors:,} records with a principal and an error code"),
+            "logging gaps": (operations, f"{operations:,} records name an API call"),
+            "first seen": (identities, f"{identities:,} records name a principal or region"),
+        }
+
     @staticmethod
     def source_key(uri: str) -> str:
         """Which baseline a source shares: the URI without any trailing slash (local paths made absolute)."""
@@ -653,6 +860,7 @@ class IngestTool(Tool[IngestInput]):
     # -- analyse ----------------------------------------------------------------------------
 
     def analyse(self, raw: RawObservation) -> DeterministicReport:
+        from gva.ingest.coverage import ingest_coverage
         from gva.ingest.detectors import DetectorHit
         from gva.ingest.store import PrincipalRollup
 
@@ -759,6 +967,7 @@ class IngestTool(Tool[IngestInput]):
             findings=findings,
             warnings=list(obs.warnings),
             checks_skipped=list(obs.skipped_checks),
+            coverage=ingest_coverage(obs),
         )
 
     @staticmethod

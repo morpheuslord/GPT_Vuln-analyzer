@@ -25,7 +25,7 @@ from pydantic import SecretStr
 from gva.errors import ConfigError, GVAError
 from gva.ingest.guard import ReadOnlyGuard
 from gva.ingest.planner import KeyPlanner
-from gva.ingest.sources import LogSource, ObjectRef, Prompt, SourceOptions
+from gva.ingest.sources import SKIP_OLDER, LogSource, ObjectRef, Prompt, SourceOptions
 
 READ_ONLY_SCOPE = "https://www.googleapis.com/auth/devstorage.read_only"
 RANGE_SIZE = 4 * 1024 * 1024
@@ -120,6 +120,7 @@ class GCSSource(LogSource):
         await self.preflight()
         prefixes = await self.planner.plan(self.prefix, since, None, self.list_children)
         self.warnings.extend(self.planner.warnings)
+        self.folders_pruned += self.planner.pruned
         yielded = 0
         for prefix in prefixes:
             start = cursor if cursor is not None and cursor >= prefix else None
@@ -130,6 +131,7 @@ class GCSSource(LogSource):
                     if name.endswith("/") or (cursor is not None and name <= cursor):
                         continue
                     if since is not None and blob.updated is not None and blob.updated < since:
+                        self.skipped[SKIP_OLDER] += 1
                         continue
                     if yielded >= self.options.max_list:
                         self.warnings.append(f"stopped listing at max_list={self.options.max_list} objects")
