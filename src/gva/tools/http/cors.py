@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel
 
 from gva.core.evidence import Severity
+from gva.core.progress import ProgressReporter, ProgressTask
 from gva.tools.http.fetcher import FetchError, SafeFetcher
 from gva.tools.web_report import ReportBuilder
 
@@ -63,11 +64,28 @@ class CorsProber:
             probes[f"extra{index}"] = origin
         return probes
 
-    async def probe(self, url: str, extra: list[str] | None = None) -> CorsResult:
+    async def probe(
+        self, url: str, extra: list[str] | None = None, *, progress: ProgressReporter | None = None
+    ) -> CorsResult:
+        """Send one GET per probe origin, then one preflight. ``progress`` reports each request."""
+        progress = progress or ProgressReporter(None, "")
         result = CorsResult()
+        origins = self.origins(url, extra or [])
+        await progress.stage(f"http: sending {len(origins) + 1} CORS probe(s)", probes=len(origins) + 1)
+        async with progress.task("CORS probes", total=len(origins) + 1, unit="requests") as task:
+            await self._origin_probes(url, origins, result, task, progress)
+            await self._preflight(url, result, progress)
+            await task.advance(item="preflight")
+        return result
+
+    async def _origin_probes(
+        self, url: str, origins: dict[str, str], result: CorsResult, task: ProgressTask, progress: ProgressReporter
+    ) -> None:
         errors = 0
-        for name, origin in self.origins(url, extra or []).items():
+        for name, origin in origins.items():
             if errors >= self.MAX_ERRORS:
+                await progress.warning(f"http: CORS probes stopped after {errors} failed requests")
+                await task.set_total(task.current + 1)  # only the preflight is left
                 break
             probe = CorsProbe(name=name, origin=origin)
             try:
@@ -75,6 +93,7 @@ class CorsProber:
             except FetchError as exc:
                 probe.error = str(exc)[:200]
                 errors += 1
+                await progress.warning(f"http: CORS probe {name} failed ({type(exc.__cause__ or exc).__name__})")
             else:
                 probe.status = resp.status
                 probe.acao = resp.first("access-control-allow-origin")
@@ -83,6 +102,9 @@ class CorsProber:
                 probe.reflected = probe.acao == origin
                 result.response_kind = resp.kind if name == "reflect" else result.response_kind
             result.probes.append(probe)
+            await task.advance(item=name)
+
+    async def _preflight(self, url: str, result: CorsResult, progress: ProgressReporter) -> None:
         reflect = self.origins(url, [])["reflect"]
         try:
             resp = await self.fetcher.fetch("OPTIONS", url, {"Origin": reflect, "Access-Control-Request-Method": "GET"})
@@ -96,7 +118,7 @@ class CorsProber:
             )  # fmt: skip
         except FetchError as exc:
             result.probes.append(CorsProbe(name="preflight", origin=reflect, preflight=True, error=str(exc)[:200]))
-        return result
+            await progress.warning(f"http: CORS preflight failed ({type(exc.__cause__ or exc).__name__})")
 
 
 class CorsEvaluator:

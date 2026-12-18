@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import dns.reversename
 import httpx
 
+from gva.core.progress import progress_of
 from gva.errors import GVAError, ScopeViolation
 from gva.tools.dns.client import DnsAnswer, DnsClient, RequestPacer
 from gva.tools.dns.mailchecks import DkimCheck, DmarcCheck
@@ -53,6 +54,7 @@ class DnsCollector:
         self._gate = asyncio.Semaphore(self.CONCURRENCY)
         self._pacer = RequestPacer.from_limits(ctx.guard.limits)
         self._domain = ""
+        self.progress = progress_of(ctx)
 
     async def collect(self, inputs: DnsInput) -> DnsObservation:
         domain = inputs.domain
@@ -60,15 +62,23 @@ class DnsCollector:
         obs = DnsObservation(domain=domain)
         await self._records(obs)
         await self._delegation(obs)
+        await self.progress.stage(f"dns: following SPF for {domain}", domain=domain)
         await self._spf(obs)
+        await self.progress.stage(f"dns: reading DMARC for {domain}", domain=domain)
         await self._dmarc(obs)
         if inputs.probe_dkim or inputs.dkim_selectors:
             await self._dkim(obs, inputs)
         if inputs.check_mta_sts:
+            await self.progress.stage(f"dns: checking MTA-STS for {domain}", domain=domain)
             await self._mta_sts(obs)
         if inputs.zone_transfer:
             await self._axfr(obs)
         await self._ptr(obs)
+        await self.progress.stage(
+            f"dns: {domain} done, {sum(len(v) for v in obs.records.values())} record(s)",
+            domain=domain,
+            records=sum(len(v) for v in obs.records.values()),
+        )
         return obs
 
     def _derived(self, prefix: str) -> str:
@@ -102,11 +112,30 @@ class DnsCollector:
         return records
 
     async def _records(self, obs: DnsObservation) -> None:
-        answers = await asyncio.gather(*(self._ask(obs.domain, t) for t in RECORD_TYPES))
+        await self.progress.stage(
+            f"dns: querying {len(RECORD_TYPES)} record types for {obs.domain}",
+            domain=obs.domain,
+            record_types=list(RECORD_TYPES),
+        )
+        async with self.progress.task("record types", total=len(RECORD_TYPES), unit="types") as task:
+
+            async def one(rtype: str) -> DnsAnswer:
+                answer = await self._ask(obs.domain, rtype)
+                await task.advance(item=f"{rtype} {obs.domain}")
+                return answer
+
+            answers = await asyncio.gather(*(one(t) for t in RECORD_TYPES))
         for rtype, answer in zip(RECORD_TYPES, answers, strict=True):
             obs.statuses[rtype] = answer.status
             if answer.ok:
                 obs.records[rtype] = self._tidy(rtype, answer.records)
+            elif answer.status in FAILED:
+                await self.progress.warning(
+                    f"dns: {rtype} query for {obs.domain} failed ({answer.status})",
+                    domain=obs.domain,
+                    rtype=rtype,
+                    status=answer.status,
+                )
         if obs.statuses["A"] == "nxdomain" and obs.statuses["NS"] == "nxdomain":
             obs.warnings.append(f"{obs.domain} does not exist (NXDOMAIN)")
 
@@ -124,31 +153,43 @@ class DnsCollector:
     async def _delegation(self, obs: DnsObservation) -> None:
         limit = min(self.MAX_NS, self.ctx.guard.limits.max_hosts)
         direct = self._direct_contact_allowed(obs)
-        for ns in obs.of("NS")[:limit]:
-            addresses: list[str] = []
-            for rtype in ("A", "AAAA"):
-                answer = await self._ask(ns, rtype)
-                addresses += [a for a in answer.records if self._is_ip(a)]
-            obs.ns_resolved[ns] = addresses
-            if (await self._ask(ns, "CNAME")).ok:
-                obs.ns_cname.append(ns)
-            usable = []
-            for ip in addresses:
-                try:
-                    self.ctx.guard.check_resolved(ns, [ip])
-                except ScopeViolation:
-                    obs.warnings.append(f"name server {ns} address is out of scope and was not contacted")
-                    continue
-                usable.append(ip)
-            if addresses and not usable:
-                obs.ns_out_of_scope.append(ns)
-            obs.ns_addresses[ns] = usable if direct else []
-            if usable and direct:
-                verdicts = []
-                for ip in usable[:2]:
-                    await self._pacer.wait()
-                    verdicts.append(await self.client.is_authoritative(ip, obs.domain))
-                obs.ns_authoritative[ns] = None if all(v is None for v in verdicts) else any(v for v in verdicts)
+        servers = obs.of("NS")[:limit]
+        if not servers:
+            return
+        await self.progress.stage(f"dns: checking {len(servers)} name server(s)", name_servers=len(servers))
+        async with self.progress.task("name servers", total=len(servers), unit="servers") as task:
+            for ns in servers:
+                await self._name_server(obs, ns, direct)
+                await task.advance(item=ns)
+
+    async def _name_server(self, obs: DnsObservation, ns: str, direct: bool) -> None:
+        """Resolve one name server, check it against the scope and ask whether it answers for the zone."""
+        addresses: list[str] = []
+        for rtype in ("A", "AAAA"):
+            answer = await self._ask(ns, rtype)
+            addresses += [a for a in answer.records if self._is_ip(a)]
+        obs.ns_resolved[ns] = addresses
+        if (await self._ask(ns, "CNAME")).ok:
+            obs.ns_cname.append(ns)
+        usable = []
+        for ip in addresses:
+            try:
+                self.ctx.guard.check_resolved(ns, [ip])
+            except ScopeViolation:
+                obs.warnings.append(f"name server {ns} address is out of scope and was not contacted")
+                continue
+            usable.append(ip)
+        if addresses and not usable:
+            obs.ns_out_of_scope.append(ns)
+        obs.ns_addresses[ns] = usable if direct else []
+        if usable and direct:
+            verdicts = []
+            for ip in usable[:2]:
+                await self._pacer.wait()
+                verdicts.append(await self.client.is_authoritative(ip, obs.domain))
+            obs.ns_authoritative[ns] = None if all(v is None for v in verdicts) else any(v for v in verdicts)
+            if obs.ns_authoritative[ns] is None:
+                await self.progress.warning(f"dns: name server {ns} did not answer", ns=ns)
 
     @staticmethod
     def _is_ip(text: str) -> bool:
@@ -166,6 +207,7 @@ class DnsCollector:
         if obs.status_of("TXT") not in FAILED:
             txt[obs.domain] = obs.of("TXT")
         frontier = [(obs.domain, t) for t in top[:1]]
+        lookups = self.progress.task("SPF lookups", unit="lookups")
         for _depth in range(SpfParser.MAX_DEPTH + 1):
             nxt: list[tuple[str, str]] = []
             for current, record in frontier:
@@ -174,6 +216,7 @@ class DnsCollector:
                         if name in txt or len(txt) >= SpfParser.MAX_FETCHES:
                             continue
                         answer = await self._ask(name, "TXT")
+                        await lookups.advance(item=name)
                         if answer.status == "nxdomain":
                             txt[name] = None
                         elif answer.status == "ok" or answer.status == "noanswer":
@@ -186,11 +229,14 @@ class DnsCollector:
                             answer = await self._ask(name, rtype)
                             if kind == "a" and not answer.ok:
                                 answer = await self._ask(name, "AAAA")
+                            await lookups.advance(item=name)
                             if answer.status not in FAILED:
                                 hosts[key] = answer.ok
             if not nxt:
                 break
             frontier = nxt
+        if lookups.current:
+            await lookups.done()
         obs.spf = {"txt": txt, "hosts": hosts}
 
     async def _dmarc(self, obs: DnsObservation) -> None:
@@ -212,7 +258,15 @@ class DnsCollector:
             dict.fromkeys([*inputs.dkim_selectors, *(DkimCheck.COMMON_SELECTORS if inputs.probe_dkim else ())])
         )
         obs.dkim_probed = selectors
-        answers = await asyncio.gather(*(self._ask(self._derived(f"{s}._domainkey"), "TXT") for s in selectors))
+        await self.progress.stage(f"dns: probing {len(selectors)} DKIM selector(s)", selectors=len(selectors))
+        async with self.progress.task("DKIM selectors", total=len(selectors), unit="selectors") as task:
+
+            async def one(selector: str) -> DnsAnswer:
+                answer = await self._ask(self._derived(f"{selector}._domainkey"), "TXT")
+                await task.advance(item=selector)
+                return answer
+
+            answers = await asyncio.gather(*(one(s) for s in selectors))
         for selector, answer in zip(selectors, answers, strict=True):
             keys = [r for r in answer.records if "p=" in r.replace(" ", "").lower()]
             if answer.ok and keys:
@@ -227,6 +281,10 @@ class DnsCollector:
         obs.mta_sts_policy = await self._policy(f"mta-sts.{obs.domain}")
         if obs.mta_sts_policy.skipped:
             obs.warnings.append(f"MTA-STS policy not fetched: {obs.mta_sts_policy.skipped}")
+        elif obs.mta_sts_policy.error:
+            await self.progress.warning(
+                f"dns: MTA-STS policy fetch failed ({obs.mta_sts_policy.error})", error=obs.mta_sts_policy.error
+            )
 
     async def _policy(self, host: str) -> MtaStsPolicy:
         """Fetch the policy file over HTTPS, only if the scope allows that web host."""
@@ -262,14 +320,26 @@ class DnsCollector:
         if not self._direct_contact_allowed(obs):
             return
         obs.axfr_attempted = True
-        for ns, ips in obs.ns_addresses.items():
-            for ip in ips:
-                await self._pacer.wait()
-                result = await self.client.axfr(ip, obs.domain)
-                obs.axfr.append({"ns": ns, "ip": ip, **result.model_dump()})
+        total = sum(len(ips) for ips in obs.ns_addresses.values())
+        if not total:
+            return
+        await self.progress.stage(f"dns: trying zone transfers on {total} server address(es)", addresses=total)
+        async with self.progress.task("zone transfers", total=total, unit="servers") as task:
+            for ns, ips in obs.ns_addresses.items():
+                for ip in ips:
+                    await self._pacer.wait()
+                    result = await self.client.axfr(ip, obs.domain)
+                    obs.axfr.append({"ns": ns, "ip": ip, **result.model_dump()})
+                    await task.advance(item=f"{ns} ({ip})")
 
     async def _ptr(self, obs: DnsObservation) -> None:
-        for ip in [a for a in obs.of("A") if self._is_ip(a)][: self.MAX_PTR]:
-            answer = await self._ask(str(dns.reversename.from_address(ip)).rstrip("."), "PTR")
-            if answer.ok:
-                obs.ptr[ip] = [r.lower().rstrip(".") for r in answer.records]
+        addresses = [a for a in obs.of("A") if self._is_ip(a)][: self.MAX_PTR]
+        if not addresses:
+            return
+        await self.progress.stage(f"dns: reverse lookups for {len(addresses)} address(es)", addresses=len(addresses))
+        async with self.progress.task("PTR lookups", total=len(addresses), unit="addresses") as task:
+            for ip in addresses:
+                answer = await self._ask(str(dns.reversename.from_address(ip)).rstrip("."), "PTR")
+                if answer.ok:
+                    obs.ptr[ip] = [r.lower().rstrip(".") for r in answer.records]
+                await task.advance(item=ip)

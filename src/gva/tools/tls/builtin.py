@@ -13,12 +13,20 @@ import contextlib
 import ipaddress
 import socket
 import ssl
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
 from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric import dsa, ec, ed448, ed25519, rsa
 
 from gva.tools.tls.models import CertInfo, CipherEntry, TlsObservation, VulnResult
 from gva.tools.tls.profiles import MozillaProfile
+
+if TYPE_CHECKING:
+    from gva.core.progress import ProgressReporter, ProgressTask
+
+# What the probing thread tells the event loop: (kind, task or message, number or item).
+ProbeEvent = tuple[str, str, Any]
 
 # Older suites worth knowing about even though no profile allows them.
 LEGACY_SUITES = ("AES128-SHA", "DES-CBC3-SHA", "RC4-SHA", "NULL-SHA")
@@ -55,10 +63,58 @@ class BuiltinProber:
         self.timeout = timeout
         self._connections = 0
         self._port = 443
+        self._notify: Callable[[ProbeEvent], None] | None = None
 
-    async def probe(self, host: str, port: int, ips: list[str]) -> TlsObservation:
-        """Run the blocking probes in a worker thread. Connects to a vetted IP, never re-resolving ``host``."""
-        return await asyncio.to_thread(self._probe, host, port, ips[0] if ips else host)
+    async def probe(
+        self, host: str, port: int, ips: list[str], *, progress: ProgressReporter | None = None
+    ) -> TlsObservation:
+        """Run the blocking probes in a worker thread. Connects to a vetted IP, never re-resolving ``host``.
+
+        With ``progress``, each phase and handshake is reported as it happens. The probes are
+        the same either way.
+        """
+        ip = ips[0] if ips else host
+        if progress is None or not progress.enabled:
+            return await asyncio.to_thread(self._probe, host, port, ip)
+        loop = asyncio.get_running_loop()
+        events: asyncio.Queue[ProbeEvent | None] = asyncio.Queue()
+
+        def notify(event: ProbeEvent) -> None:
+            with contextlib.suppress(RuntimeError):  # the loop is gone; nobody is listening any more
+                loop.call_soon_threadsafe(events.put_nowait, event)
+
+        self._notify = notify
+        worker = asyncio.ensure_future(asyncio.to_thread(self._probe, host, port, ip))
+        worker.add_done_callback(lambda _done: events.put_nowait(None))
+        tasks: dict[str, ProgressTask] = {}
+        try:
+            while (event := await events.get()) is not None:
+                await self._report(progress, tasks, event)
+        finally:
+            self._notify = None
+            for task in tasks.values():
+                await task.done()
+        return await worker
+
+    @staticmethod
+    async def _report(progress: ProgressReporter, tasks: dict[str, ProgressTask], event: ProbeEvent) -> None:
+        kind, name, value = event
+        if kind == "stage":
+            await progress.stage(name)
+        elif kind == "warning":
+            await progress.warning(name)
+        elif kind == "task":
+            tasks[name] = progress.task(name, total=value, unit="handshakes")
+            await tasks[name].start()
+        elif kind == "advance" and name in tasks:
+            await tasks[name].advance(item=value)
+        elif kind == "done" and name in tasks:
+            await tasks[name].done()
+
+    def _emit(self, kind: str, name: str, value: Any = None) -> None:
+        """Tell the event loop about a phase or handshake; a no-op without a progress reporter."""
+        if self._notify is not None:
+            self._notify((kind, name, value))
 
     # ------------------------------------------------------------- plumbing
 
@@ -106,18 +162,26 @@ class BuiltinProber:
         obs.protocols.update({"SSLv2": None, "SSLv3": None})
         obs.vulnerabilities = {name: VulnResult() for name in UNTESTED_VULNS}
         leaf_der: bytes | None = None
+        target = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+        self._emit("stage", f"tls: testing {len(VERSIONS)} protocol versions on {target}")
+        self._emit("task", "TLS protocols", len(VERSIONS))
         for name, version in VERSIONS:
             offered, der = self._protocol(obs, name, version, host, ip)
             obs.protocols[name] = offered
             leaf_der = leaf_der or der
+            self._emit("advance", "TLS protocols", f"{name} on {target}")
+        self._emit("done", "TLS protocols")
         if all(v is None for v in obs.protocols.values()):
             obs.skipped.append("connection: nothing could be negotiated with the server")
+            self._emit("warning", f"tls: nothing could be negotiated with {target}")
             return obs
         if leaf_der:
             obs.certificate = self._certificate(leaf_der)
+            self._emit("stage", f"tls: verifying the certificate chain of {target}")
             self._verify_chain(obs, host, ip)
         if obs.protocols.get("TLSv1.2"):
             self._suites(obs, host, ip)
+        self._emit("stage", f"tls: checking HSTS on {target}")
         self._hsts(obs, host, ip)
         return obs
 
@@ -151,13 +215,17 @@ class BuiltinProber:
             return False, None
         except (OSError, TimeoutError) as exc:
             obs.skipped.append(f"protocol {name}: the connection failed ({type(exc).__name__})")
+            self._emit("warning", f"tls: {name} handshake failed to connect ({type(exc).__name__})")
             return None, None
 
     def _suites(self, obs: TlsObservation, host: str, ip: str) -> None:
         accepted: list[CipherEntry] = []
         missing: list[str] = []
         rejected: set[str] = set()
-        for suite in dict.fromkeys((*self.profile.tls12_ciphers, *LEGACY_SUITES)):
+        suites = list(dict.fromkeys((*self.profile.tls12_ciphers, *LEGACY_SUITES)))
+        self._emit("stage", f"tls: testing {len(suites)} TLS 1.2 cipher suites")
+        self._emit("task", "TLS 1.2 suites", len(suites))
+        for suite in suites:
             try:
                 ctx = self._context(ssl.TLSVersion.TLSv1_2, f"{suite}:@SECLEVEL=0")
                 with self._connect(ctx, host, ip) as sock:
@@ -169,6 +237,8 @@ class BuiltinProber:
                 missing.append(suite)
             except (ssl.SSLError, OSError, TimeoutError):
                 rejected.add(suite)
+            self._emit("advance", "TLS 1.2 suites", suite)
+        self._emit("done", "TLS 1.2 suites")
         obs.ciphers["TLSv1.2"] = accepted
         if missing:
             obs.skipped.append(

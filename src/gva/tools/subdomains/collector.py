@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import httpx
 
+from gva.core.progress import progress_of
 from gva.errors import ScopeViolation
 from gva.tools.dns.client import DnsClient, RequestPacer
 from gva.tools.subdomains.models import Candidate, SubdomainsInput
@@ -44,6 +45,7 @@ class SubdomainCollector:
         self.http = http
         self.table = table
         self._pacer = RequestPacer.from_limits(ctx.guard.limits)
+        self.progress = progress_of(ctx)
 
     def _host_in_scope(self, name: str) -> bool:
         """True when the scope lets us talk to ``name`` itself (not just resolve it)."""
@@ -56,28 +58,43 @@ class SubdomainCollector:
     async def gather_candidates(self, inputs: SubdomainsInput, obs: SubdomainObservation) -> list[Candidate]:
         """CT first, then wordlist, permutations of CT names, then LLM labels. Earlier origin wins on duplicates."""
         ordered: dict[str, Candidate] = {}
-
-        def add(result: SourceResult) -> None:
-            obs.warnings.extend(result.warnings)
-            for candidate in result.candidates:
-                ordered.setdefault(candidate.name, candidate)
-
         domain = inputs.domain
-        ct = SourceResult()
-        if inputs.use_ct:
-            ct = await CrtShSource(self.http).names(domain)
-            add(ct)
-            obs.ct_names = [c.name for c in ct.candidates]
-            obs.ct_wildcards = ct.wildcards
-        else:
-            obs.skipped.append("certificate_transparency")
-        if inputs.use_wordlist:
-            add(await WordlistSource(inputs.wordlist, inputs.max_candidates).names(domain))
-        if inputs.permutations:
-            add(await PermutationSource(obs.ct_names, inputs.max_candidates).names(domain))
-        known = set(ordered) | {n.lower() for n in inputs.previous_names}
-        add(await LlmLabelSource(inputs.llm_candidates, known).names(domain))
-        return list(ordered.values())[: inputs.max_candidates]
+        names = ["certificate transparency"] * inputs.use_ct + ["wordlist"] * inputs.use_wordlist
+        names += ["permutations"] * inputs.permutations + ["suggested labels"]
+        sources = self.progress.task("candidate sources", total=len(names), unit="sources")
+        async with sources:
+
+            async def add(source: str, result: SourceResult) -> None:
+                obs.warnings.extend(result.warnings)
+                for warning in result.warnings:
+                    await self.progress.warning(f"subdomains: {warning}", source=source)
+                before = len(ordered)
+                for candidate in result.candidates:
+                    ordered.setdefault(candidate.name, candidate)
+                await sources.advance(item=source, message=f"{len(ordered) - before} new name(s)")
+
+            ct = SourceResult()
+            if inputs.use_ct:
+                await self.progress.stage(f"subdomains: querying certificate transparency (crt.sh) for {domain}")
+                ct = await CrtShSource(self.http).names(domain)
+                await add("certificate transparency", ct)
+                obs.ct_names = [c.name for c in ct.candidates]
+                obs.ct_wildcards = ct.wildcards
+            else:
+                obs.skipped.append("certificate_transparency")
+            if inputs.use_wordlist:
+                await self.progress.stage(f"subdomains: building wordlist candidates for {domain}")
+                await add("wordlist", await WordlistSource(inputs.wordlist, inputs.max_candidates).names(domain))
+            if inputs.permutations:
+                await self.progress.stage(f"subdomains: permuting {len(obs.ct_names)} CT name(s)")
+                await add("permutations", await PermutationSource(obs.ct_names, inputs.max_candidates).names(domain))
+            known = set(ordered) | {n.lower() for n in inputs.previous_names}
+            await add("suggested labels", await LlmLabelSource(inputs.llm_candidates, known).names(domain))
+        candidates = list(ordered.values())[: inputs.max_candidates]
+        await self.progress.stage(
+            f"subdomains: {len(candidates)} candidate name(s) for {domain}", candidates=len(candidates)
+        )
+        return candidates
 
     async def _filter(
         self, resolutions: list[Resolution], wildcard: set[str], obs: SubdomainObservation
@@ -108,26 +125,40 @@ class SubdomainCollector:
             direct = True
         except ScopeViolation:
             direct = False
-        budget = self.ctx.guard.limits.max_hosts
-        for res in resolutions:
-            for ns in res.ns[: self.MAX_NS_CHECKED]:
-                answer = await self.client.query(ns, "A")
-                if answer.status == "nxdomain":
-                    obs.dangling_ns.append(DanglingNs(name=res.name, ns=ns, reason="nxdomain"))
-                    continue
-                if not direct or budget <= 0:
-                    continue
-                for ip in answer.records[:1]:
-                    try:
-                        self.ctx.guard.check_resolved(ns, [ip])
-                    except ScopeViolation:
-                        continue
-                    budget -= 1
-                    await self._pacer.wait()
-                    if await self.client.is_authoritative(ip, res.name) is False:
-                        obs.dangling_ns.append(DanglingNs(name=res.name, ns=ns, reason="lame"))
+        budget = [self.ctx.guard.limits.max_hosts]
+        total = sum(len(res.ns[: self.MAX_NS_CHECKED]) for res in resolutions)
+        if total:
+            await self.progress.stage(f"subdomains: checking {total} delegation(s) for dangling name servers")
+            async with self.progress.task("delegation checks", total=total, unit="name servers") as task:
+                for res in resolutions:
+                    for ns in res.ns[: self.MAX_NS_CHECKED]:
+                        await self._delegation(res, ns, direct, budget, obs)
+                        await task.advance(item=f"{res.name} -> {ns}")
         if not direct:
             obs.skipped.append("direct_ns_contact")
+
+    async def _delegation(
+        self, res: Resolution, ns: str, direct: bool, budget: list[int], obs: SubdomainObservation
+    ) -> None:
+        """Check one delegation. ``budget`` holds the hosts still allowed to be asked directly."""
+        answer = await self.client.query(ns, "A")
+        if answer.status == "nxdomain":
+            obs.dangling_ns.append(DanglingNs(name=res.name, ns=ns, reason="nxdomain"))
+            return
+        if not direct or budget[0] <= 0:
+            return
+        for ip in answer.records[:1]:
+            try:
+                self.ctx.guard.check_resolved(ns, [ip])
+            except ScopeViolation:
+                continue
+            budget[0] -= 1
+            await self._pacer.wait()
+            verdict = await self.client.is_authoritative(ip, res.name)
+            if verdict is False:
+                obs.dangling_ns.append(DanglingNs(name=res.name, ns=ns, reason="lame"))
+            elif verdict is None:
+                await self.progress.warning(f"subdomains: name server {ns} did not answer for {res.name}")
 
     async def _takeovers(self, confirmed: list[Resolution], obs: SubdomainObservation) -> None:
         """Match fingerprints. HTTP is used only for in-scope, resolved hosts, at most ``max_hosts`` of them."""
@@ -135,16 +166,22 @@ class SubdomainCollector:
         checker = TakeoverChecker(self.table or FingerprintTable.load(), probe)
         budget = self.ctx.guard.limits.max_hosts
         not_probed = 0
-        for res in confirmed:
-            aliased = bool(res.cname_chain)
-            may_probe = aliased and res.status == "resolved" and budget > 0 and self._host_in_scope(res.name)
-            if aliased and not may_probe:
-                not_probed += 1
-            if may_probe:
-                budget -= 1
-            match = await checker.check(res.name, res.cname_chain, res.target_status, may_probe=may_probe)
-            if match:
-                obs.takeovers.append(match)
+        await self.progress.stage(f"subdomains: checking {len(confirmed)} host(s) for takeover fingerprints")
+        async with self.progress.task("takeover checks", total=len(confirmed), unit="hosts") as task:
+            for res in confirmed:
+                aliased = bool(res.cname_chain)
+                may_probe = aliased and res.status == "resolved" and budget > 0 and self._host_in_scope(res.name)
+                if aliased and not may_probe:
+                    not_probed += 1
+                if may_probe:
+                    budget -= 1
+                unreachable = len(probe.unreachable)
+                match = await checker.check(res.name, res.cname_chain, res.target_status, may_probe=may_probe)
+                if match:
+                    obs.takeovers.append(match)
+                if len(probe.unreachable) > unreachable:
+                    await self.progress.warning(f"subdomains: {res.name} did not answer over HTTP(S)", host=res.name)
+                await task.advance(item=res.name)
         if not_probed:
             obs.warnings.append(
                 f"{not_probed} aliased host(s) were not fetched over HTTP (outside the scope's hosts, "
@@ -159,9 +196,23 @@ class SubdomainCollector:
             obs.skipped += ["resolution", "takeover"]
             return obs
         resolver = HostResolver(self.ctx, self.client)
+        await self.progress.stage(f"subdomains: checking {inputs.domain} for wildcard DNS")
         wildcard = await resolver.wildcard_addresses(inputs.domain)
         obs.wildcard_addresses = sorted(wildcard)
-        confirmed = await self._filter(await resolver.resolve_all(candidates), wildcard, obs)
+        await self.progress.stage(f"subdomains: resolving {len(candidates)} name(s)", names=len(candidates))
+        resolutions = await resolver.resolve_all(candidates)
+        failed = sum(1 for r in resolutions if r.status == "failed")
+        if failed:
+            await self.progress.warning(
+                f"subdomains: {failed} name(s) could not be resolved (timeout or server failure)", failed=failed
+            )
+        confirmed = await self._filter(resolutions, wildcard, obs)
+        await self.progress.stage(
+            f"subdomains: {len(confirmed)} host(s) confirmed, {len(obs.out_of_scope)} out of scope",
+            confirmed=len(confirmed),
+            out_of_scope=len(obs.out_of_scope),
+            wildcard_dropped=obs.wildcard_dropped,
+        )
         obs.hosts = [
             HostRecord(
                 name=r.name, origin=r.origin, status=r.status, addresses=r.addresses,

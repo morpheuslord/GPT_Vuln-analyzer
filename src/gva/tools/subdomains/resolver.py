@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Literal
 import dns.exception
 from pydantic import BaseModel
 
+from gva.core.progress import progress_of
 from gva.errors import GVAError, ScopeViolation
 from gva.tools.dns.client import DnsClient, RequestPacer
 from gva.tools.subdomains.models import Candidate
@@ -51,13 +52,16 @@ class HostResolver:
         self._pacer = RequestPacer.from_limits(ctx.guard.limits)
 
     async def resolve_all(self, candidates: list[Candidate]) -> list[Resolution]:
-        async def one(candidate: Candidate) -> Resolution:
-            async with self._gate:
-                result = await self.resolve(candidate.name)
-            result.origin = candidate.origin
-            return result
+        async with progress_of(self.ctx).task("names resolved", total=len(candidates), unit="names") as task:
 
-        return list(await asyncio.gather(*(one(c) for c in candidates)))
+            async def one(candidate: Candidate) -> Resolution:
+                async with self._gate:
+                    result = await self.resolve(candidate.name)
+                result.origin = candidate.origin
+                await task.advance(item=candidate.name)
+                return result
+
+            return list(await asyncio.gather(*(one(c) for c in candidates)))
 
     async def resolve(self, name: str) -> Resolution:
         await self._pacer.wait()
