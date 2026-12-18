@@ -41,6 +41,7 @@ class DnsCollector:
     """
 
     MAX_NS = 10
+    MAX_NAMES_KEPT = 100
     MAX_PTR = 5
     MAX_POLICY_BYTES = 64 * 1024
     CONCURRENCY = 10
@@ -55,6 +56,9 @@ class DnsCollector:
         self._pacer = RequestPacer.from_limits(ctx.guard.limits)
         self._domain = ""
         self.progress = progress_of(ctx)
+        self._queries = 0
+        self._statuses: dict[str, int] = {}
+        self._names: dict[str, None] = {}
 
     async def collect(self, inputs: DnsInput) -> DnsObservation:
         domain = inputs.domain
@@ -74,6 +78,11 @@ class DnsCollector:
         if inputs.zone_transfer:
             await self._axfr(obs)
         await self._ptr(obs)
+        resolvers = getattr(self.client, "resolvers", None)  # a stand-in client may not have it
+        obs.resolvers = list(resolvers()) if callable(resolvers) else []
+        obs.queries = self._queries
+        obs.answer_statuses = dict(self._statuses)
+        obs.names_queried = list(self._names)
         await self.progress.stage(
             f"dns: {domain} done, {sum(len(v) for v in obs.records.values())} record(s)",
             domain=domain,
@@ -100,7 +109,12 @@ class DnsCollector:
         if self._in_zone(name.lower().rstrip(".")):
             await self._pacer.wait()
         async with self._gate:
-            return await self.client.query(name, rtype)
+            answer = await self.client.query(name, rtype)
+        self._queries += 1
+        self._statuses[answer.status] = self._statuses.get(answer.status, 0) + 1
+        if len(self._names) < self.MAX_NAMES_KEPT:
+            self._names.setdefault(name.lower().rstrip("."), None)
+        return answer
 
     @staticmethod
     def _tidy(rtype: str, records: list[str]) -> list[str]:
