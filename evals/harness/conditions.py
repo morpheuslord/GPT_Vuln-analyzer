@@ -127,15 +127,12 @@ class EvalPipeline(HybridPipeline):
             pack = pack.model_copy(update={"facts": [*pack.facts, *self.tool.revealed]})
         return super().validator(pack, ctx)
 
-    async def _blind_pass(self, provider: str, batches: list[Any], ctx: RunContext) -> list[BlindAnalysis]:
+    async def on_blind(self, provider: str, analyses: list[BlindAnalysis]) -> None:
         # Kept here as well, because a failed reconcile replaces the provider's whole outcome.
-        outputs = await super()._blind_pass(provider, batches, ctx)
-        self.blind_answers[provider] = [batch.restore(out) for batch, out in zip(batches, outputs, strict=True)]
-        return outputs
+        self.blind_answers[provider] = analyses
 
-    async def _consult(self, providers: list[str], mode: LLMMode, batches: list[Any], ctx: RunContext) -> Any:
-        self.outcomes = await super()._consult(providers, mode, batches, ctx)
-        return self.outcomes
+    async def on_outcomes(self, outcomes: dict[str, Any]) -> None:
+        self.outcomes = outcomes
 
 
 class FixtureIntel(NullIntel):

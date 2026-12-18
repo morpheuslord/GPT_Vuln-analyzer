@@ -785,6 +785,85 @@ async def test_placeholders_in_model_output_are_restored() -> None:
     assert "«" not in everything_said(ledger)
 
 
+# --- extension hooks -------------------------------------------------------------------------------
+
+
+class Watched:
+    """Records what the pipeline's public hooks are handed, in call order."""
+
+    def __init__(self, pipeline: HybridPipeline, fail_blind: bool = False) -> None:
+        self.blind: dict[str, list[BlindAnalysis]] = {}
+        self.outcomes: list[dict[str, Any]] = []
+        self.fail_blind = fail_blind
+        pipeline.on_blind = self.on_blind  # type: ignore[method-assign]
+        pipeline.on_outcomes = self.on_outcomes  # type: ignore[method-assign]
+
+    async def on_blind(self, provider: str, analyses: list[BlindAnalysis]) -> None:
+        if self.fail_blind:
+            raise RuntimeError("watcher broke")
+        self.blind[provider] = analyses
+
+    async def on_outcomes(self, outcomes: dict[str, Any]) -> None:
+        self.outcomes.append(dict(outcomes))
+
+
+async def test_hooks_see_restored_blind_answers_and_final_outcomes() -> None:
+    tool = FakeTool()
+
+    def mention_placeholder(data: dict[str, Any]) -> BlindAnalysis:
+        placeholder = pack_of(data)["spans"]["banner"].split()[-1]
+        return BlindAnalysis(reasoning=f"banner names {placeholder}", claims=[])
+
+    script = Script(blind=mention_placeholder, reconcile=stance_on_every_finding(Stance.AGREE))
+    pipeline, _ = make_pipeline({"a": script})
+    watched = Watched(pipeline)
+    ctx, _ = make_ctx(LLMMode.BLIND_REVEAL, ["a"])
+    await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
+    assert [b.reasoning for b in watched.blind["a"]] == ["banner names 10.0.0.1"]
+    assert len(watched.outcomes) == 1 and set(watched.outcomes[0]) == {"a"}
+
+
+async def test_seeded_mode_calls_only_the_outcome_hook() -> None:
+    tool = FakeTool()
+    pipeline, _ = make_pipeline({"a": Script(reconcile=stance_on_every_finding(Stance.AGREE))})
+    watched = Watched(pipeline)
+    ctx, _ = make_ctx(LLMMode.SEEDED, ["a"])
+    await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
+    assert watched.blind == {} and set(watched.outcomes[0]) == {"a"}
+
+
+async def test_off_mode_calls_no_hook() -> None:
+    tool = FakeTool()
+    pipeline, _ = make_pipeline({"a": Script()})
+    watched = Watched(pipeline)
+    ctx, _ = make_ctx(LLMMode.OFF, ["a"])
+    await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
+    assert watched.blind == {} and watched.outcomes == []
+
+
+async def test_failed_provider_is_missing_from_the_hooks() -> None:
+    tool = FakeTool()
+    scripts = {
+        "broken": Script(blind=lambda data: RuntimeError("down")),
+        "good": Script(reconcile=stance_on_every_finding(Stance.AGREE)),
+    }
+    pipeline, _ = make_pipeline(scripts)
+    watched = Watched(pipeline)
+    ctx, _ = make_ctx(LLMMode.BLIND_REVEAL, ["broken", "good"])
+    await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
+    assert set(watched.blind) == {"good"} and set(watched.outcomes[0]) == {"good"}
+
+
+async def test_a_blind_hook_that_raises_fails_only_that_provider() -> None:
+    tool = FakeTool()
+    pipeline, _ = make_pipeline({"a": Script(reconcile=stance_on_every_finding(Stance.AGREE))})
+    Watched(pipeline, fail_blind=True)
+    ctx, _ = make_ctx(LLMMode.BLIND_REVEAL, ["a"])
+    ledger = await pipeline.run(tool, [tool.observe("10.0.0.1")], ctx)
+    assert "a" in ledger.errors
+    assert ledger.findings[0].state is ReconciliationState.DET_ONLY
+
+
 # --- hostile and failing providers --------------------------------------------------------------
 
 

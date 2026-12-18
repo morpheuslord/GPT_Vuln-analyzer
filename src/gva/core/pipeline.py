@@ -182,7 +182,10 @@ class HybridPipeline:
       ``data["finding"]``.
 
     ``quarantine`` and ``validator`` build the per-run collaborators; subclasses may override
-    them (tests swap in fakes this way).
+    them (tests swap in fakes this way). ``on_blind`` and ``on_outcomes`` are hooks that see
+    each provider's restored blind answers and the final outcomes; they do nothing here and
+    exist so a subclass (the evaluation harness, a logger) can watch a run without reaching
+    into the private stages.
     """
 
     # Long provider errors are cut to this many characters in the ledger.
@@ -225,6 +228,12 @@ class HybridPipeline:
     def validator(self, pack: EvidencePack, ctx: RunContext) -> ClaimValidator:
         """The output validator for calls about ``pack``."""
         return ClaimValidator(pack, ctx.guard, self.standards, self.intel)
+
+    async def on_blind(self, provider: str, analyses: list[BlindAnalysis]) -> None:
+        """Called once per provider after its blind pass, with real values and IDs put back."""
+
+    async def on_outcomes(self, outcomes: dict[str, ProviderOutcome]) -> None:
+        """Called once per run after every provider has answered or failed."""
 
     def redact(self, text: str) -> str:
         """``text`` with every configured secret and every credential-shaped string replaced.
@@ -323,6 +332,7 @@ class HybridPipeline:
                 await self._fail(provider, exc, outcomes, ctx)
                 continue
             await self._publish(ctx, "provider_done", f"{provider} answered", provider=provider, ok=True)
+        await self.on_outcomes(outcomes)
         return outcomes
 
     @staticmethod
@@ -357,6 +367,8 @@ class HybridPipeline:
             agent = self.factory.blind(provider, self.validator(batch.pack, ctx))
             result = await agent.run(self.factory.prompt(batch.pack), deps=batch.pack)
             outputs.append(result.output)
+        # Kept for the hook here, because a failed reconcile later replaces the whole outcome.
+        await self.on_blind(provider, [batch.restore(out) for batch, out in zip(batches, outputs, strict=True)])
         return outputs
 
     async def _reconcile_pass(
