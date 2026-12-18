@@ -77,14 +77,15 @@ class _Batch:
 
     Tools reuse fact IDs across subjects (every host has a ``banner``), so when several
     observations share a batch their fact and span IDs get a prefix (``o2:banner``).
-    ``aliases`` maps each prefixed ID back to the original and ``owners`` to the subject it
-    belongs to, so an answer can only ever cite a subject's own evidence.
+    ``aliases`` maps each prefixed ID back to the original and ``owners`` to the subjects of
+    the observation it belongs to (``Aggregator.subjects_of``: the report's subject and the
+    narrower ones its facts name), so an answer can only ever cite a subject's own evidence.
     """
 
     pack: EvidencePack
     findings: list[DetFinding]
     aliases: dict[str, str] = field(default_factory=dict)
-    owners: dict[str, str] = field(default_factory=dict)
+    owners: dict[str, frozenset[str]] = field(default_factory=dict)
     subjects: tuple[str, ...] = ()
 
     # How many subject names a progress line shows before it says "+N more".
@@ -107,7 +108,7 @@ class _Batch:
         )
         findings: list[DetFinding] = []
         aliases: dict[str, str] = {}
-        owners: dict[str, str] = {}
+        owners: dict[str, frozenset[str]] = {}
         for number, (item, member) in enumerate(members, 1):
             prefix = f"o{number}:"
             pack.facts.extend(fact.model_copy(update={"fact_id": prefix + fact.fact_id}) for fact in member.facts)
@@ -120,7 +121,8 @@ class _Batch:
             ids = [fact.fact_id for fact in member.facts] + list(member.spans)
             ids += [ref for det in item.report.findings for ref in det.fact_refs]
             aliases.update({prefix + original: original for original in ids})
-            owners.update({prefix + original: item.report.subject.casefold() for original in ids})
+            names = Aggregator.subjects_of(item.report)
+            owners.update({prefix + original: names for original in ids})
         return cls(pack, findings, aliases, owners, subjects)
 
     def summary(self) -> str:
@@ -167,7 +169,7 @@ class _Batch:
     def _local(self, ref: str, subject: str | None) -> str:
         """The original ID when ``ref`` is an alias of ``subject``'s evidence, else ``ref`` unchanged."""
         original = self.aliases.get(ref)
-        if original is None or subject is None or self.owners[ref] != subject.casefold():
+        if original is None or subject is None or subject.casefold() not in self.owners[ref]:
             return ref
         return original
 
@@ -615,8 +617,13 @@ class HybridPipeline:
 
     @classmethod
     def _subject(cls, key: str, evidence: list[_Evidence]) -> _Subject:
-        """Every observation of one subject, the evidence IDs it has and the identifiers it names."""
-        items = [item for item in evidence if item.report.subject.casefold() == key]
+        """Every observation of one subject, the evidence IDs it has and the identifiers it names.
+
+        A subject belongs to an observation when it is the report's subject or one its facts or
+        findings name (a port of a scanned host), so a claim about ``host:tcp/22`` reaches the
+        tool's re-check instead of being refuted as something the step never looked at.
+        """
+        items = [item for item in evidence if key in Aggregator.subjects_of(item.report)]
         refs = {fact.fact_id for item in items for fact in item.report.facts}
         refs |= {span for item in items for span in item.raw.untrusted_strings}
         texts = [
