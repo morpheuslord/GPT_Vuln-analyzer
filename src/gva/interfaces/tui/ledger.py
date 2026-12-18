@@ -45,7 +45,7 @@ class LedgerView(Horizontal):
         self.evidence_open = False
         self.state_filter: ReconciliationState | None = None
         self.text_filter = ""
-        self.visible: list[Finding] = []
+        self.listed: list[Finding] = []
         self.head_plain = ""
         self.statement_head_plain = ""
         self.rules_plain = ""
@@ -92,7 +92,7 @@ class LedgerView(Horizontal):
         table = self.query_one("#ledger-table", DataTable)
         cursor = table.cursor_row if keep_cursor and table.row_count else 0
         table.clear()
-        self.visible = []
+        self.listed = []
         if self.result is None:
             self._set_head(Text("No findings yet. Press 1, pick a tool, then ctrl+r.", style=palette.muted))
             self._show_statement(None)
@@ -106,7 +106,7 @@ class LedgerView(Horizontal):
             and (not needle or needle in f.subject.casefold() or needle in f.title.casefold())
         ]
         rows.sort(key=lambda f: (-int(f.severity), f.state.value, f.subject, f.title))
-        self.visible = rows
+        self.listed = rows
         for index, finding in enumerate(rows):
             table.add_row(
                 Look.badge(finding.state, palette),
@@ -144,7 +144,7 @@ class LedgerView(Horizontal):
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
         event.stop()
         row = event.cursor_row
-        self._show_statement(self.visible[row] if 0 <= row < len(self.visible) else None)
+        self._show_statement(self.listed[row] if 0 <= row < len(self.listed) else None)
 
     def _show_statement(self, finding: Finding | None) -> None:
         palette = Look.palette(self.app)

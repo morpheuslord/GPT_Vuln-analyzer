@@ -54,7 +54,7 @@ class ProgressView(Vertical):
         self._timer = self.set_interval(0.12, self._tick)
         self.redraw()
 
-    def on_event(self, event: RunEvent) -> None:
+    def record(self, event: RunEvent) -> None:
         """Called after ``RunState.apply``: add the log line and redraw the grid."""
         who = event.provider or event.step_id or ""
         line = Safe.clean(f"{event.kind:<14}{who:<14}{event.message}", 600, oneline=True).rstrip()
@@ -145,6 +145,7 @@ class ProgressView(Vertical):
             case CellStatus.FAILED:
                 return Text(" ✕ ", style=palette.failure)
             case CellStatus.SKIPPED:
-                return Text(" – ", style=palette.muted)
+                # An en dash, written as an escape so it is not mistaken for a hyphen.
+                return Text(" \u2013 ", style=palette.muted)
             case _:
                 return Text(" · ", style=palette.muted)
