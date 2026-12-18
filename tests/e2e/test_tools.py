@@ -204,3 +204,8 @@ def test_report_formats_from_scan_and_report_command(gva: Gva, web: WebTarget) -
     listed = gva("findings", "list", "--run", run_id).assert_clean()
     assert f"{len(report['findings'])} findings" in listed.stdout
     gva("findings", "diff", "--run", run_id).assert_clean()
+
+
+def test_scope_check_command(gva: Gva, loopback_scope: Path) -> None:
+    assert "in scope" in gva("scope", "check", LOOPBACK, "--scope", str(loopback_scope)).assert_clean().stdout
+    gva("scope", "check", "192.0.2.1", "--scope", str(loopback_scope)).assert_clean(2)
