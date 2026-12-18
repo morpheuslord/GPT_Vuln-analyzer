@@ -51,13 +51,17 @@ class JwtTool(Tool[JwtInput]):
         """The raw token is used here and nowhere else; the observation holds decoded JSON only."""
         data: dict[str, Any]
         subject = "jwt:invalid"
+        # Progress names the decoder's error code and the token's fingerprint, never the token or its claims.
+        await ctx.progress.stage("jwt: decoding token")
         try:
             decoded = JwtDecoder().decode(inputs.token.get_secret_value())
         except JwtDecodeError as exc:
             data = {"error": exc.code}
+            await ctx.progress.warning(f"jwt: the token could not be decoded ({exc.code})", code=exc.code)
         else:
             data = {"decoded": decoded.model_dump(), "error": None}
             subject = f"jwt:{decoded.fingerprint}"
+            await ctx.progress.stage(f"jwt: decoded token {decoded.fingerprint}; checking it against RFC 8725")
         return RawObservation(tool="jwt", subject=subject, data=data, collected_at=datetime.now(UTC))
 
     def analyse(self, raw: RawObservation) -> DeterministicReport:
