@@ -524,3 +524,23 @@ def test_scan_input_file_inside_the_server_folder_accepted(rig: Rig, tmp_path: P
         "/scans", json={"tool": "echo", "scope": {}, "inputs": {"path": str(tmp_path / "capture.pcap")}}
     )
     assert res.status_code == 202
+
+
+def test_passive_scan_with_a_file_needs_no_scope_or_target(rig: Rig, tmp_path: Path) -> None:
+    """A passive tool (logs, pcap, hashes) reads a file; it is not a host to scope-check."""
+    from gva.scope import SafetyTier
+
+    rig.registry.tool.spec.input_model = _FileInput
+    rig.registry.tool.spec.tier = SafetyTier.PASSIVE
+    (tmp_path / "auth.log").write_text("x\n")
+    res = rig.client.post("/scans", json={"tool": "echo", "inputs": {"path": str(tmp_path / "auth.log")}})
+    assert res.status_code == 202, res.text
+
+
+def test_passive_scan_still_checks_a_host_target(rig: Rig) -> None:
+    """A passive tool given a real host as target (geo) still gets that host scope-checked."""
+    from gva.scope import SafetyTier
+
+    rig.registry.tool.spec.tier = SafetyTier.PASSIVE
+    res = rig.scan(target=DENIED_TARGET)
+    assert res.status_code == 403 and res.json()["code"] == "scope_violation", res.text

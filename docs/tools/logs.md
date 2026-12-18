@@ -1,6 +1,6 @@
 # logs
 
-Triage of local logs (`gva scan logs ./logs`). Tier: `passive`. No extra needed. Reads a file or a folder of syslog (RFC 3164 and 5424), Zeek (TSV or JSON) and Suricata EVE JSON; a folder may mix formats, and each line is detected on its own. Gzip files are read whatever their name (the content is checked), and decompressed text counts toward `max_bytes`.
+Triage of local logs (`gva scan logs --target ./logs`). Tier: `passive`. No extra needed. Reads a file or a folder of syslog (RFC 3164 and 5424), Zeek (TSV or JSON) and Suricata EVE JSON; a folder may mix formats, and each line is detected on its own. Gzip files are read whatever their name (the content is checked), and decompressed text counts toward `max_bytes`.
 
 ## What the deterministic layer does
 

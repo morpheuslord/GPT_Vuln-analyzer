@@ -30,7 +30,7 @@ from gva.interfaces.api.schemas import (
     ScanRequest,
     WorkflowRunRequest,
 )
-from gva.scope import Scope, ScopeGuard
+from gva.scope import SafetyTier, Scope, ScopeGuard, Target
 from gva.workflow.schema import Workflow
 
 if TYPE_CHECKING:
@@ -251,11 +251,21 @@ class RunManager:
             self._file_root.check(request.tool, validated)
         except ConfigError as exc:
             raise ApiError(400, "config_error", str(exc)) from None
-        scope = request.scope if request.scope is not None else Scope.single_target(self._single_target(request.target))
+        # A passive tool's file or token input is not a host: it needs no scope and is not checked as one.
+        target = request.target
+        passive = tool.spec.tier is SafetyTier.PASSIVE
+        if passive and (target is None or not Target.is_network_target(target)):
+            target = None
+        if request.scope is not None:
+            scope = request.scope
+        elif passive and target is None:
+            scope = Scope.passive_only()
+        else:
+            scope = Scope.single_target(self._single_target(target))
         guard = self._guard_factory(scope, request.allow_intrusive)
         guard.check_tier(tool.spec.tier)
-        if request.target is not None:
-            guard.check_target(request.target)
+        if target is not None:
+            guard.check_target(target)
         if (request.findings is not None or request.findings_run_id is not None) and not tool.spec.consumes_findings:
             raise ApiError(422, "validation_error", f"tool {request.tool!r} does not take findings")
         findings_input = await self._findings_input(request)

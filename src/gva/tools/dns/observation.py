@@ -64,6 +64,13 @@ class DnsObservation(BaseModel):
     def status_of(self, rtype: str) -> str:
         return self.statuses.get(rtype, "ok" if self.of(rtype) else "noanswer")
 
+    def nonexistent(self) -> bool:
+        """True when the apex answered NXDOMAIN for A, NS and SOA alike: the domain does not exist.
+
+        A missing SPF, DMARC, CAA or DNSSEC record on a name that does not exist is not a finding.
+        """
+        return all(self.statuses.get(rtype) == "nxdomain" for rtype in ("A", "NS", "SOA"))
+
     def untrusted(self) -> dict[str, str]:
         """Raw attacker-controlled text, keyed by the id of the fact that carries it."""
         spans: dict[str, str] = {}

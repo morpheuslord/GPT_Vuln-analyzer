@@ -51,6 +51,11 @@ class TokenInput(BaseModel):
     token: SecretStr = Field(json_schema_extra={"primary": True})
 
 
+class ListInput(BaseModel):
+    targets: list[str] = Field(json_schema_extra={"primary": True})
+    extra: list[str] | None = None
+
+
 def make_finding(subject: str = "a.test", title: str = "Open thing", severity: Severity = Severity.HIGH) -> Finding:
     return Finding(
         fingerprint=Finding.make_fingerprint("echo", subject, title),
@@ -101,6 +106,8 @@ class FakeRegistry:
             "localfile": FakeTool("localfile", SafetyTier.PASSIVE, FileInput),
             "token": FakeTool("token", SafetyTier.PASSIVE, TokenInput),
             "activefile": FakeTool("activefile", SafetyTier.SAFE_ACTIVE, FileInput),
+            "multi": FakeTool("multi", SafetyTier.PASSIVE, ListInput),
+            "probe": FakeTool("probe", SafetyTier.SAFE_ACTIVE, EchoInput),
         }
         self.broken = {"brokentool": "No module named 'nope'"}
 
@@ -291,6 +298,49 @@ def test_scan_passes_inputs_providers_and_mode(env: SimpleNamespace) -> None:
     assert call["llm_mode"].value == "off"
 
 
+def test_scan_list_primary_takes_a_single_target(env: SimpleNamespace) -> None:
+    """A list-typed primary input (geo's targets) accepts --target as a one-item list."""
+    result = invoke("scan", "multi", "--target", "a.test")
+    assert result.exit_code == 0, result.output
+    assert env.runner.calls[0]["inputs"] == {"targets": ["a.test"]}
+
+
+def test_scan_list_inputs_split_on_commas_or_read_json(env: SimpleNamespace) -> None:
+    result = invoke("scan", "multi", "-i", "targets=a.test", "-i", 'extra=["x", "y"]')
+    assert result.exit_code == 0, result.output
+    assert env.runner.calls[0]["inputs"] == {"targets": ["a.test"], "extra": ["x", "y"]}
+    result = invoke("scan", "multi", "-i", "targets=a.test", "-i", "extra=x, y,")
+    assert env.runner.calls[1]["inputs"]["extra"] == ["x", "y"]
+
+
+def test_scan_list_input_bad_json_usage_error(env: SimpleNamespace) -> None:
+    result = invoke("scan", "multi", "-i", "targets=[oops")
+    assert result.exit_code == 2
+    assert not env.runner.calls
+
+
+def test_scan_passive_tool_takes_a_file_path_target(env: SimpleNamespace) -> None:
+    """A passive tool's --target may be a file (logs, pcap, hashes); it is not scope-checked."""
+    log_file = env.tmp / "auth.log"
+    log_file.write_text("x\n")
+    result = invoke("scan", "echo", "--target", str(log_file))
+    assert result.exit_code == 0, result.output
+    assert env.runner.calls[0]["inputs"] == {"host": str(log_file)}
+
+
+def test_scan_passive_tool_takes_a_token_target(env: SimpleNamespace) -> None:
+    """A JWT is not a host; a passive tool gets it without a scope check."""
+    token = "eyJhbGciOiJub25lIn0." + "a" * 80 + "."
+    result = invoke("scan", "echo", "--target", token)
+    assert result.exit_code == 0, result.output
+
+
+def test_scan_several_targets_need_a_scope_file(env: SimpleNamespace) -> None:
+    result = invoke("scan", "multi", "--target", "a.test,b.test")
+    assert result.exit_code == 2
+    assert not env.runner.calls
+
+
 def test_scan_fail_on_returns_findings_code(env: SimpleNamespace) -> None:
     result = invoke("scan", "echo", "--target", "a.test", "--fail-on", "high")
     assert result.exit_code == 1
@@ -477,7 +527,8 @@ def test_empty_result_still_ok(env: SimpleNamespace) -> None:
 
 
 def test_absurd_target_is_scope_error_not_crash(env: SimpleNamespace) -> None:
-    result = invoke("scan", "echo", "--target", "a.test\x00" + "A" * 10_000, "--scope", str(_scope(env, ["a.test"])))
+    # An active tool's target is always scope-checked; a passive tool's junk goes to input validation.
+    result = invoke("scan", "probe", "--target", "a.test\x00" + "A" * 10_000, "--scope", str(_scope(env, ["a.test"])))
     assert result.exit_code == 2
 
 

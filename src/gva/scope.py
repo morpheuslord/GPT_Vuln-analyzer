@@ -299,6 +299,24 @@ class Target(BaseModel):
             raise ScopeViolation(f"target {text[:60]!r} is not a valid IP, CIDR, domain or URL: {exc}") from exc
 
     @classmethod
+    def is_network_target(cls, raw: str) -> bool:
+        """True when ``raw`` parses as an IP, CIDR, domain or URL and is not an existing file.
+
+        A passive tool's primary input may be a file path or a token (a JWT); such a value
+        contacts nothing, so callers do not check it against scope.
+        """
+        try:
+            if Path(raw).exists():
+                return False
+        except (OSError, ValueError):
+            pass
+        try:
+            cls.parse(raw)
+        except ScopeViolation:
+            return False
+        return True
+
+    @classmethod
     def _parse_url(cls, text: str) -> Target:
         parts = urlsplit(text)
         scheme = parts.scheme.lower()

@@ -14,12 +14,14 @@ Owned by Foundation Task 12.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import sys
+import types
 from datetime import UTC, datetime
 from importlib.metadata import entry_points
 from pathlib import Path, PurePath
-from typing import Annotated, Any, get_args
+from typing import Annotated, Any, Union, get_args, get_origin
 
 import typer
 from pydantic import BaseModel, SecretStr, ValidationError
@@ -36,7 +38,7 @@ from gva.interfaces.cli.console import Console
 from gva.interfaces.cli.coverage import CoverageOption, CoveragePrinter
 from gva.interfaces.cli.progress import ProgressOption, ProgressPrinter, VerboseOption
 from gva.report import get_writer
-from gva.scope import SafetyTier, Scope, ScopeGuard
+from gva.scope import SafetyTier, Scope, ScopeGuard, Target
 from gva.settings import LLMMode, ProgressMode, Settings, load_settings
 from gva.store.findings_db import FindingsDB
 
@@ -192,22 +194,90 @@ class ScanRun:
             if "cves" in self.inputs:
                 raise ConfigError("--cve and --target or --input cves=... both set 'cves'")
             self.inputs["cves"] = [part.strip() for value in cves for part in value.split(",") if part.strip()]
+        self.inputs = self._coerce_lists(spec.input_model, self.inputs)
         for fmt in formats:
             get_writer(fmt)
         if fail_on is not None:
             self.threshold = _parse_severity(fail_on)
-        # A passive tool whose primary input is a local file or a secret (a capture, a log folder, a token)
-        # takes --target as that input, not as a network target: it needs no scope and must not be echoed.
-        local = target is not None and self._local_primary(spec)
+        targets = self._split_target(target)
+        if (
+            targets
+            and spec.tier is SafetyTier.PASSIVE
+            and (self._local_primary(spec) or not all(Target.is_network_target(one) for one in targets))
+        ):
+            # A passive tool's primary input may be a file or a token rather than a host; such a
+            # value contacts nothing, needs no scope and must not be echoed in a scope error.
+            targets = []
         if scope is not None:
             chosen = Scope.from_file(scope)
-        elif target is not None and not local:
-            chosen = Scope.single_target(target)
+        elif len(targets) > 1:
+            raise ConfigError("several comma-separated targets need a --scope file that allows them")
+        elif targets:
+            chosen = Scope.single_target(targets[0])
         else:
             chosen = Scope.passive_only()
         self.guard = ScopeGuard(chosen, allow_intrusive_flag=allow_intrusive)
-        if target is not None and not local:
-            self.guard.check_target(target)
+        for one in targets:
+            self.guard.check_target(one)
+
+    @staticmethod
+    def _is_list_field(annotation: Any) -> bool:
+        """True for ``list[...]`` fields, also when optional (``list[str] | None``)."""
+        if get_origin(annotation) is list:
+            return True
+        if get_origin(annotation) in (Union, types.UnionType):
+            return any(get_origin(arg) is list for arg in get_args(annotation))
+        return False
+
+    def _split_target(self, target: str | None) -> list[str]:
+        """The target(s) to check against scope: a list-typed primary field takes comma-separated values."""
+        if target is None:
+            return []
+        spec = registry.get(self.tool_name).spec
+        name = self._primary_name(spec.input_model)
+        value = self.inputs.get(name) if name is not None else None
+        if isinstance(value, list) and all(isinstance(item, str) for item in value):
+            return list(value)
+        return [target]
+
+    @staticmethod
+    def _primary_name(model: type[BaseModel]) -> str | None:
+        for name, field in model.model_fields.items():
+            extra = field.json_schema_extra
+            if isinstance(extra, dict) and extra.get("primary"):
+                return name
+        return None
+
+    @classmethod
+    def _coerce_lists(cls, model: type[BaseModel], inputs: dict[str, Any]) -> dict[str, Any]:
+        """Turn a text value for a list field into a list.
+
+        ``KEY=[...]`` is read as JSON; anything else is split on commas, so
+        ``--target 192.0.2.1,192.0.2.2`` or ``-i paths=a.conf,b.conf`` work for list inputs.
+        """
+        try:
+            model.model_validate(inputs)
+            return inputs
+        except ValidationError as exc:
+            # Only fields the model itself refused as "not a list"; a field with its own
+            # splitting validator (config's ``paths`` takes ``a:b``) is left alone.
+            refused = {err["loc"][0] for err in exc.errors() if err["type"] == "list_type" and len(err["loc"]) == 1}
+        coerced = dict(inputs)
+        for name, value in inputs.items():
+            field = model.model_fields.get(name)
+            if name not in refused or field is None or not isinstance(value, str):
+                continue
+            if not cls._is_list_field(field.annotation):
+                continue
+            text = value.strip()
+            if text.startswith("["):
+                try:
+                    coerced[name] = json.loads(text)
+                except ValueError:
+                    raise ConfigError(f"--input {name}=... starts with '[' but is not a JSON list") from None
+                continue
+            coerced[name] = [part.strip() for part in text.split(",") if part.strip()]
+        return coerced
 
     @staticmethod
     def _parse_pairs(pairs: list[str]) -> dict[str, Any]:
