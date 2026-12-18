@@ -39,7 +39,7 @@ async def test_collect_size_cap(tmp_path, monkeypatch):
 async def test_unknown_format_error_names_the_file(tmp_path):
     odd = tmp_path / "mystery.txt"
     odd.write_text("hello\x00world")
-    with pytest.raises(ConfigError, match="mystery.txt"):
+    with pytest.raises(ConfigError, match=r"mystery\.txt"):
         await run(odd)
 
 

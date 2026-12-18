@@ -12,7 +12,7 @@ import re
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Iterator
 from datetime import datetime
-from typing import Any
+from typing import Any, ClassVar
 
 from gva.tools.logs.records import FieldValue, LogRecord
 
@@ -126,14 +126,21 @@ class SyslogParser(LogParser):
             ts = None
         fields = {"pri": self.as_int(pri), "pid": self.as_int(pid)}
         return LogRecord(
-            line_no=line_no, source_file=source, kind="syslog", ts=ts, host=host, program=prog, message=msg, fields=fields
-        )  # fmt: skip
+            line_no=line_no,
+            source_file=source,
+            kind="syslog",
+            ts=ts,
+            host=host,
+            program=prog,
+            message=msg,
+            fields=fields,
+        )
 
 
 class ZeekParser(LogParser):
     """Zeek logs, either tab-separated with a ``#fields`` header or one JSON object per line."""
 
-    UNSET = {"-", "(empty)", ""}
+    UNSET: ClassVar[set[str]] = {"-", "(empty)", ""}
 
     def __init__(self) -> None:
         self.columns: list[str] = []

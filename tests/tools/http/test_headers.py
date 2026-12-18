@@ -71,11 +71,21 @@ def test_other_content_type_is_info_only() -> None:
 
 @pytest.mark.parametrize(
     ("value", "rule"),
-    [("max-age=abc", "HTTP-HSTS-INVALID"), ("includeSubDomains", "HTTP-HSTS-INVALID"), ("max-age=100", "HTTP-HSTS-WEAK"),
-     ("max-age=15552000", None), ("max-age=15551999", "HTTP-HSTS-WEAK"), ("max-age=20000000; preload", "HTTP-HSTS-PRELOAD-INVALID"),
-     ("max-age=31536000; includeSubDomains; preload", None), ("max-age=-5", "HTTP-HSTS-INVALID"), ("", "HTTP-HSTS-INVALID"),
-     ("max-age=" + "9" * 40, "HTTP-HSTS-INVALID"), ("MAX-AGE=31536000", None), ('max-age="31536000"', None)],
-)  # fmt: skip
+    [
+        ("max-age=abc", "HTTP-HSTS-INVALID"),
+        ("includeSubDomains", "HTTP-HSTS-INVALID"),
+        ("max-age=100", "HTTP-HSTS-WEAK"),
+        ("max-age=15552000", None),
+        ("max-age=15551999", "HTTP-HSTS-WEAK"),
+        ("max-age=20000000; preload", "HTTP-HSTS-PRELOAD-INVALID"),
+        ("max-age=31536000; includeSubDomains; preload", None),
+        ("max-age=-5", "HTTP-HSTS-INVALID"),
+        ("", "HTTP-HSTS-INVALID"),
+        ("max-age=" + "9" * 40, "HTTP-HSTS-INVALID"),
+        ("MAX-AGE=31536000", None),
+        ('max-age="31536000"', None),
+    ],
+)
 def test_hsts_values(value: str, rule: str | None) -> None:
     report, _ = audit(resp({**FULL, "strict-transport-security": value}))
     found = {r for r in ids(report) if r.startswith("HTTP-HSTS")}
@@ -158,8 +168,15 @@ def test_hostile_header_values_and_sizes() -> None:
 
 
 def test_every_remediation_passes_deny_list() -> None:
-    bad = {"content-type": "text/html", "x-xss-protection": "1", "expect-ct": "x", "public-key-pins": "x", "server": "nginx/1.1",
-           "referrer-policy": "unsafe-url", "strict-transport-security": "max-age=1; preload"}  # fmt: skip
+    bad = {
+        "content-type": "text/html",
+        "x-xss-protection": "1",
+        "expect-ct": "x",
+        "public-key-pins": "x",
+        "server": "nginx/1.1",
+        "referrer-policy": "unsafe-url",
+        "strict-transport-security": "max-age=1; preload",
+    }
     report, _ = audit(resp(bad, cookies=["a=1"]), set())
     for finding in report.findings:
         assert not FakeStandards().deprecated_advice(f"{finding.title} {finding.description} {finding.remediation}")
@@ -193,10 +210,17 @@ def test_secure_flag_not_expected_over_http() -> None:
 
 @pytest.mark.parametrize(
     ("line", "flagged"),
-    [("__Host-a=1; Secure; Path=/; HttpOnly; SameSite=Lax", False), ("__Host-a=1; Secure; Path=/x", True),
-     ("__Host-a=1; Secure; Path=/; Domain=example.com", True), ("__Host-a=1; Path=/", True),
-     ("__Secure-a=1; Secure", False), ("__Secure-a=1", True), ("__secure-a=1", True), ("__HOST-a=1; Secure; Path=/", False)],
-)  # fmt: skip
+    [
+        ("__Host-a=1; Secure; Path=/; HttpOnly; SameSite=Lax", False),
+        ("__Host-a=1; Secure; Path=/x", True),
+        ("__Host-a=1; Secure; Path=/; Domain=example.com", True),
+        ("__Host-a=1; Path=/", True),
+        ("__Secure-a=1; Secure", False),
+        ("__Secure-a=1", True),
+        ("__secure-a=1", True),
+        ("__HOST-a=1; Secure; Path=/", False),
+    ],
+)
 def test_prefix_rules(line: str, flagged: bool) -> None:
     assert ("HTTP-COOKIE-PREFIX" in {f.rule_id for f in cookies(line).findings}) is flagged
 

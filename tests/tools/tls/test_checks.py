@@ -18,10 +18,17 @@ HOST = "example.com"
 
 def cert(**kw: object) -> CertInfo:
     base: dict[str, object] = dict(
-        subject_cn=HOST, sans=[HOST, "www.example.com"], issuer="CN=Test CA", not_before=NOW - timedelta(days=30),
-        not_after=NOW + timedelta(days=60), key_type="RSA", key_bits=2048, sig_alg="sha256WithRSAEncryption",
-        chain_trusted=True, hostname_match=None,
-    )  # fmt: skip
+        subject_cn=HOST,
+        sans=[HOST, "www.example.com"],
+        issuer="CN=Test CA",
+        not_before=NOW - timedelta(days=30),
+        not_after=NOW + timedelta(days=60),
+        key_type="RSA",
+        key_bits=2048,
+        sig_alg="sha256WithRSAEncryption",
+        chain_trusted=True,
+        hostname_match=None,
+    )
     base.update(kw)
     return CertInfo(**base)  # type: ignore[arg-type]
 
@@ -29,14 +36,24 @@ def cert(**kw: object) -> CertInfo:
 def good(**kw: object) -> TlsObservation:
     base: dict[str, object] = dict(
         engine="testssl",
-        protocols={"SSLv2": False, "SSLv3": False, "TLSv1.0": False, "TLSv1.1": False, "TLSv1.2": True, "TLSv1.3": True},
+        protocols={
+            "SSLv2": False,
+            "SSLv3": False,
+            "TLSv1.0": False,
+            "TLSv1.1": False,
+            "TLSv1.2": True,
+            "TLSv1.3": True,
+        },
         ciphers={
             "TLSv1.2": [CipherEntry(name="ECDHE-RSA-AES128-GCM-SHA256", bits=128, forward_secrecy=True)],
             "TLSv1.3": [CipherEntry(name="TLS_AES_128_GCM_SHA256", bits=128, forward_secrecy=True)],
         },
-        certificate=cert(), ocsp_stapling=True, hsts_max_age=63_072_000, hsts_include_subdomains=True,
+        certificate=cert(),
+        ocsp_stapling=True,
+        hsts_max_age=63_072_000,
+        hsts_include_subdomains=True,
         vulnerabilities={"HEARTBLEED": VulnResult(vulnerable=False)},
-    )  # fmt: skip
+    )
     base.update(kw)
     return TlsObservation(**base)  # type: ignore[arg-type]
 
@@ -59,9 +76,13 @@ def test_clean_server_has_no_findings_and_names_profile() -> None:
 
 @pytest.mark.parametrize(
     ("proto", "rule", "severity"),
-    [("SSLv2", "TLS-PROTO-SSL2", "CRITICAL"), ("SSLv3", "TLS-PROTO-SSL3", "HIGH"),
-     ("TLSv1.0", "TLS-PROTO-TLS10", "HIGH"), ("TLSv1.1", "TLS-PROTO-TLS11", "HIGH")],
-)  # fmt: skip
+    [
+        ("SSLv2", "TLS-PROTO-SSL2", "CRITICAL"),
+        ("SSLv3", "TLS-PROTO-SSL3", "HIGH"),
+        ("TLSv1.0", "TLS-PROTO-TLS10", "HIGH"),
+        ("TLSv1.1", "TLS-PROTO-TLS11", "HIGH"),
+    ],
+)
 def test_deprecated_protocols(proto: str, rule: str, severity: str) -> None:
     obs = good()
     obs.protocols[proto] = True
@@ -114,10 +135,15 @@ def test_server_order_not_enforced() -> None:
 
 @pytest.mark.parametrize(
     ("delta", "expected", "severity"),
-    [(timedelta(seconds=-1), "TLS-CERT-EXPIRED", "HIGH"), (timedelta(0), "TLS-CERT-EXPIRES-SOON", "HIGH"),
-     (timedelta(days=7), "TLS-CERT-EXPIRES-SOON", "HIGH"), (timedelta(days=7, seconds=1), "TLS-CERT-EXPIRES-SOON", "MEDIUM"),
-     (timedelta(days=30), "TLS-CERT-EXPIRES-SOON", "MEDIUM"), (timedelta(days=30, seconds=1), None, None)],
-)  # fmt: skip
+    [
+        (timedelta(seconds=-1), "TLS-CERT-EXPIRED", "HIGH"),
+        (timedelta(0), "TLS-CERT-EXPIRES-SOON", "HIGH"),
+        (timedelta(days=7), "TLS-CERT-EXPIRES-SOON", "HIGH"),
+        (timedelta(days=7, seconds=1), "TLS-CERT-EXPIRES-SOON", "MEDIUM"),
+        (timedelta(days=30), "TLS-CERT-EXPIRES-SOON", "MEDIUM"),
+        (timedelta(days=30, seconds=1), None, None),
+    ],
+)
 def test_expiry_boundaries(delta: timedelta, expected: str | None, severity: str | None) -> None:
     report = run(good(certificate=cert(not_after=NOW + delta, not_before=NOW + delta - timedelta(days=90))))
     found = [f for f in report.findings if f.rule_id.startswith(("TLS-CERT-EXP",))]
@@ -137,12 +163,22 @@ def test_leaf_lifetime(days: int, severity: str | None) -> None:
 
 @pytest.mark.parametrize(
     ("host", "names", "expected"),
-    [("example.com", ["example.com"], True), ("EXAMPLE.com.", ["example.com"], True), ("a.example.com", ["*.example.com"], True),
-     ("a.b.example.com", ["*.example.com"], False), ("example.com", ["*.example.com"], False),
-     ("evil.com", ["*.com"], False), ("a.com", ["*.com"], False), ("a.example.com", ["*.*.com"], False),
-     ("xn--bcher-kva.example", ["xn--bcher-kva.example"], True), ("127.0.0.1", ["127.0.0.1"], True),
-     ("127.0.0.1", ["example.com"], False), ("example.com", [], False), ("sub.example.com", ["a*.example.com"], False)],
-)  # fmt: skip
+    [
+        ("example.com", ["example.com"], True),
+        ("EXAMPLE.com.", ["example.com"], True),
+        ("a.example.com", ["*.example.com"], True),
+        ("a.b.example.com", ["*.example.com"], False),
+        ("example.com", ["*.example.com"], False),
+        ("evil.com", ["*.com"], False),
+        ("a.com", ["*.com"], False),
+        ("a.example.com", ["*.*.com"], False),
+        ("xn--bcher-kva.example", ["xn--bcher-kva.example"], True),
+        ("127.0.0.1", ["127.0.0.1"], True),
+        ("127.0.0.1", ["example.com"], False),
+        ("example.com", [], False),
+        ("sub.example.com", ["a*.example.com"], False),
+    ],
+)
 def test_hostname_matching(host: str, names: list[str], expected: bool) -> None:
     assert TlsChecker.matches_host(host, cert(subject_cn=None, sans=names)) is expected
 
@@ -179,8 +215,17 @@ def test_key_size(kind: str, bits: int, flagged: bool) -> None:
     assert ("TLS-CERT-KEY" in ids(run(good(certificate=cert(key_type=kind, key_bits=bits))))) is flagged
 
 
-@pytest.mark.parametrize(("sig", "flagged"), [("sha1WithRSAEncryption", True), ("SHA1 with RSA", True), ("md5WithRSA", True),
-                                              ("sha256WithRSAEncryption", False), (None, False), ("ecdsa-with-SHA384", False)])  # fmt: skip
+@pytest.mark.parametrize(
+    ("sig", "flagged"),
+    [
+        ("sha1WithRSAEncryption", True),
+        ("SHA1 with RSA", True),
+        ("md5WithRSA", True),
+        ("sha256WithRSAEncryption", False),
+        (None, False),
+        ("ecdsa-with-SHA384", False),
+    ],
+)
 def test_signature_algorithm(sig: str | None, flagged: bool) -> None:
     assert ("TLS-CERT-SIG" in ids(run(good(certificate=cert(sig_alg=sig))))) is flagged
 
@@ -242,11 +287,19 @@ def test_remediation_text_passes_deny_list() -> None:
     obs = good(
         protocols={"SSLv2": True, "SSLv3": True, "TLSv1.0": True, "TLSv1.1": True, "TLSv1.2": True, "TLSv1.3": False},
         ciphers={"TLSv1.2": [CipherEntry(name="RC4-SHA", forward_secrecy=False), CipherEntry(name="DES-CBC3-SHA")]},
-        certificate=cert(key_bits=1024, sig_alg="sha1WithRSA", chain_trusted=False, sans=["z.test"], subject_cn="z.test",
-                         not_after=NOW - timedelta(days=1)),
-        ocsp_stapling=False, hsts_max_age=0, server_cipher_order=False,
+        certificate=cert(
+            key_bits=1024,
+            sig_alg="sha1WithRSA",
+            chain_trusted=False,
+            sans=["z.test"],
+            subject_cn="z.test",
+            not_after=NOW - timedelta(days=1),
+        ),
+        ocsp_stapling=False,
+        hsts_max_age=0,
+        server_cipher_order=False,
         vulnerabilities={n: VulnResult(vulnerable=True) for n in ("HEARTBLEED", "ROBOT", "BEAST")},
-    )  # fmt: skip
+    )
     standards = FakeStandards()
     for modern in ("modern", "intermediate", "old"):
         for finding in run(obs, modern).findings:

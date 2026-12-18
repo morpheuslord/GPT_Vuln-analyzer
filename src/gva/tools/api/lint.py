@@ -196,18 +196,18 @@ class SpecLinter:
                     "CWE-287",
                 )
             )
-        if op.method == "GET" and op.object_param is None and self._returns_array(op):
-            if not ({p.name.lower() for p in op.query_params} & PAGING_PARAMS):
-                hits.append(
-                    self._hit(
-                        "GVA-API-LINT-008",
-                        op,
-                        "List operation has no limit parameter",
-                        Severity.LOW,
-                        "API4:2023",
-                        "CWE-770",
-                    )
+        paged = bool({p.name.lower() for p in op.query_params} & PAGING_PARAMS)
+        if op.method == "GET" and op.object_param is None and self._returns_array(op) and not paged:
+            hits.append(
+                self._hit(
+                    "GVA-API-LINT-008",
+                    op,
+                    "List operation has no limit parameter",
+                    Severity.LOW,
+                    "API4:2023",
+                    "CWE-770",
                 )
+            )
         return hits
 
     @staticmethod

@@ -116,7 +116,7 @@ class TemplateMiner:
 
     @staticmethod
     def template_id(pattern: str) -> str:
-        return hashlib.sha1(pattern.encode()).hexdigest()[:10]
+        return hashlib.sha1(pattern.encode(), usedforsecurity=False).hexdigest()[:10]
 
     def templates(self) -> list[Template]:
         """Finished templates in cluster-index order. Ids come from the final pattern, so they are stable."""

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from pydantic import BaseModel, ConfigDict
 
 from gva.errors import ConfigError
@@ -93,7 +95,7 @@ class MozillaProfile(BaseModel):
 class ProfileCatalog:
     """Looks profiles up by name. An unknown name is a configuration error, never a silent default."""
 
-    _PROFILES = {
+    _PROFILES: ClassVar[dict[str, MozillaProfile]] = {
         "modern": MozillaProfile(
             name="modern", version=GUIDELINE_VERSION, protocols=frozenset({"TLSv1.3"}), tls12_ciphers=(),
             tls13_ciphers=TLS13_SUITES, min_rsa_bits=2048, min_ec_bits=256, dh_min_bits=None, cert_max_days=90,

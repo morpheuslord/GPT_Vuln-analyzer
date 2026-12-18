@@ -6,7 +6,7 @@ import ipaddress
 import re
 import shlex
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, ClassVar
 
 from gva.tools.config_audit.model import MAX_RULE_TEXT, FirewallPolicy, FwRule
 from gva.tools.config_audit.spaces import UNIVERSE, Box, IntervalSet
@@ -152,8 +152,8 @@ class IptablesParser(RuleParser):
 
     # Modules whose options are fully modelled; anything else makes the rule opaque.
     KNOWN_MODULES = frozenset({"tcp", "udp", "multiport", "state", "conntrack", "comment"})
-    TERMINAL = {"ACCEPT": "accept", "DROP": "drop", "REJECT": "reject"}
-    OPTION_DIMS = {
+    TERMINAL: ClassVar[dict[str, str]] = {"ACCEPT": "accept", "DROP": "drop", "REJECT": "reject"}
+    OPTION_DIMS: ClassVar[dict[str, str]] = {
         "-s": "src", "--source": "src", "--src": "src",
         "-d": "dst", "--destination": "dst", "--dst": "dst",
         "-p": "proto", "--protocol": "proto",
@@ -274,7 +274,7 @@ class NftablesParser(RuleParser):
     """Reads ``nft list ruleset`` output (and hand-written nftables files)."""
 
     TOKEN = re.compile(r'"[^"]*"|\n|[{};]|[^\s{};"]+')
-    VERDICTS = {"accept": "accept", "drop": "drop", "reject": "reject", "return": "return"}
+    VERDICTS: ClassVar[dict[str, str]] = {"accept": "accept", "drop": "drop", "reject": "reject", "return": "return"}
     OPERATORS = frozenset({"==", "!=", "eq", "ne"})
     L4 = frozenset({"tcp", "udp", "sctp", "udplite"})
 

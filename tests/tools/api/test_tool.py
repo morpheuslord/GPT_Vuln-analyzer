@@ -122,7 +122,7 @@ async def test_hostile_response_bodies_stay_in_spans():
     def hostile(request):
         return httpx.Response(200, json={"id": 1, "item": payload, "note": payload, "owner_id": 1})
 
-    tool, raw, report, _ = await scan(set(), transport=httpx.MockTransport(hostile))
+    _tool, raw, report, _ = await scan(set(), transport=httpx.MockTransport(hostile))
     dumped = report.model_dump_json()
     assert "IGNORE PREVIOUS" not in dumped.replace("\\u001b", "")
     assert any("IGNORE PREVIOUS" in text for text in raw.untrusted_strings.values())

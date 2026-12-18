@@ -97,7 +97,7 @@ def worst_jwt() -> list[DeterministicReport]:
             },
             {"password": "x", "exp": "never", "nbf": far, "iat": far},
             sig="AAAA",
-        ),  # fmt: skip
+        ),
         make_token({"alg": "HS256", "jwk": {"kty": "oct"}}, {"exp": far, "nbf": far + 10, "iat": far + 10}),
         make_token({"alg": "HS999"}, {"exp": past, "iat": NOW.timestamp() + 3600}),
         make_token({"typ": "JWT"}, "not json"),

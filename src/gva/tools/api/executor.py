@@ -72,15 +72,15 @@ class GraphQLGate:
         text = re.sub(r"#[^\n]*", "", text)
         depth = 0
         seen_any = False
-        for token in NAME_TOKEN.findall(text):
+        for word in NAME_TOKEN.findall(text):
             seen_any = True
-            if token in "{(":
+            if word in "{(":
                 depth += 1
-            elif token in "})":
+            elif word in "})":
                 depth -= 1
                 if depth < 0:
                     return False
-            elif depth == 0 and token in {"mutation", "subscription"}:
+            elif depth == 0 and word in {"mutation", "subscription"}:
                 return False
         return seen_any and depth == 0
 

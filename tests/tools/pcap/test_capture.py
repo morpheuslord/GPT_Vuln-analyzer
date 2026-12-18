@@ -130,7 +130,7 @@ def test_global_header_only_is_valid_and_empty(tmp_path: Path) -> None:
 
 def test_cut_off_capture_keeps_what_was_read(tmp_path: Path) -> None:
     b = PcapBuilder()
-    for i in range(10):
+    for _i in range(10):
         b.udp("10.0.0.1", "10.0.0.2", 1, 2, b"abcdef" * 5)
     p = b.write(tmp_path / "t.pcap")
     p.write_bytes(p.read_bytes()[:-20])

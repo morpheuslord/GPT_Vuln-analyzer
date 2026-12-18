@@ -1,3 +1,4 @@
+import contextlib
 import json
 from pathlib import Path
 
@@ -157,10 +158,8 @@ TREES = st.recursive(
 
 @given(st.dictionaries(st.text(max_size=8), TREES, max_size=6))
 def test_property_parse_never_crashes(data):
-    try:
+    with contextlib.suppress(ConfigError):
         SpecParser().parse_text(json.dumps(data), "p")
-    except ConfigError:
-        pass
 
 
 def test_ref_expansion_bomb_rejected():
@@ -212,10 +211,8 @@ def test_self_referencing_yaml_rejected():
     ],
 )
 def test_wrongly_typed_fields_never_crash(doc):
-    try:
+    with contextlib.suppress(ConfigError):
         parse(json.dumps(doc))
-    except ConfigError:
-        pass
 
 
 @pytest.mark.parametrize(
@@ -228,7 +225,5 @@ def test_wrongly_typed_fields_never_crash(doc):
     ],
 )
 def test_hostile_introspection_never_crashes(data):
-    try:
+    with contextlib.suppress(ConfigError):
         parse(json.dumps(data))
-    except ConfigError:
-        pass

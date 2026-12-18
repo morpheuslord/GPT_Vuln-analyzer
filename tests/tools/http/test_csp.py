@@ -12,8 +12,13 @@ from tests.tools.fakes import FakeStandards
 GOOD_NONCE = "a" * 22
 
 
-def analyse(*policies: str, report_only: list[str] | None = None, other: set[str] | None = None, hosts: bool = True,
-            html: bool = True) -> tuple[DeterministicReport, CspAnalyser]:  # fmt: skip
+def analyse(
+    *policies: str,
+    report_only: list[str] | None = None,
+    other: set[str] | None = None,
+    hosts: bool = True,
+    html: bool = True,
+) -> tuple[DeterministicReport, CspAnalyser]:
     out = ReportBuilder("http", "x", "test")
     analyser = CspAnalyser(out, JsonpCatalog(), hosts)
     analyser.analyse(list(policies), report_only or [], other, html)
@@ -70,8 +75,19 @@ def test_missing_object_src_and_base_uri() -> None:
     assert "HTTP-CSP-MISSING-OBJECT-SRC" not in ids(analyse("default-src 'self'")[0])
 
 
-@pytest.mark.parametrize("host", ["ajax.googleapis.com", "https://ajax.googleapis.com", "*.googleapis.com", "cdn.jsdelivr.net",
-                                  "https://d111.cloudfront.net", "*.cloudfront.net", "unpkg.com", "evil.github.io"])  # fmt: skip
+@pytest.mark.parametrize(
+    "host",
+    [
+        "ajax.googleapis.com",
+        "https://ajax.googleapis.com",
+        "*.googleapis.com",
+        "cdn.jsdelivr.net",
+        "https://d111.cloudfront.net",
+        "*.cloudfront.net",
+        "unpkg.com",
+        "evil.github.io",
+    ],
+)
 def test_bypass_hosts_flagged(host: str) -> None:
     report, _ = analyse(f"script-src 'self' {host}; object-src 'none'; base-uri 'none'")
     assert ids(report) & {"HTTP-CSP-JSONP-BYPASS", "HTTP-CSP-CDN-BYPASS"}

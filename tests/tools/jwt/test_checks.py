@@ -124,11 +124,21 @@ def jwe(p2c: Any, salt: bool = True) -> DeterministicReport:
 
 @pytest.mark.parametrize(
     ("p2c", "rule", "severity"),
-    [(600_000, None, None), (600_001, "JWT-P2C-HIGH", "HIGH"), (1_000_000, "JWT-P2C-HIGH", "HIGH"),
-     (1_000_001, "JWT-P2C-HIGH", "CRITICAL"), (999, "JWT-P2C-LOW", "MEDIUM"), (1000, None, None),
-     (0, "JWT-P2C-INVALID", "MEDIUM"), (-5, "JWT-P2C-INVALID", "MEDIUM"), ("1000", "JWT-P2C-INVALID", "MEDIUM"),
-     (True, "JWT-P2C-INVALID", "MEDIUM"), (2**31 + 1, "JWT-P2C-INVALID", "MEDIUM"), (None, "JWT-P2C-INVALID", "MEDIUM")],
-)  # fmt: skip
+    [
+        (600_000, None, None),
+        (600_001, "JWT-P2C-HIGH", "HIGH"),
+        (1_000_000, "JWT-P2C-HIGH", "HIGH"),
+        (1_000_001, "JWT-P2C-HIGH", "CRITICAL"),
+        (999, "JWT-P2C-LOW", "MEDIUM"),
+        (1000, None, None),
+        (0, "JWT-P2C-INVALID", "MEDIUM"),
+        (-5, "JWT-P2C-INVALID", "MEDIUM"),
+        ("1000", "JWT-P2C-INVALID", "MEDIUM"),
+        (True, "JWT-P2C-INVALID", "MEDIUM"),
+        (2**31 + 1, "JWT-P2C-INVALID", "MEDIUM"),
+        (None, "JWT-P2C-INVALID", "MEDIUM"),
+    ],
+)
 def test_p2c_bounds(p2c: Any, rule: str | None, severity: str | None) -> None:
     report = jwe(p2c)
     p2c_rules = {f.rule_id: f for f in report.findings if f.rule_id.startswith("JWT-P2C")}

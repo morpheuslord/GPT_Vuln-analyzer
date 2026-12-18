@@ -53,7 +53,7 @@ class LogsEvidenceBuilder:
                     subject="input",
                     value=f"{omitted} more groups or templates; call get_group or get_template_examples",
                     source="logs",
-                )  # fmt: skip
+                )
             )
         facts = [fact.model_copy(update={"subject": "input"}) for fact in facts]
         return DeterministicReport(tool=report.tool, subject=report.subject, facts=facts, findings=[])

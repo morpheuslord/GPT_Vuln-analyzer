@@ -124,5 +124,5 @@ async def test_malicious_gid_cannot_break_out_of_query():
             ]
         }
     )
-    _, skips, reqs, _ = await run(set(), inputs)
+    _, _skips, reqs, _ = await run(set(), inputs)
     assert not any("mutation" in (r.graphql_query or "") for r in reqs)

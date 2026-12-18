@@ -41,7 +41,7 @@ def test_requires_ownership_confirmation(tmp_path):
 def test_cracks_unsalted_md5_sha1_sha256(tmp_path):
     items = [
         pair(md5(b"charlie")),
-        pair(hashlib.sha1(b"alpha").hexdigest()),
+        pair(hashlib.sha1(b"alpha", usedforsecurity=False).hexdigest()),
         pair(hashlib.sha256(b"echo").hexdigest()),
     ]
     report = auditor(tmp_path).audit(items)
@@ -129,10 +129,10 @@ def test_pbkdf2_with_absurd_iterations_or_bad_base64_skipped(tmp_path):
 
 def test_ntlm_via_pwdump_hint(tmp_path):
     try:
-        hashlib.new("md4", b"")
+        hashlib.new("md4", b"", usedforsecurity=False)
     except ValueError:
         pytest.skip("OpenSSL without MD4")
-    digest = hashlib.new("md4", "charlie".encode("utf-16le")).hexdigest()
+    digest = hashlib.new("md4", "charlie".encode("utf-16le"), usedforsecurity=False).hexdigest()
     report = auditor(tmp_path).audit([pair(digest, hint="ntlm")])
     assert report.outcomes[0].guess_rank == 3
 

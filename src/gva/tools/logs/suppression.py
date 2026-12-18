@@ -7,6 +7,7 @@ import re
 import tomllib
 from datetime import date
 from pathlib import Path
+from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
@@ -39,7 +40,7 @@ class FalsePositiveList:
     """Loads the bundled rules plus an optional user file and matches groups against them."""
 
     DEFAULT = Path(__file__).parent / "data" / "known_fp.toml"
-    BANNED_REGEX = {"", ".*", ".+", "^.*$", "^.+$", "(?s).*"}
+    BANNED_REGEX: ClassVar[set[str]] = {"", ".*", ".+", "^.*$", "^.+$", "(?s).*"}
     MAX_REGEX_LEN = 200
     # A repeated group that itself repeats or branches, such as "(a+)+" or "(a|ab)*": the shapes
     # that make Python's backtracking engine take exponential time.
@@ -135,9 +136,7 @@ class FalsePositiveList:
             net = ipaddress.ip_network(rule.src_cidr, strict=False)
             if not g.src_ips or not all(self._in(ip, net) for ip in g.src_ips):
                 return False
-        if rule.program is not None and set(g.programs) != {rule.program}:
-            return False
-        return True
+        return rule.program is None or set(g.programs) == {rule.program}
 
     @staticmethod
     def _in(ip: str, net: ipaddress.IPv4Network | ipaddress.IPv6Network) -> bool:

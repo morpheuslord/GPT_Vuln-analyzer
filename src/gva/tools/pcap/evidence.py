@@ -76,9 +76,12 @@ class PcapEvidenceBuilder:
                     fact_id="pcap-conv-more",
                     kind="pcap.conversation_overflow",
                     subject="capture",
-                    value=f"{len(convs) - len(keep)} more conversations; call get_stream or get_packets with a conversation id",
+                    value=(
+                        f"{len(convs) - len(keep)} more conversations; "
+                        "call get_stream or get_packets with a conversation id"
+                    ),
                     source="pcap",
-                )  # fmt: skip
+                )
             )
         facts = [fact.model_copy(update={"subject": "capture"}) for fact in facts]
         return DeterministicReport(tool=report.tool, subject=report.subject, facts=facts, findings=[])

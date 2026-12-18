@@ -190,6 +190,6 @@ async def test_cookie_in_traffic_never_reaches_spans(tmp_path: Path) -> None:
         b"GET / HTTP/1.1\r\nCookie: session=abcSECRETdef\r\n\r\n",
         b"HTTP/1.1 200 OK\r\n\r\n",
     )
-    tool, raw = await run(b, tmp_path)
+    _tool, raw = await run(b, tmp_path)
     assert "abcSECRETdef" not in raw.model_dump_json()
     assert b"abcSECRETdef".hex() not in raw.model_dump_json()

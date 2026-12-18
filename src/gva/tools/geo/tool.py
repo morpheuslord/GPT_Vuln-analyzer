@@ -121,7 +121,7 @@ class GeoTool(Tool[GeoInputs]):
             entry["flags"] = special
             return entry
         results = await asyncio.gather(*(p.lookup(ip, client) for p in providers), return_exceptions=True)
-        for provider, result in zip(providers, results, strict=True):
+        for result in results:
             if isinstance(result, GeoReading):
                 entry["readings"].append(result.model_dump())
             elif isinstance(result, GeoSourceError):

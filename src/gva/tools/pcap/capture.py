@@ -16,7 +16,7 @@ import gzip
 import zlib
 from collections import Counter
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, Any, ClassVar, NoReturn
 
 from gva.errors import GVAError, ToolUnavailable
 from gva.tools.pcap.aggregates import CaptureAggregates, Conversation, DnsQueryStat, FanOut, PayloadSample
@@ -67,7 +67,6 @@ class CaptureStream:
             raise StreamStopped(self.problem)
         if size is None or size < 0 or size > self.MAX_SINGLE_READ:
             self._stop("a record claims an impossible length; the rest of the file was not read")
-        assert size is not None  # for type checkers; _stop raised otherwise
         if self.consumed + size > self.max_bytes:
             self.capped = True
             self._stop(f"max_bytes ({self.max_bytes}) reached; later packets are not counted")
@@ -81,7 +80,7 @@ class CaptureStream:
             self.problem = f"capture is cut off after {self.consumed} bytes; the last packet is partial"
         return data
 
-    def _stop(self, reason: str) -> None:
+    def _stop(self, reason: str) -> NoReturn:
         self.problem = reason
         raise StreamStopped(reason)
 
@@ -96,7 +95,7 @@ class CaptureStream:
 class CaptureReader:
     """Reads one capture file and returns its aggregates and a few payload slices."""
 
-    SERVICES = {
+    SERVICES: ClassVar[dict[int, str]] = {
         20: "ftp-data", 21: "ftp", 22: "ssh", 23: "telnet", 25: "smtp", 53: "dns", 80: "http", 110: "pop3",
         123: "ntp", 143: "imap", 161: "snmp", 443: "https", 445: "smb", 587: "smtp", 3306: "mysql", 3389: "rdp",
         5432: "postgres", 8080: "http-alt",
@@ -111,7 +110,8 @@ class CaptureReader:
     MAX_MACS_PER_IP = 16
     MAX_TRACKED_ADDRESSES = 1_000_000
     MAX_WARNINGS = 20
-    UNSPECIFIED = {"0.0.0.0", "::"}
+    # Compared against parsed addresses only; nothing ever binds to these.
+    UNSPECIFIED: ClassVar[frozenset[str]] = frozenset({"0.0.0.0", "::"})  # noqa: S104  (a lookup set, not a bind)
 
     def __init__(self, inputs: PcapInput) -> None:
         try:

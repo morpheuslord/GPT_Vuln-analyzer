@@ -65,7 +65,7 @@ class PcapChecks:
                 subject=subject,
                 fact_refs=refs,
                 rule_confidence=confidence,
-            )  # fmt: skip
+            )
         )
 
     def _describe(self, conv: Conversation) -> str:
@@ -133,8 +133,13 @@ class PcapChecks:
                 f"pcap-fanout-{n}", "pcap.fan_out", fan.src, {"src": fan.src, "hosts": fan.hosts, "ports": fan.ports}
             )
             self._finding(
-                "PCAP-SCAN-001", "One source contacted a very wide range of ports or hosts", Severity.MEDIUM, fan.src, [ref], 0.7,
-            )  # fmt: skip
+                "PCAP-SCAN-001",
+                "One source contacted a very wide range of ports or hosts",
+                Severity.MEDIUM,
+                fan.src,
+                [ref],
+                0.7,
+            )
 
     @staticmethod
     def _entropy(text: str) -> float:
@@ -166,13 +171,20 @@ class PcapChecks:
                 continue
             flagged += 1
             ref = self._fact(
-                f"pcap-dns-{flagged}", "pcap.dns_tunnel_candidate", base,
+                f"pcap-dns-{flagged}",
+                "pcap.dns_tunnel_candidate",
+                base,
                 {"base": base, "distinct_subdomains": len(set(firsts)), "longest_label": max(len(x) for x in firsts)},
-            )  # fmt: skip
+            )
             self._finding(
-                "PCAP-DNS-001", "DNS names look like tunnelling or data exfiltration", Severity.MEDIUM, base, [ref], 0.5,
+                "PCAP-DNS-001",
+                "DNS names look like tunnelling or data exfiltration",
+                Severity.MEDIUM,
+                base,
+                [ref],
+                0.5,
                 "Long or high-entropy subdomains under one parent domain.",
-            )  # fmt: skip
+            )
 
     def _conversations(self) -> None:
         flagged = {h.conv_id for h in self.hits if h.reportable}
