@@ -32,13 +32,13 @@ async def test_all_states_render_glyph_and_word_sorted_by_severity():
     app = make_app()
     async with app.run_test(size=(160, 40)) as pilot:
         await open_ledger(app, pilot, make_result(findings, hyps))
-        titles = [f.title for f in app.ledger.visible]
+        titles = [f.title for f in app.ledger.listed]
         assert titles[0] == "Agreed issue"  # critical first
         assert len(titles) == 5
         assert "Models found this" in titles and "Maybe an admin panel" not in titles
         seen = set()
-        for index in range(len(app.ledger.visible)):
-            app.ledger._show_statement(app.ledger.visible[index])
+        for index in range(len(app.ledger.listed)):
+            app.ledger._show_statement(app.ledger.listed[index])
             seen.add(app.ledger.statement_head_plain.split("\n")[1].split("  ")[0])
         assert {"◆ agree", "■ rules only", "◪ rules disputed", "◇ models only, supported", "⚑ conflict"} == seen
 
@@ -89,10 +89,10 @@ async def test_hypotheses_only_under_toggle_and_never_counted_as_findings():
         await open_ledger(app, pilot, make_result(findings, hyps))
         assert "5 of 5" in app.ledger.head_plain
         await pilot.press("h")
-        assert [f.title for f in app.ledger.visible] == ["Maybe an admin panel"]
+        assert [f.title for f in app.ledger.listed] == ["Maybe an admin panel"]
         assert "Hypotheses, not findings" in app.ledger.head_plain
         await pilot.press("h")
-        assert len(app.ledger.visible) == 5
+        assert len(app.ledger.listed) == 5
 
 
 async def test_state_filter_cycles_through_every_state_and_back():
@@ -107,7 +107,7 @@ async def test_state_filter_cycles_through_every_state_and_back():
         assert set(states) == set(ReconciliationState)
         await pilot.press("d")
         assert app.ledger.state_filter is None
-        assert len(app.ledger.visible) == 5
+        assert len(app.ledger.listed) == 5
 
 
 async def test_text_filter_and_no_match_empty_state():
@@ -120,10 +120,10 @@ async def test_text_filter_and_no_match_empty_state():
         assert box.has_class("-shown")
         box.value = "disputed"
         await pilot.pause()
-        assert [f.title for f in app.ledger.visible] == ["Disputed issue"]
+        assert [f.title for f in app.ledger.listed] == ["Disputed issue"]
         box.value = "zzz-nothing"
         await pilot.pause()
-        assert app.ledger.visible == []
+        assert app.ledger.listed == []
         assert "Nothing matches this filter" in app.ledger.head_plain
         assert "Select a finding" in app.ledger.statement_head_plain
         await pilot.press("escape")
@@ -193,9 +193,9 @@ async def test_thousands_of_findings_render():
     app = make_app()
     async with app.run_test(size=(160, 40)) as pilot:
         await open_ledger(app, pilot, make_result(many))
-        assert len(app.ledger.visible) == 5000
+        assert len(app.ledger.listed) == 5000
         assert "5000 of 5000" in app.ledger.head_plain
-        assert app.ledger.visible[0].severity == Severity.CRITICAL
+        assert app.ledger.listed[0].severity == Severity.CRITICAL
 
 
 async def test_keyboard_only_traversal():
@@ -210,7 +210,7 @@ async def test_keyboard_only_traversal():
         await pilot.press("down", "k")
         assert table.cursor_row == 1
         await pilot.pause()
-        assert app.ledger.statement_head_plain.startswith(app.ledger.visible[1].title)
+        assert app.ledger.statement_head_plain.startswith(app.ledger.listed[1].title)
 
 
 async def test_theme_toggle_redraws_ledger_without_losing_selection():
@@ -223,9 +223,9 @@ async def test_theme_toggle_redraws_ledger_without_losing_selection():
         await pilot.press("t")
         await pilot.pause()
         assert app.theme == "chalk"
-        assert len(app.ledger.visible) == 5
+        assert len(app.ledger.listed) == 5
         assert app.query_one("#ledger-table", DataTable).cursor_row == 1
-        assert app.ledger.statement_head_plain.startswith(app.ledger.visible[1].title)
+        assert app.ledger.statement_head_plain.startswith(app.ledger.listed[1].title)
 
 
 async def test_ledger_loads_after_a_real_run():
@@ -238,4 +238,4 @@ async def test_ledger_loads_after_a_real_run():
         await pilot.press("3")
         await pilot.pause()
         assert isinstance(app.ledger, LedgerView)
-        assert len(app.ledger.visible) == 5
+        assert len(app.ledger.listed) == 5

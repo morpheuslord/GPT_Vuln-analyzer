@@ -7,7 +7,7 @@ import uuid
 from collections.abc import Callable, Iterable
 from functools import partial
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from textual.app import App, ComposeResult, SystemCommand
 from textual.binding import Binding, BindingType
@@ -163,7 +163,7 @@ class GvaTuiApp(App[None]):
         self.action_pane("intel")
         self.query_one(IntelView).reload()
 
-    def get_system_commands(self, screen: Screen) -> Iterable[SystemCommand]:
+    def get_system_commands(self, screen: Screen[Any]) -> Iterable[SystemCommand]:
         """Textual's own palette entries, minus the ones GVA replaces, plus one per GVA action."""
         for command in super().get_system_commands(screen):
             if command.title not in self.HIDDEN_SYSTEM_COMMANDS:
@@ -224,7 +224,7 @@ class GvaTuiApp(App[None]):
                 }
             )
         self.run_state.apply(event)
-        self.progress.on_event(event)
+        self.progress.record(event)
 
     async def _execute(
         self, request: LaunchRequest, bus: EventBus, run_id: str, unsubscribe: Callable[[], None]
@@ -267,6 +267,6 @@ class GvaTuiApp(App[None]):
         return info is not None and info.mfa_field is not None
 
     def action_cancel_run(self) -> None:
-        if self.running:
-            assert self._worker is not None
+        # ``running`` already implies a worker; checking it again here also tells the type checker.
+        if self.running and self._worker is not None:
             self._worker.cancel()
