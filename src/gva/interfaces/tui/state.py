@@ -199,8 +199,11 @@ class RunState:
             self.dropped_notes += 1
 
     def _run_finished(self, event: RunEvent) -> None:
+        # A step's end only closes that step's tasks; only the run's own run_finished (no step
+        # ID) ends the run, as in the CLI and the API.
         if event.step_id is not None:
-            return  # only the run's own run_finished (no step ID) ends it, as in the CLI and the API
+            self._close_tasks(f"{event.step_id}/")
+            return
         self.finished = True
         code = event.data.get("exit_code")
         self.exit_code = code if isinstance(code, int) else None
@@ -208,8 +211,9 @@ class RunState:
             if status == CellStatus.RUNNING:
                 self.cells[key] = CellStatus.DONE
         # A task that never reported its end stopped with the run; do not leave its spinner going.
-        # A step's end only closes that step's tasks.
-        prefix = f"{event.step_id}/" if event.step_id is not None else ""
+        self._close_tasks("")
+
+    def _close_tasks(self, prefix: str) -> None:
         for task_key in [name for name in self.tasks if name.startswith(prefix)]:
             self.tasks[task_key].done = True
             self._retire(task_key)
