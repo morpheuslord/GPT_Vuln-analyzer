@@ -79,7 +79,7 @@ enabled_by_default = true
 | `folder.format` | Which loader reads it: `sigma`, `native`, `wazuh_xml`, `elastic_toml` or `modsecurity`. |
 | `folder.fieldmap` | Which field map the rules' fields go through. Defaults per format. |
 | `folder.include`, `exclude` | Globs inside the folder. |
-| `folder.logsource` | A logsource to use when the folder's rules do not carry one. |
+| `folder.logsource` | A logsource to use when the folder's rules do not carry one. Sigma rules get it before parsing; other formats get it after. |
 
 ## What `gva rules update` does
 

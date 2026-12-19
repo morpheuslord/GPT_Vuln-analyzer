@@ -68,6 +68,19 @@ class RuleFormat(StrEnum):
     MODSECURITY = "modsecurity"
 
 
+class LogSource(BaseModel):
+    """Sigma's log source triple. The field catalogue maps it onto GVA formats and a field map."""
+
+    model_config = ConfigDict(frozen=True)
+
+    product: str | None = None
+    service: str | None = None
+    category: str | None = None
+
+    def label(self) -> str:
+        return "/".join(part or "*" for part in (self.product, self.service, self.category))
+
+
 class Provenance(BaseModel):
     """Where a rule came from, so every match can name its author, source and licence."""
 
@@ -82,19 +95,8 @@ class Provenance(BaseModel):
     # Path of the rule file inside its source (or the local folder), for "gva rules show".
     path: str = ""
     format: RuleFormat
-
-
-class LogSource(BaseModel):
-    """Sigma's log source triple. The field catalogue maps it onto GVA formats and a field map."""
-
-    model_config = ConfigDict(frozen=True)
-
-    product: str | None = None
-    service: str | None = None
-    category: str | None = None
-
-    def label(self) -> str:
-        return "/".join(part or "*" for part in (self.product, self.service, self.category))
+    # The log source its folder gives to rules that carry none (read by the Sigma loader before parsing).
+    logsource: LogSource | None = None
 
 
 class CorrelationType(StrEnum):
@@ -260,7 +262,7 @@ class RuleSpec(BaseModel):
         return False
 
     def with_override(self, override: RuleOverride) -> RuleSpec:
-        """A copy with the user's level, bands, window or grouping applied. ``enabled`` is the caller's job."""
+        """A copy with the user's level, bands, window or grouping applied. On a correlation, ``level`` alone renames the top band. ``enabled`` is the caller's job."""
         changes: dict[str, Any] = {}
         if override.level is not None:
             changes["level"] = Severity.parse(override.level)
@@ -268,6 +270,14 @@ class RuleSpec(BaseModel):
             corr: dict[str, Any] = {}
             if override.bands is not None:
                 corr["bands"] = override.bands
+            elif override.level is not None:
+                # Hits take their severity from the band name, so the new level renames the top band
+                # (the one with the highest threshold); a lower band of the same name is replaced by it.
+                bands = self.correlation.bands
+                top = max(bands, key=lambda name: bands[name])
+                new = Severity.parse(override.level).name.lower()
+                corr["bands"] = {name: value for name, value in bands.items() if name not in (top, new)}
+                corr["bands"][new] = bands[top]
             if override.timespan_s is not None:
                 corr["timespan_s"] = override.timespan_s
             if override.group_by is not None:

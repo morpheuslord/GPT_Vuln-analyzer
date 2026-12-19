@@ -65,7 +65,7 @@ class SigmaLoader(RuleLoader):
 
         result = LoadResult()
         try:
-            documents = self._documents(text, where)
+            documents = self._documents(text, where, provenance)
             # pySigma insists on UUID ids; real-world rules use all sorts, so it only ever sees UUIDs.
             original_ids = self._uuid_ids(documents)
             collection = SigmaCollection.from_dicts(documents, collect_errors=True)
@@ -112,11 +112,20 @@ class SigmaLoader(RuleLoader):
         result.rules.extend(spec for rule, _, _, spec in loaded if id(rule) not in folded)
         return result
 
-    def _documents(self, text: str, where: str) -> list[dict[str, Any]]:
-        """The YAML documents of a file, read without aliases; documents that are not mappings are dropped."""
+    def _documents(self, text: str, where: str, provenance: Provenance) -> list[dict[str, Any]]:
+        """The YAML documents of a file, read without aliases; documents that are not mappings are dropped.
+
+        A detection rule with no ``logsource`` gets the one its source folder names, because pySigma
+        refuses to load a rule without one.
+        """
         YamlGuard.check(text, where)
-        documents = list(yaml.safe_load_all(text))
-        return [document for document in documents if isinstance(document, dict)]
+        documents = [document for document in yaml.safe_load_all(text) if isinstance(document, dict)]
+        if provenance.logsource is not None:
+            fill = provenance.logsource.model_dump(exclude_none=True)
+            for document in documents:
+                if "detection" in document and not document.get("logsource") and fill:
+                    document["logsource"] = dict(fill)
+        return documents
 
     def _uuid_ids(self, documents: list[dict[str, Any]]) -> dict[str, str]:
         """Give every non-UUID ``id`` (and ``related`` / correlation reference to one) a derived UUID.

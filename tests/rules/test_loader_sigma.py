@@ -347,3 +347,16 @@ class TestEveryLoadedRuleCompiles:
         result = SigmaLoader().load_file(FIXTURES / name, FIXTURES, PROVENANCE)
         assert result.rules
         assert_compiles(result.rules)
+
+
+def test_folder_logsource_fills_a_rule_without_one_and_keeps_a_given_one() -> None:
+    bare = "title: T\nid: {id}\ndetection:\n  s: {{eventName: Foo}}\n  condition: s\nlevel: low\n"
+    given = BASE.format(id="22222222-2222-2222-2222-222222222222", level="low")
+    provenance = PROVENANCE.model_copy(update={"logsource": {"category": "webserver"}})
+    loader = SigmaLoader()
+    filled = loader.parse(bare.format(id="11111111-1111-1111-1111-111111111111"), "a.yml", provenance)
+    kept = loader.parse(given, "b.yml", provenance)
+    assert not filled.skipped and filled.rules[0].logsource.category == "webserver"
+    assert kept.rules[0].logsource.product == "aws" and kept.rules[0].logsource.category is None
+    # Without a folder logsource the rule is still refused, as before.
+    assert loader.parse(bare.format(id="11111111-1111-1111-1111-111111111111"), "a.yml", PROVENANCE).skipped

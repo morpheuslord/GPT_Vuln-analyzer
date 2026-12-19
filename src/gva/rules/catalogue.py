@@ -215,7 +215,9 @@ class RuleCatalogue:
             result = LoadResult()
             for folder in installed.entry.folders:
                 loaded = registry.load_dir(
-                    installed.folder_root(folder), installed.provenance(folder), fmt=folder.format,
+                    installed.folder_root(folder),
+                    installed.provenance(folder).model_copy(update={"logsource": folder.logsource}),
+                    fmt=folder.format,
                     include=folder.include, exclude=folder.exclude,
                 )  # fmt: skip
                 loaded.rules = [

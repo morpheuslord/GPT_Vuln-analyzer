@@ -199,7 +199,7 @@ level = "high"
 | Override key | Effect |
 | --- | --- |
 | `enabled` | Switch the rule on or off. |
-| `level` | Replace its severity. |
+| `level` | Replace its severity. On a correlation rule with no `bands` given, the top band (highest threshold) is renamed to the new level, so its hits carry it; lower bands stay. Give `bands` too to set every band yourself. |
 | `bands` | Replace the correlation thresholds. |
 | `timespan_s` | Replace the window. |
 | `group_by` | Replace the grouping fields. |
