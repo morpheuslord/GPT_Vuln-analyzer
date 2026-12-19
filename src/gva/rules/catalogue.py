@@ -141,6 +141,7 @@ class RuleCatalogue:
         self.disabled: list[str] = []
         self.overrides: dict[str, dict[str, Any]] = {}
         self.source_stats: dict[str, RuleSourceStats] = {}
+        self._late_reasons: dict[str, Counter[str]] = {}
 
     # -- building --------------------------------------------------------------------------
 
@@ -266,8 +267,8 @@ class RuleCatalogue:
     ) -> list[tuple[Origin, RuleSpec, str]]:
         for skip in result.skipped:
             self.skipped.append(skip.model_copy(update={"where": f"{source_id}:{skip.where}"}))
-            self.log.event("skip", f"{source_id}: {skip.where}: {skip.reason}", level="debug", source=source_id,
-                           rule=skip.rule_id, stage=skip.stage)  # fmt: skip
+            self.log.detail("skip", f"{source_id}: {skip.where}: {skip.reason}", source=source_id,
+                            rule=skip.rule_id, stage=skip.stage)  # fmt: skip
         return [(origin, spec, label(spec.provenance.path)) for spec in result.rules]
 
     # -- precedence ------------------------------------------------------------------------
@@ -312,8 +313,7 @@ class RuleCatalogue:
 
     def _drop(self, spec: RuleSpec, reason: str, file: str, stage: Literal["parse", "compile"] = "parse") -> None:
         self.skipped.append(SkipReason(where=file, rule_id=spec.id, stage=stage, reason=reason))
-        self.log.event("skip", f"{spec.id}: {reason}", level="debug", source=spec.provenance.source_id, rule=spec.id)
-        self.source_stats[spec.provenance.source_id].skipped += 1
+        self._note_late(spec.provenance.source_id, spec.id, reason)
 
     # -- settings and compiling ------------------------------------------------------------
 
@@ -343,6 +343,11 @@ class RuleCatalogue:
         for pattern in [*self.disabled, *self.overrides]:
             if pattern not in self.core_ids() and not matched[pattern]:
                 self.log.event("load", f"setting '{pattern}' matches no loaded rule", level="warning")
+        for source_id, reasons in self._late_reasons.items():
+            self.log.event(
+                "skip", f"{source_id}: {sum(reasons.values())} rules dropped after loading",
+                source=source_id, skipped=sum(reasons.values()), reasons=dict(reasons.most_common(10)),
+            )  # fmt: skip
         self.log.event(
             "load", f"{sum(e.compiled is not None for e in self.entries)} rules can run", count=len(self.entries)
         )
@@ -382,9 +387,13 @@ class RuleCatalogue:
     def _fail(self, entry: CatalogueEntry, stage: Any, reason: str) -> None:
         entry.reason = f"cannot run: {reason}"
         self.skipped.append(SkipReason(where=entry.file, rule_id=entry.spec.id, stage=stage, reason=reason))
-        self.log.event("skip", f"{entry.spec.id}: cannot run: {reason}", level="debug", rule=entry.spec.id, stage=stage,
-                       source=entry.spec.provenance.source_id)  # fmt: skip
-        self.source_stats[entry.spec.provenance.source_id].skipped += 1
+        self._note_late(entry.spec.provenance.source_id, entry.spec.id, f"cannot run: {reason}", stage)
+
+    def _note_late(self, source_id: str, rule_id: str, reason: str, stage: str = "parse") -> None:
+        """Count a rule dropped after loading (duplicate id, cannot compile); the one-line summary comes later."""
+        self.source_stats[source_id].skipped += 1
+        self._late_reasons.setdefault(source_id, Counter())[reason.split(":")[0][:80]] += 1
+        self.log.detail("skip", f"{rule_id}: {reason}", source=source_id, rule=rule_id, stage=stage)
 
     @classmethod
     def core_ids(cls) -> set[str]:
@@ -433,8 +442,6 @@ class RuleCatalogue:
     def _core_rows(self) -> list[dict[str, Any]]:
         rows = []
         for rule_id, (title, defaults) in CORE_RULES.items():
-            if rule_id == "sigma":
-                continue
             rows.append(self._core_row(rule_id, title, self.CORE_LEVELS[rule_id], defaults, "aws/*/*"))
         for rule_id, (title, level) in self.CORE_EXTRA.items():
             rows.append(self._core_row(rule_id, title, level, {}, "*/*/*"))

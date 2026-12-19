@@ -27,13 +27,13 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from gva.errors import ConfigError
 from gva.ingest.mapping import YamlGuard
 from gva.ingest.triage import (
-    _APP_SQL,
-    _AUTH_SQL,
-    _DNS_SQL,
-    _ERROR_TEXT,
-    _NETWORK_SQL,
-    _WEB_SQL,
-    _short,
+    APP_SQL,
+    AUTH_SQL,
+    DNS_SQL,
+    ERROR_TEXT,
+    NETWORK_SQL,
+    WEB_SQL,
+    short_uri,
     accepted,
     auth_outcome,
     base_domain,
@@ -90,19 +90,19 @@ def _family_sql(sql: str) -> str:
 # Only these fixed queries are ever formatted in (no rule text), so S608 does not apply.
 RELATIONS: dict[str, str] = {
     "events": "SELECT * FROM events",
-    "network": f"SELECT * FROM ({_family_sql(_NETWORK_SQL)}) AS fam",  # noqa: S608
+    "network": f"SELECT * FROM ({_family_sql(NETWORK_SQL)}) AS fam",  # noqa: S608
     # The family query has no request method column; the join adds it from the OCSF view.
     "web": (
         f"SELECT fam.*, json_extract_string(e.ocsf, '$.http_request.http_method') AS method "  # noqa: S608
-        f"FROM ({_family_sql(_WEB_SQL)}) AS fam LEFT JOIN events e USING (record_id)"
+        f"FROM ({_family_sql(WEB_SQL)}) AS fam LEFT JOIN events e USING (record_id)"
     ),
-    "dns": f"SELECT * FROM ({_family_sql(_DNS_SQL)}) AS fam",  # noqa: S608
+    "dns": f"SELECT * FROM ({_family_sql(DNS_SQL)}) AS fam",  # noqa: S608
     # Only records that read as a sign-in stay (the same test the triage rules used).
     "auth": (
-        f"SELECT * FROM ({_family_sql(_AUTH_SQL)}) AS fam WHERE gva_auth_outcome(class_uid, principal, src_ip, "  # noqa: S608
+        f"SELECT * FROM ({_family_sql(AUTH_SQL)}) AS fam WHERE gva_auth_outcome(class_uid, principal, src_ip, "  # noqa: S608
         f"operation, status, status_id, format, error_code, message) IS NOT NULL"
     ),
-    "app": f"SELECT * FROM ({_family_sql(_APP_SQL)}) AS fam",  # noqa: S608
+    "app": f"SELECT * FROM ({_family_sql(APP_SQL)}) AS fam",  # noqa: S608
 }
 
 
@@ -167,9 +167,9 @@ UDFS: tuple[Udf, ...] = (
     Udf(name="gva_label_count", function=lambda n: len([x for x in (n or "").rstrip(".").split(".") if x]),
         params=("VARCHAR",), returns="INTEGER"),
     Udf(name="gva_is_error",
-        function=lambda sev, msg: (sev or 0) >= 4 or bool(_ERROR_TEXT.search((msg or "")[:2048])),
+        function=lambda sev, msg: (sev or 0) >= 4 or bool(ERROR_TEXT.search((msg or "")[:2048])),
         params=("INTEGER", "VARCHAR"), returns="BOOLEAN", special_nulls=True),
-    Udf(name="gva_short_uri", function=lambda uri: _short(uri), params=("VARCHAR",), returns="VARCHAR",
+    Udf(name="gva_short_uri", function=lambda uri: short_uri(uri), params=("VARCHAR",), returns="VARCHAR",
         special_nulls=True),
 )  # fmt: skip
 

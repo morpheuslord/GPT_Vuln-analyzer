@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from gva.errors import ConfigError
+from gva.rules.audit import RulesLog
 from gva.rules.catalogue import CatalogueEntry, RuleCatalogue
 from gva.rules.model import LogSource
 from tests.rules.compiler_fakes import spec as make_spec
@@ -260,3 +261,23 @@ def test_describe_has_the_rows_the_cli_reads(tmp_path: Path) -> None:
 def test_describe_marks_switched_off_rules(tmp_path: Path) -> None:
     rows = {row["id"]: row for row in build(tmp_path, disabled=["GVA-ING-021", "GVA-ING-002"]).describe()}
     assert rows["GVA-ING-021"]["enabled"] is False and rows["GVA-ING-002"]["enabled"] is False
+
+
+# -- the rules log across many ingests -------------------------------------------------------
+
+
+def test_many_ingests_keep_the_update_audit_trail_in_the_log(tmp_path: Path) -> None:
+    folder = write_rules(tmp_path / "mine", rule("fine"))
+    for number in range(20):
+        (folder / f"bad{number}.json").write_text('{"gva": 1, "id": ', encoding="utf-8")
+    log = RulesLog(tmp_path / "rules-log" / "rules.log", max_bytes=20_000, backups=3)
+    log.event("fetch", "fetched sigmahq", source="sigmahq", url="https://example.test/a.zip", sha256="ab" * 32)
+    log.event("install", "installed sigmahq", source="sigmahq", license="DRL-1.1")
+    for _ in range(3):
+        RuleCatalogue.build(settings(), log, extra_dirs=[folder])
+    kinds = [e["kind"] for e in log.tail(2000)]
+    assert "fetch" in kinds and "install" in kinds
+    # Per-rule skip lines (60 here) stay out of the file on an ordinary ingest; only summaries are written.
+    assert not [e for e in log.tail(2000) if e["level"] == "debug" and e["kind"] == "skip"]
+    loads = [e for e in log.tail(2000, kind="load") if e.get("skipped")]
+    assert loads and all(e["reasons"] for e in loads)

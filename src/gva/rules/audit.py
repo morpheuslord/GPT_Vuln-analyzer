@@ -63,6 +63,15 @@ class RulesLog:
             prefix = "" if level == "info" else f"{level}: "
             self._printer(f"{prefix}{message}")
 
+    def detail(self, kind: str, message: str, **data: Any) -> None:
+        """A per-rule note (one line per skipped rule). Kept off the file unless the caller asked for verbose.
+
+        Thousands of these would push the fetch and install lines (url, hash, licence) out of the rotating
+        file, so an ordinary ingest writes only the per-source summaries.
+        """
+        if self._verbose:
+            self.event(kind, message, level="debug", **data)
+
     def tail(
         self, n: int = 50, kind: str | None = None, source: str | None = None, level: str | None = None
     ) -> list[dict[str, Any]]:

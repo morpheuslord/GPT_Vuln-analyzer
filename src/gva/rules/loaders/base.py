@@ -145,7 +145,7 @@ class LoaderRegistry:
         # every other format is parsed file by file, so a big folder never sits in memory as text.
         batches: dict[RuleFormat, list[tuple[str, str]]] = {}
         for path in self._files(root):
-            rel = LoaderRegistry._rel(path, root)
+            rel = RuleLoader.relative(path, root)
             if not self._wanted(rel, include, exclude):
                 continue
             if fmt is not None:
@@ -186,10 +186,6 @@ class LoaderRegistry:
         for folder, _dirs, files in os.walk(root, followlinks=False):
             found.extend(Path(folder) / name for name in files)
         return sorted(found, key=lambda path: path.relative_to(root).as_posix())
-
-    @staticmethod
-    def _rel(path: Path, root: Path) -> str:
-        return RuleLoader.relative(path, root)
 
     @staticmethod
     def _wanted(rel: str, include: list[str], exclude: list[str]) -> bool:

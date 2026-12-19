@@ -21,6 +21,7 @@ from gva.core.findings import Finding, ProviderView, ReconciliationState
 from gva.core.results import RunResult
 from gva.interfaces.tui.safe import Safe
 from gva.interfaces.tui.theme import Look, Palette
+from gva.report.base import ReportWriter
 
 
 class LedgerView(Horizontal):
@@ -192,9 +193,10 @@ class LedgerView(Horizontal):
         out.append("\n")
         out.append(f"rule confidence {det.rule_confidence:.2f}\n\n", style=palette.muted)
         out.append_text(Safe.text(det.description or finding.summary))
-        if det.attribution:
+        credit = ReportWriter.attribution(finding)
+        if credit:
             out.append("\n")
-            out.append_text(Safe.text(det.attribution, 400, style=palette.muted, oneline=True))
+            out.append_text(Safe.text(credit, 400, style=palette.muted, oneline=True))
         facts = self._facts()
         if finding.fact_refs:
             out.append("\n\nFacts\n", style="bold")

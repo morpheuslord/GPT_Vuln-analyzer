@@ -90,7 +90,7 @@ class SarifWriter(ReportWriter):
         if finding.cwe:
             properties["tags"] = [finding.cwe]
         # Rules written by others carry their credit (author, source, licence) in the rule's own properties.
-        credit = SarifWriter.attribution(finding)
+        credit = ReportWriter.attribution(finding)
         if credit:
             properties["attribution"] = credit
         if properties:
