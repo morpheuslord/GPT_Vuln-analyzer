@@ -475,7 +475,7 @@ class SourceFetcher(FeedLoader):
         except BaseException:
             shutil.rmtree(temp, ignore_errors=True)
             raise
-        await asyncio.to_thread(self._prune, source_dir, entry.id)
+        await asyncio.to_thread(self.prune, source_dir, entry.id)
         self.log.event(
             "install",
             f"{entry.id}: installed {kept} files at {commit[:12]}",
@@ -657,7 +657,7 @@ class SourceFetcher(FeedLoader):
             raise
         shutil.rmtree(backup, ignore_errors=True)
 
-    def _prune(self, source_dir: Path, source_id: str) -> None:
+    def prune(self, source_dir: Path, source_id: str) -> None:
         """Keep the newest two installs of a source; remove older ones and leftovers of failed runs."""
         cutoff = time.time() - LEFTOVER_MINUTES * 60
         for leftover in [*source_dir.glob(".tmp-*"), *source_dir.glob(".old-*")]:
@@ -942,6 +942,20 @@ class SourceManager:
                 self.log.event("install", f"{entry.id}: offline, re-indexing {installed.commit[:12]}", source=entry.id)
             else:
                 commit = await fetcher.resolve_head(entry) if latest else entry.ref
+                held = next((item for item in self.installed() if item.entry.id == entry.id), None)
+                if held is not None and held.commit == commit and held.entry == entry and held.root.is_dir():
+                    # Same commit, same folder mapping, files still there: nothing to download.
+                    self.log.event(
+                        "install", f"{entry.id}: already at {commit[:12]}, nothing to download", source=entry.id
+                    )
+                    await asyncio.to_thread(fetcher.prune, held.root.parent, entry.id)
+                    return SourceUpdate(
+                        id=entry.id,
+                        ok=True,
+                        commit=commit,
+                        files_kept=held.files_kept,
+                        message=f"already up to date at {commit[:12]}, nothing downloaded",
+                    )
                 installed = await fetcher.fetch(entry, commit)
             loaded, skipped = await asyncio.to_thread(self._index, installed)
             self._record_snapshot(installed, loaded, skipped)
