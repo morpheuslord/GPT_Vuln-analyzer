@@ -42,6 +42,19 @@ describe("FindingDetail", () => {
     }
   });
 
+  it("shows who wrote the rule when the finding carries a credit, and nothing when it does not", () => {
+    const credited: Finding = {
+      ...CONFLICT,
+      det_finding: { ...CONFLICT.det_finding!, attribution: "Sigma rule by Jane Doe (DRL 1.1)" },
+    };
+    const { unmount } = render(<FindingDetail finding={credited} />);
+    expect(screen.getByText("Credit")).toBeInTheDocument();
+    expect(screen.getByText("Sigma rule by Jane Doe (DRL 1.1)")).toBeInTheDocument();
+    unmount();
+    render(<FindingDetail finding={{ ...CONFLICT, det_finding: { ...CONFLICT.det_finding!, attribution: "" } }} />);
+    expect(screen.queryByText("Credit")).toBeNull();
+  });
+
   it("says when no rule raised the finding", () => {
     render(<FindingDetail finding={MODEL_ONLY} />);
     expect(screen.getByText("No deterministic rule raised this.")).toBeInTheDocument();
