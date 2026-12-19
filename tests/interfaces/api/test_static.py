@@ -51,6 +51,54 @@ def test_ui_served_with_spa_fallback(rig: Rig, tmp_path: Path) -> None:
     assert client.get("/assets/missing.js").status_code == 404
 
 
+def test_page_and_client_routes_are_checked_on_every_load(rig: Rig, tmp_path: Path) -> None:
+    root = build_ui(tmp_path)
+    (root / "theme-init.js").write_text("// sets the theme")
+    client = with_static(rig, root)
+    for path in ("/", "/runs-view/abc", "/settings", "/theme-init.js"):
+        res = client.get(path)
+        assert res.status_code == 200, path
+        assert res.headers["cache-control"] == "no-cache", path
+        assert res.headers.get("etag") or res.headers.get("last-modified"), path
+
+
+def test_hashed_assets_are_cached_for_good(rig: Rig, tmp_path: Path) -> None:
+    res = with_static(rig, build_ui(tmp_path)).get("/assets/app.js")
+    assert res.status_code == 200
+    assert res.headers["cache-control"] == "public, max-age=31536000, immutable"
+
+
+def test_a_rebuild_reaches_a_browser_that_loaded_the_old_page(rig: Rig, tmp_path: Path) -> None:
+    root = build_ui(tmp_path)
+    client = with_static(rig, root)
+    first = client.get("/")
+    (root / "index.html").write_text('<html><script src="/assets/app-new.js"></script></html>')
+    (root / "assets" / "app-new.js").write_text("console.log(2)")
+    again = client.get("/", headers={"If-None-Match": first.headers["etag"]})
+    assert again.status_code == 200 and "app-new.js" in again.text
+
+
+def test_misses_and_api_paths_carry_no_static_cache_policy(rig: Rig, tmp_path: Path) -> None:
+    client = with_static(rig, build_ui(tmp_path))
+    for path in ("/assets/missing.js", "/health", "/runs"):
+        assert "immutable" not in client.get(path).headers.get("cache-control", ""), path
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("index.html", "no-cache"),
+        ("theme-init.js", "no-cache"),
+        ("assets/app.js", "public, max-age=31536000, immutable"),
+        ("assets/deep/chunk.js", "public, max-age=31536000, immutable"),
+        ("assets-lookalike.js", "no-cache"),
+    ],
+)
+def test_cache_control_by_location(tmp_path: Path, path: str, expected: str) -> None:
+    ui = StaticUI(build_ui(tmp_path))
+    assert ui.cache_control(ui.root / path) == expected
+
+
 def test_api_paths_not_shadowed(rig: Rig, tmp_path: Path) -> None:
     client = with_static(rig, build_ui(tmp_path))
     assert client.get("/runs/nope/unknown").json()["code"] == "not_found"
