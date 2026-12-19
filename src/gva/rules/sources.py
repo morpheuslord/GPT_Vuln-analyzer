@@ -941,6 +941,19 @@ class SourceManager:
                 self.log.event("install", f"{entry.id}: offline, re-indexing {installed.commit[:12]}", source=entry.id)
             else:
                 commit = await fetcher.resolve_head(entry) if latest else entry.ref
+                held = next((item for item in self.installed() if item.entry.id == entry.id), None)
+                if held is not None and held.commit == commit and held.entry == entry and held.root.is_dir():
+                    # Same commit, same folder mapping, files still there: nothing to download.
+                    self.log.event(
+                        "install", f"{entry.id}: already at {commit[:12]}, nothing to download", source=entry.id
+                    )
+                    return SourceUpdate(
+                        id=entry.id,
+                        ok=True,
+                        commit=commit,
+                        files_kept=held.files_kept,
+                        message=f"already up to date at {commit[:12]}, nothing downloaded",
+                    )
                 installed = await fetcher.fetch(entry, commit)
             loaded, skipped = await asyncio.to_thread(self._index, installed)
             self._record_snapshot(installed, loaded, skipped)
