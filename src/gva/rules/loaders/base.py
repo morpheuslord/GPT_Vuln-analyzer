@@ -166,7 +166,9 @@ class LoaderRegistry:
             if text is None:
                 continue
             if type(loader).parse_files is RuleLoader.parse_files:
-                result.extend(loader.parse_files([(rel, text)], provenance))
+                result.extend(
+                    loader.parse_files([(rel, text)], provenance.model_copy(update={"format": loader.format}))
+                )
             else:
                 batches.setdefault(loader.format, []).append((rel, text))
         for loader_format, files in batches.items():
