@@ -132,6 +132,10 @@ nav:
       - Log formats: ingest/formats.md
       - Automapping: ingest/automapping.md
       - Detectors: ingest/detectors.md
+      - Log triage: ingest/log-triage.md
+      - Rule engine: ingest/rules.md
+      - Rule sources: ingest/rule-sources.md
+      - Rule credits: ingest/rule-credits.md
   - Workflows:
       - Reference and recipes: workflows/index.md
   - Interfaces:

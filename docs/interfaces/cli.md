@@ -42,6 +42,21 @@ gva scan dns --target example.com --scope scope.yaml -o sarif -o markdown
 `gva run WORKFLOW` runs a workflow file; see [Workflows](../workflows/index.md) for its options.
 
 `gva ingest SOURCE` reads logs from a folder or a cloud bucket, read-only; see [Ingest](../ingest/index.md).
+Rule flags: `--rules-dir PATH` (repeatable; `--sigma-dir` is an alias), `--disable-rule ID`,
+`--rule-option ID.key=value`, `--format-map 'GLOB=FORMAT'`, `--list-rules` and `--no-prompt`.
+
+`gva rules` manages detection rules and their sources; see [Rule sources](../ingest/rule-sources.md).
+
+| Command | What it does |
+|---|---|
+| `gva rules update [SOURCE...] [--latest] [--offline] [--verbose]` | Fetch the source list and rule sources over HTTPS and load them. |
+| `gva rules list [--source --format --level --logsource --search --enabled/--disabled --json]` | List rules. |
+| `gva rules show RULE_ID [--json]` | One rule with its provenance, credit and overrides. |
+| `gva rules check PATH... [--format F]` | Validate your own rule files. |
+| `gva rules credits [--json]` | Installed sources with credit, licence, repository and commit. |
+| `gva rules sources` | Listed, installed and enabled sources. |
+| `gva rules source add\|remove\|enable\|disable` | Manage your own sources. |
+| `gva rules log [--tail N --kind K --source S --level L --json]` | Read the rules log. |
 
 ## Live progress
 
