@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -141,6 +142,18 @@ def test_value_count_ignores_records_without_the_field(rig) -> None:  # type: ig
     assert r.run(rule) == []
 
 
+def test_value_count_stays_fast_on_a_big_scan(rig) -> None:  # type: ignore[no-untyped-def]
+    # One host sweeping 3 000 flows over 1 000 distinct ports: the old list-per-row window took many seconds.
+    r = rig(scan([1 + i % 1000 for i in range(3_000)]))
+    rule = spec({"s": {"dport|gte": 0}, "condition": "s"}, NETWORK,
+                correlation=Correlation(type=CorrelationType.VALUE_COUNT, group_by=["src", "dst"], field="dport",
+                                        timespan_s=7200, bands={"low": 3}))  # fmt: skip
+    began = time.monotonic()
+    rows = r.run(rule)
+    assert time.monotonic() - began < 10
+    assert [(row["peak"], row["severity"]) for row in rows] == [(1000, "low")]
+
+
 def test_value_sum_adds_values_inside_the_window_only(rig) -> None:  # type: ignore[no-untyped-def]
     records = [
         flow(0, 0, "10.0.0.1", "8.8.8.8", 443, "ACCEPT", 600),
@@ -193,6 +206,16 @@ def test_temporal_order_window_and_group_matter(rig) -> None:  # type: ignore[no
     mixed = rig([login(0, 0, False, ip="198.51.100.1"), login(1, 10, False, ip="198.51.100.2"),
                  login(2, 20, False, ip="198.51.100.1"), login(3, 30, True, ip="198.51.100.2")])  # fmt: skip
     assert mixed.run(sequence_rule(FAIL_FAIL_FAIL_OK)) == []
+
+
+def test_temporal_stays_fast_on_a_big_brute_force(rig) -> None:  # type: ignore[no-untyped-def]
+    # 3 000 failures in an hour, then a sign-in: every failure with four later ones starts a complete chain.
+    r = rig([login(i, i * 1.0, False) for i in range(3_000)] + [login(3_000, 3600, True)])
+    began = time.monotonic()
+    rows = r.run(sequence_rule(["failed"] * 5 + ["signed_in"]))
+    assert time.monotonic() - began < 10
+    assert (rows[0]["subject"], rows[0]["peak"], rows[0]["severity"]) == ("198.51.100.7", 2_996, "high")
+    assert len(rows[0]["record_ids"]) == 20
 
 
 def test_temporal_counts_every_start_that_completes(rig) -> None:  # type: ignore[no-untyped-def]

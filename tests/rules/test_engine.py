@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -147,6 +148,28 @@ def test_no_budget_means_every_rule_runs(tmp_path: Path) -> None:
 def test_max_rows_caps_what_a_rule_reads(tmp_path: Path) -> None:
     runner = run_rules(tmp_path, [rule("scan")], max_rows=2)
     assert found(runner)[0].total_records == 2
+
+
+def test_a_noisy_scanner_cannot_hide_a_second_attacker_and_the_cap_is_logged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("gva.rules.compiler.RuleCompiler.MAX_EVENT_ROWS", 50)
+    noisy = [web(i, i * 0.1, "198.51.100.200", 404, f"/a{i}") for i in range(200)]
+    quiet = [web(1_000 + i, 5_000 + i, "203.0.113.45", 404, "/etc/passwd") for i in range(3)]
+    began = time.monotonic()
+    runner = run_rules(tmp_path, [rule("scan")], records=noisy + quiet)
+    assert time.monotonic() - began < 15
+    by_subject = {hit.subject: hit for hit in found(runner)}
+    assert set(by_subject) == {"198.51.100.200", "203.0.113.45"}
+    assert by_subject["203.0.113.45"].total_records == 3
+    assert runner.stats["local"].capped == 1 and "row cap" in runner.stats["local"].note()
+    warned = [e for e in log_for(tmp_path).tail(100, kind="run") if e.get("level") == "warning" and e.get("cap")]
+    assert warned and warned[0]["cap"] == 50 and warned[0]["rule"].endswith("scan")
+
+
+def test_a_rule_under_its_cap_is_not_reported_as_capped(tmp_path: Path) -> None:
+    runner = run_rules(tmp_path, [rule("scan")])
+    assert runner.stats["local"].capped == 0 and "row cap" not in runner.stats["local"].note()
 
 
 def test_the_run_is_written_to_the_rules_log(tmp_path: Path) -> None:

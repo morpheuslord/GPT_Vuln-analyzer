@@ -46,6 +46,8 @@ class RuleSourceStats(BaseModel):
     no_data: int = 0
     failed: int = 0
     budget_cut: int = 0
+    # Rules whose result hit a row cap, so some matching records were left out.
+    capped: int = 0
     # Stored records the source's applicable rules can read, and time spent.
     records: int = 0
     seconds: float = 0.0
@@ -69,6 +71,8 @@ class RuleSourceStats(BaseModel):
             parts.append(f"{self.failed} failed")
         if self.budget_cut:
             parts.append(f"{self.budget_cut} cut by the time budget")
+        if self.capped:
+            parts.append(f"{self.capped} hit a row cap")
         return f"{', '.join(parts)}; {self.age_text()}"
 
 
@@ -179,10 +183,23 @@ class RuleEngine(Detector):
         if seconds >= self.SLOW_S:
             message = f"rule {spec.id} was slow: {seconds:.1f}s"
             self.log.event("run", message, level="warning", source=spec.provenance.source_id, seconds=round(seconds, 2))
+        self._note_cap(spec, stats, rows)
         rows = rows[: self.max_rows]
         found = self._correlation_hits(spec, rows) if spec.correlation else self._event_hits(spec, rows)
         stats.hits += len(found)
         return found
+
+    def _note_cap(self, spec: RuleSpec, stats: RuleSourceStats, rows: list[dict[str, Any]]) -> None:
+        """Say so when a rule's rows were cut by the compiler's row cap or by ``max_rows``."""
+        cap = self.max_rows if len(rows) > self.max_rows else None
+        if cap is None and spec.correlation is None and len(rows) >= self.compiler.MAX_EVENT_ROWS:
+            cap = self.compiler.MAX_EVENT_ROWS
+        if cap is None:
+            return
+        stats.capped += 1
+        message = f"rule {spec.id} reached its row cap of {cap}: some matching records were left out"
+        self._warn(message)
+        self.log.event("run", message, level="warning", source=spec.provenance.source_id, rule=spec.id, cap=cap)
 
     def _stop_for_budget(self, left: list[CatalogueEntry]) -> None:
         for entry in left:
