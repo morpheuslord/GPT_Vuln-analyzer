@@ -1,0 +1,26 @@
+title: Failed login
+name: failed_login
+id: 7a0f6d3e-2b44-4e55-8a31-2a6f6f1f0a01
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    eventName: ConsoleLogin
+  condition: selection
+level: low
+---
+title: Many failed logins
+id: 9d8c1e57-6f0b-4a63-b5a2-3c4e7a9b2d02
+author: Jane Analyst
+status: stable
+correlation:
+  type: event_count
+  rules:
+    - failed_login
+  group-by:
+    - userIdentity.arn
+  timespan: 5m
+  condition:
+    gte: 10
+level: high
