@@ -12,6 +12,15 @@ from gva.interfaces.api.auth import ApiError
 DEFAULT_DIR = Path(__file__).resolve().parent.parent / "web" / "static"
 API_PREFIXES = ("runs", "tools", "scans", "workflows", "findings", "health", "openapi.json")
 
+# Vite names every file in assets/ after a hash of its content, so a changed file gets a new
+# name and the old one can be kept for good. index.html names those files, so the browser has
+# to check it on every load: a stale cached copy asks for assets a rebuild has removed, and the
+# page stays blank. Other files at the root (theme-init.js) keep their names, so they are
+# checked too.
+HASHED_DIR = "assets"
+HASHED_CACHE = "public, max-age=31536000, immutable"
+CHECKED_CACHE = "no-cache"
+
 
 class StaticUI:
     """A catch-all GET route that serves files from one directory, with an SPA fallback."""
@@ -34,12 +43,16 @@ class StaticUI:
         if first in API_PREFIXES:
             raise ApiError(404, "not_found", "no such resource")
         target = self._inside_root(path)
-        if target is not None:
-            return FileResponse(target)
-        # A path that looks like a file is a genuine miss; anything else is a client-side route.
-        if "." in path.rsplit("/", 1)[-1]:
-            raise ApiError(404, "not_found", "no such file")
-        return FileResponse(self.root / "index.html")
+        if target is None:
+            # A path that looks like a file is a genuine miss; anything else is a client-side route.
+            if "." in path.rsplit("/", 1)[-1]:
+                raise ApiError(404, "not_found", "no such file")
+            target = self.root / "index.html"
+        return FileResponse(target, headers={"Cache-Control": self.cache_control(target)})
+
+    def cache_control(self, target: Path) -> str:
+        """How long a browser may reuse ``target`` without asking again."""
+        return HASHED_CACHE if target.is_relative_to(self.root / HASHED_DIR) else CHECKED_CACHE
 
     def _inside_root(self, path: str) -> Path | None:
         try:
