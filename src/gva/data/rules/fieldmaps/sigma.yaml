@@ -1,0 +1,59 @@
+# Sigma taxonomy field names -> where GVA reads them. Forms: raw:<json path>, ocsf:<json path>,
+# col:<events column>, virtual:<computed field>. Log sources that list "unmapped: raw" or
+# "unmapped: eventdata" in logsources.yaml read any name not listed here from the raw record.
+name: sigma
+fields:
+    # Web servers and proxies (Sigma webserver / proxy taxonomy).
+    c-ip: virtual:src_address
+    cs-method: ocsf:http_request.http_method
+    cs-uri-stem: virtual:uri_stem
+    cs-uri-query: virtual:uri_query
+    cs-uri-decoded: virtual:url_target
+    cs-uri: virtual:url_original
+    c-uri: virtual:url_original
+    c-uri-stem: virtual:uri_stem
+    c-uri-query: virtual:uri_query
+    sc-status: ocsf:http_response.code
+    c-useragent: ocsf:http_request.user_agent
+    cs-user-agent: ocsf:http_request.user_agent
+    cs-host: ocsf:http_request.url.hostname
+    cs-referrer: ocsf:http_request.referrer
+    cs-version: ocsf:http_request.version
+    cs-username: col:principal
+    sc-bytes: ocsf:http_response.length
+    # DNS.
+    query: ocsf:query.hostname
+    answer: raw:answers
+    record_type: ocsf:query.type
+    # Firewall and network flows.
+    src_ip: virtual:src_address
+    dst_ip: ocsf:dst_endpoint.ip
+    src_port: ocsf:src_endpoint.port
+    dst_port: ocsf:dst_endpoint.port
+    action: ocsf:action
+    protocol: ocsf:connection_info.protocol_name
+    # Linux logs (syslog lines).
+    message: ocsf:message
+    user: virtual:login_user
+    program: ocsf:metadata.log_name
+    hostname: ocsf:dst_endpoint.hostname
+    # Windows event logs. Everything else under EventData (TargetUserName, LogonType, ...) is read
+    # from raw EventData.<name> by the windows log sources. Provider_Name is not kept by GVA.
+    EventID: col:operation
+    Channel: ocsf:metadata.log_name
+    Computer: ocsf:dst_endpoint.hostname
+    Image: virtual:win_image
+    ParentImage: virtual:win_parent_image
+    CommandLine: raw:EventData.CommandLine
+    User: raw:EventData.User
+    TargetUserName: raw:EventData.TargetUserName
+    SubjectUserName: raw:EventData.SubjectUserName
+    IpAddress: raw:EventData.IpAddress
+    LogonType: raw:EventData.LogonType
+    # GCP audit names SigmaHQ-style rules use (the same four GVA has always mapped).
+    gcp.audit.method_name: raw:protoPayload.methodName
+    gcp.audit.service_name: raw:protoPayload.serviceName
+    gcp.audit.principal_email: raw:protoPayload.authenticationInfo.principalEmail
+    gcp.audit.caller_ip: raw:protoPayload.requestMetadata.callerIp
+prefixes:
+    "data.protoPayload.": "protoPayload."
