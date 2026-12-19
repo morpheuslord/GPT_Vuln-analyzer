@@ -38,12 +38,22 @@ from urllib.parse import quote, urlparse
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from gva import __version__
 from gva.errors import ConfigError, IntelUnavailable
 from gva.intel.feeds.base import FeedLoader, FeedSource, Rows, size_text
 from gva.intel.store import FETCHED_SUFFIX, IntelStore, Snapshot
 from gva.rules.audit import RulesLog
 from gva.rules.loaders.base import LoaderRegistry
-from gva.rules.model import GVA_SOURCE, LOCAL_SOURCE, SOURCE_ID, LogSource, Provenance, RuleFormat, SkipReason
+from gva.rules.model import (
+    GVA_SOURCE,
+    LOCAL_SOURCE,
+    SOURCE_ID,
+    LoadResult,
+    LogSource,
+    Provenance,
+    RuleFormat,
+    SkipReason,
+)
 
 if TYPE_CHECKING:
     from gva.settings import Settings
@@ -53,6 +63,7 @@ __all__ = [
     "ExtractLimits",
     "InstalledSource",
     "RuleSourceEntry",
+    "RuleSpecCache",
     "SourceFetcher",
     "SourceFolder",
     "SourceIndex",
@@ -72,6 +83,10 @@ LICENSE_NAME = re.compile(r"^(LICEN[CS]E|NOTICE|COPYING)([._-][^/\\]*)?$", re.IG
 MAX_LICENSE_BYTES = 1_000_000
 MANIFEST = "manifest.json"
 MAX_INDEX_BYTES = 1_000_000
+# The parsed rules of one install, saved at update time. Bump the layout when the loaders or RuleSpec change shape.
+SPEC_CACHE = "specs-cache.json"
+SPEC_CACHE_LAYOUT = 1
+MAX_SPEC_CACHE_BYTES = 256_000_000
 MAX_PATH_DEPTH = 16
 KEEP_INSTALLS = 2
 # Temp and backup folders younger than this may belong to a run still going, so pruning leaves them alone.
@@ -327,6 +342,64 @@ class InstalledSource(BaseModel):
             if child.is_dir() and not child.name.startswith(".") and (installed := cls.read(child)) is not None
         ]
         return sorted(found, key=lambda item: item.fetched_at, reverse=True)
+
+
+class RuleSpecCache(BaseModel):
+    """The parsed rules of one install, written by ``gva rules update`` so ingest need not parse every file again.
+
+    It is local data but is treated as untrusted: it is size-capped and validated by the rule models, and it
+    only counts when the GVA version, cache layout, commit and folder mapping all match the install.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    gva_version: str
+    layout: int
+    commit: str
+    folders_digest: str
+    # One result per folder of the source entry, in the entry's order.
+    folders: list[LoadResult]
+
+    @staticmethod
+    def digest(installed: InstalledSource) -> str:
+        """Changes when the user or a remote list re-maps the source's folders."""
+        text = json.dumps([folder.model_dump(mode="json") for folder in installed.entry.folders], sort_keys=True)
+        return hashlib.sha256(text.encode()).hexdigest()
+
+    @staticmethod
+    def path(installed: InstalledSource) -> Path:
+        return installed.root / SPEC_CACHE
+
+    @classmethod
+    def for_install(cls, installed: InstalledSource, folders: list[LoadResult]) -> RuleSpecCache:
+        return cls(
+            gva_version=__version__, layout=SPEC_CACHE_LAYOUT, commit=installed.commit,
+            folders_digest=cls.digest(installed), folders=folders,
+        )  # fmt: skip
+
+    @classmethod
+    def read(cls, installed: InstalledSource) -> tuple[RuleSpecCache | None, str]:
+        """The cache of an install, or (None, why it cannot be used)."""
+        path = cls.path(installed)
+        try:
+            size = path.stat().st_size
+        except FileNotFoundError:
+            return None, "no cache file"
+        except OSError as exc:
+            return None, f"cache not readable ({type(exc).__name__})"
+        if size > MAX_SPEC_CACHE_BYTES:
+            return None, f"cache is larger than {size_text(MAX_SPEC_CACHE_BYTES)}"
+        try:
+            found = cls.model_validate_json(path.read_bytes())
+        except (OSError, ValueError):
+            return None, "cache is corrupt or not valid"
+        if found.gva_version != __version__ or found.layout != SPEC_CACHE_LAYOUT:
+            return None, f"cache was written by GVA {found.gva_version} (layout {found.layout})"
+        if found.commit != installed.commit or found.folders_digest != cls.digest(installed):
+            return None, "cache does not match this install"
+        if len(found.folders) != len(installed.entry.folders):
+            return None, "cache does not match the source's folders"
+        return found, ""
 
 
 class SourceUpdate(BaseModel):
@@ -1069,6 +1142,7 @@ class SourceManager:
         registry = LoaderRegistry()
         loaded = skipped = 0
         source_id = installed.entry.id
+        results: list[LoadResult] = []
         for folder in installed.entry.folders:
             result = registry.load_dir(
                 installed.folder_root(folder),
@@ -1077,6 +1151,7 @@ class SourceManager:
                 folder.include,
                 folder.exclude,
             )
+            results.append(result)
             loaded += len(result.rules)
             skipped += len(result.skipped)
             for skip in result.skipped[:LOGGED_REJECTS]:
@@ -1091,7 +1166,30 @@ class SourceManager:
             skipped=skipped,
             duration_ms=int((time.monotonic() - started) * 1000),
         )
+        self._save_specs(installed, results)
         return loaded, skipped
+
+    def _save_specs(self, installed: InstalledSource, results: list[LoadResult]) -> None:
+        """Keep the parsed rules next to the install, so the next ingest reads one file instead of thousands."""
+        source_id = installed.entry.id
+        try:
+            text = RuleSpecCache.for_install(installed, results).model_dump_json()
+            self._write_atomic(RuleSpecCache.path(installed), text)
+        except (OSError, ValueError, TypeError) as exc:
+            message = f"{source_id}: could not save the parsed rules, ingest will parse the files: {exc}"
+            self.log.event("index", message[:300], level="warning", source=source_id)
+            return
+        self.log.event("index", f"{source_id}: parsed rules saved", level="debug", source=source_id, bytes=len(text))
+
+    def cached_specs(self, installed: InstalledSource) -> list[LoadResult]:
+        """The saved parse of an install, one result per folder; empty (and logged) when the files must be parsed."""
+        found, why = RuleSpecCache.read(installed)
+        if found is None:
+            message = f"{installed.entry.id}: {why}; parsing the rule files (update saves them)"
+            level = "info" if why == "no cache file" else "warning"
+            self.log.event("load", message[:300], level=level, source=installed.entry.id)
+            return []
+        return found.folders
 
     def _record_snapshot(self, installed: InstalledSource, loaded: int, skipped: int) -> None:
         """Note the install as ``rules:<id>`` in the intel database, next to the feed snapshots."""

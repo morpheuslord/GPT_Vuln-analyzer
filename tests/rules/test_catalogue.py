@@ -9,7 +9,10 @@ import pytest
 from gva.errors import ConfigError
 from gva.rules.audit import RulesLog
 from gva.rules.catalogue import CatalogueEntry, RuleCatalogue
+from gva.rules.compiler import RuleCompiler
+from gva.rules.loaders.base import LoaderRegistry
 from gva.rules.model import LogSource
+from gva.rules.sources import RuleSpecCache, SourceManager
 from tests.rules.compiler_fakes import spec as make_spec
 from tests.rules.engine_fakes import build, install_source, log_for, rule, settings, source_settings, write_rules
 
@@ -281,3 +284,104 @@ def test_many_ingests_keep_the_update_audit_trail_in_the_log(tmp_path: Path) -> 
     assert not [e for e in log.tail(2000) if e["level"] == "debug" and e["kind"] == "skip"]
     loads = [e for e in log.tail(2000, kind="load") if e.get("skipped")]
     assert loads and all(e["reasons"] for e in loads)
+
+
+# -- lazy compiling ----------------------------------------------------------------------------
+
+
+def two_source_rules(tmp_path: Path) -> Path:
+    cloudtrail = rule(
+        "ct", logsource={"product": "aws", "service": "cloudtrail"}, fieldmap=None,
+        detection={"s": {"eventName": "DeleteTrail"}, "condition": "s"},
+    )  # fmt: skip
+    nowhere = rule("nowhere", logsource={"product": "macos", "service": "unified"}, fieldmap=None)
+    return write_rules(tmp_path / "mine", rule("web"), cloudtrail, nowhere)
+
+
+def test_a_lazy_catalogue_compiles_nothing_until_asked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    real = RuleCompiler.compile
+    monkeypatch.setattr(RuleCompiler, "compile", lambda self, spec: calls.append(spec.id) or real(self, spec))
+    catalogue = build(tmp_path, folders=[two_source_rules(tmp_path)], lazy=True)
+    local = {e.spec.id: e for e in catalogue.entries if e.origin == "local"}
+    # Only the rule whose log source is unknown is settled at build time (it fails without compiling anything).
+    assert "local:nowhere" in calls and "local:web" not in calls and "local:ct" not in calls
+    assert local["local:web"].pending and local["local:web"].compiled is None
+    assert local["local:ct"].pending and "unsupported logsource" in local["local:nowhere"].reason
+    assert catalogue.get("local:web") is local["local:web"]
+    catalogue.compile_all()
+    assert not any(e.pending for e in catalogue.entries) and local["local:web"].compiled is not None
+    assert local["local:ct"].compiled is not None
+
+
+def test_a_lazy_catalogue_logs_the_same_failures_once_compiled(tmp_path: Path) -> None:
+    catalogue = build(tmp_path, folders=[two_source_rules(tmp_path)], lazy=True)
+    catalogue.compile_all()
+    messages = [e["message"] for e in log_for(tmp_path).tail(200, kind="skip")]
+    assert any(m.startswith("local: 1 rules dropped") for m in messages)
+    assert any("rules can run" in e["message"] for e in log_for(tmp_path).tail(50, kind="load"))
+
+
+# -- saved parse of an installed source --------------------------------------------------------
+
+
+def saved_install(tmp_path: Path) -> tuple[object, object, Path]:
+    config = source_settings()
+    installed = install_source(config, {"rules/web/a.yml": SIGMA_RULE})
+    SourceManager(config, log_for(tmp_path))._index(installed)
+    return config, installed, RuleSpecCache.path(installed)
+
+
+def parsed_roots(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    roots: list[Path] = []
+    real = LoaderRegistry.load_dir
+
+    def spy(self: LoaderRegistry, root: Path, *args: object, **kwargs: object) -> object:
+        roots.append(Path(root))
+        return real(self, root, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(LoaderRegistry, "load_dir", spy)
+    return roots
+
+
+def test_index_saves_the_parsed_rules_and_the_next_build_skips_parsing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config, installed, cache = saved_install(tmp_path)
+    assert cache.is_file()
+    roots = parsed_roots(monkeypatch)
+    catalogue = build(tmp_path, config)  # type: ignore[arg-type]
+    assert not [r for r in roots if "sources" in r.parts]
+    found = entry(catalogue, "demo:11111111-1111-1111-1111-111111111111")
+    assert found.spec.provenance.path == "rules/web/a.yml" and found.spec.provenance.commit == installed.commit  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("damage", ["garbage", "stale_version", "other_commit", "too_big", "wrong_shape"])
+def test_a_bad_cache_falls_back_to_parsing_and_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damage: str
+) -> None:
+    config, _, cache = saved_install(tmp_path)
+    data = cache.read_text(encoding="utf-8")
+    if damage == "garbage":
+        cache.write_text("{not json", encoding="utf-8")
+    elif damage == "stale_version":
+        cache.write_text(data.replace('"gva_version":"', '"gva_version":"old-'), encoding="utf-8")
+    elif damage == "other_commit":
+        cache.write_text(data.replace('"commit":"a', '"commit":"b', 1), encoding="utf-8")
+    elif damage == "too_big":
+        monkeypatch.setattr("gva.rules.sources.MAX_SPEC_CACHE_BYTES", 10)
+    else:
+        cache.write_text('{"folders": [{"rules": [{"id": "x"}]}]}', encoding="utf-8")
+    roots = parsed_roots(monkeypatch)
+    catalogue = build(tmp_path, config)  # type: ignore[arg-type]
+    assert [r for r in roots if "sources" in r.parts]
+    assert catalogue.get("demo:11111111-1111-1111-1111-111111111111") is not None
+    assert any("parsing the rule files" in e["message"] for e in log_for(tmp_path).tail(100, kind="load"))
+
+
+def test_a_missing_cache_parses_without_a_warning(tmp_path: Path) -> None:
+    config = source_settings()
+    install_source(config, {"rules/web/a.yml": SIGMA_RULE})
+    build(tmp_path, config)
+    notes = [e for e in log_for(tmp_path).tail(100, kind="load") if "parsing the rule files" in e["message"]]
+    assert notes and all(e["level"] == "info" for e in notes)

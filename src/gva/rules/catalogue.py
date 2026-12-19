@@ -59,6 +59,8 @@ class CatalogueEntry(BaseModel):
     replaced: list[str] = Field(default_factory=list)
     enabled: bool = True
     reason: str = ""
+    # True while the rule is chosen to run but not compiled yet (a lazy catalogue compiles it when data needs it).
+    pending: bool = False
 
 
 class OverrideReader:
@@ -141,6 +143,8 @@ class RuleCatalogue:
         self.disabled: list[str] = []
         self.overrides: dict[str, dict[str, Any]] = {}
         self.source_stats: dict[str, RuleSourceStats] = {}
+        # A lazy catalogue leaves rules uncompiled; the engine compiles those whose log source has data.
+        self.lazy = False
         self._late_reasons: dict[str, Counter[str]] = {}
 
     # -- building --------------------------------------------------------------------------
@@ -153,8 +157,13 @@ class RuleCatalogue:
         extra_dirs: list[Path] | None = None,
         disabled: list[str] | None = None,
         overrides: dict[str, dict[str, Any]] | None = None,
+        lazy: bool = False,
     ) -> RuleCatalogue:
-        """Load, resolve, switch off, change and compile every rule. Bad folders or options are a ``ConfigError``."""
+        """Load, resolve, switch off and change every rule, and compile them (unless ``lazy``).
+
+        Bad folders or options are a ``ConfigError`` either way. A lazy catalogue leaves compiling to
+        ``compile_entry``, so an ingest pays only for rules whose log source it actually has.
+        """
         rules, triage = settings.rules, settings.triage
         folders = [Path(item) for item in [*rules.rule_dirs, *(extra_dirs or [])]]
         for folder in folders:
@@ -163,6 +172,7 @@ class RuleCatalogue:
         compiler = RuleCompiler(FieldCatalog.load(folders))
         compiler.MAX_CORRELATION_ROWS = min(compiler.MAX_CORRELATION_ROWS, rules.max_rows)
         catalogue = cls(settings, log, compiler)
+        catalogue.lazy = lazy
         catalogue.disabled = [*triage.disabled_rules, *rules.disabled_rules, *(disabled or [])]
         for layer in (triage.rules, rules.overrides, overrides or {}):
             for name, options in layer.items():
@@ -213,8 +223,9 @@ class RuleCatalogue:
                 )
                 continue
             result = LoadResult()
-            for folder in installed.entry.folders:
-                loaded = registry.load_dir(
+            saved = manager.cached_specs(installed)
+            for position, folder in enumerate(installed.entry.folders):
+                loaded = saved[position] if saved else registry.load_dir(
                     installed.folder_root(folder), installed.provenance(folder), fmt=folder.format,
                     include=folder.include, exclude=folder.exclude,
                 )  # fmt: skip
@@ -343,11 +354,30 @@ class RuleCatalogue:
         for pattern in [*self.disabled, *self.overrides]:
             if pattern not in self.core_ids() and not matched[pattern]:
                 self.log.event("load", f"setting '{pattern}' matches no loaded rule", level="warning")
+        if self.lazy:
+            self._flush_late()
+        else:
+            self.compile_all()
+
+    def _flush_late(self) -> None:
+        """Write the one-line summary per source of rules dropped since the last one."""
         for source_id, reasons in self._late_reasons.items():
             self.log.event(
                 "skip", f"{source_id}: {sum(reasons.values())} rules dropped after loading",
                 source=source_id, skipped=sum(reasons.values()), reasons=dict(reasons.most_common(10)),
             )  # fmt: skip
+        self._late_reasons.clear()
+
+    def compile_all(self) -> None:
+        """Compile every rule still pending (``gva rules list/show/check`` need them all)."""
+        for entry in self.entries:
+            if entry.pending:
+                self.compile_entry(entry)
+        self.finish_compiling()
+
+    def finish_compiling(self) -> None:
+        """Log the per-source summaries of rules that could not compile, and how many rules can run."""
+        self._flush_late()
         self.log.event(
             "load", f"{sum(e.compiled is not None for e in self.entries)} rules can run", count=len(self.entries)
         )
@@ -377,6 +407,14 @@ class RuleCatalogue:
             entry.enabled, entry.reason = False, reason
             stats.disabled += 1
             return
+        if self.lazy and self.compiler.catalog.resolve(entry.spec.logsource) is not None:
+            entry.pending = True
+            return
+        self.compile_entry(entry)
+
+    def compile_entry(self, entry: CatalogueEntry) -> None:
+        """Compile one chosen rule; a rule that cannot run is recorded and logged like any other skip."""
+        entry.pending = False
         try:
             entry.compiled = self.compiler.compile(entry.spec)
         except RuleSkipped as skipped:

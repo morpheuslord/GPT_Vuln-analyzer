@@ -198,3 +198,37 @@ def test_source_stats_describe_age_and_counts() -> None:
 
 def test_settings_helper_builds_rules_settings() -> None:
     assert settings(min_level="high").rules.min_level == "high"
+
+
+def test_a_lazy_catalogue_compiles_only_rules_whose_log_source_has_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cloudtrail_rule = rule(
+        "ct", logsource={"product": "aws", "service": "cloudtrail"}, fieldmap=None,
+        detection={"s": {"eventName": "DeleteTrail"}, "condition": "s"},
+    )  # fmt: skip
+    folder = write_rules(tmp_path / "mine", rule("scan"), cloudtrail_rule)
+    catalogue = build(tmp_path, folders=[folder], lazy=True)
+    catalogue.entries = [e for e in catalogue.entries if e.origin == "local"]
+    compiled: list[str] = []
+    real = catalogue.compiler.compile
+    monkeypatch.setattr(catalogue.compiler, "compile", lambda spec: compiled.append(spec.id) or real(spec))
+    runner = engine_for(catalogue, log_for(tmp_path))
+    with make_store(tmp_path, list(WEB)) as store:
+        hits = runner.run(store)
+    stats = runner.stats["local"]
+    assert compiled == ["local:scan"] and [h.rule_id for h in hits] == ["local:scan"]
+    assert (stats.loaded, stats.applicable, stats.run, stats.no_data) == (2, 1, 1, 1)
+    assert any("rules can run" in e["message"] for e in log_for(tmp_path).tail(50, kind="load"))
+
+
+def test_a_lazy_rule_that_cannot_compile_is_skipped_and_logged_when_it_has_data(tmp_path: Path) -> None:
+    broken = rule("broken", detection={"s": {"nosuchfield": 1}, "condition": "s"})
+    folder = write_rules(tmp_path / "mine", broken)
+    catalogue = build(tmp_path, folders=[folder], lazy=True)
+    catalogue.entries = [e for e in catalogue.entries if e.origin == "local"]
+    runner = engine_for(catalogue, log_for(tmp_path))
+    with make_store(tmp_path, list(WEB)) as store:
+        assert runner.run(store) == []
+    assert runner.stats["local"].run == 0 and any("cannot run" in e.reason for e in catalogue.entries)
+    assert any(s.rule_id == "local:broken" for s in catalogue.skipped)

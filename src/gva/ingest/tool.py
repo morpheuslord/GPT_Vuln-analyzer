@@ -9,6 +9,7 @@ call a few fixed, read-only queries; it never writes, and it never decides what 
 
 from __future__ import annotations
 
+import asyncio
 import json
 import shutil
 import tempfile
@@ -325,7 +326,11 @@ class IngestTool(Tool[IngestInput]):
 
             run.rules_log = RulesLog.default(ctx.settings)
             # Bad rule folders and bad rule options fail before any read. ``sigma_dirs`` holds every extra rule folder.
-            run.catalogue = RuleCatalogue.build(ctx.settings, run.rules_log, extra_dirs=inputs.sigma_dirs)
+            # Built in a worker thread (thousands of rules) so the progress display keeps moving; the
+            # engine compiles only the rules whose log source the logs actually have.
+            run.catalogue = await asyncio.to_thread(
+                RuleCatalogue.build, ctx.settings, run.rules_log, extra_dirs=inputs.sigma_dirs, lazy=True
+            )
         if inputs.static_keys and not inputs.uri.lower().startswith("s3://"):
             raise ConfigError("static keys are only for s3:// sources")
         static_keys = self._static_keys(ctx) if inputs.static_keys else None
@@ -862,7 +867,7 @@ class IngestTool(Tool[IngestInput]):
                         first.note = "skipped: the baseline could not be opened"
                 run.obs.detectors.append(first)
                 await counter.advance(item="first seen", message=f"{len(hits)} hits")
-            run.obs.rules_loaded = sum(entry.compiled is not None for entry in catalogue.entries)
+            run.obs.rules_loaded = sum(entry.enabled and not entry.reason for entry in catalogue.entries)
             run.obs.skipped_checks.extend(
                 f"rule {skip.rule_id or skip.where}: {skip.reason}"[:300] for skip in catalogue.skipped[:100]
             )
