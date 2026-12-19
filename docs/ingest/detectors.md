@@ -30,7 +30,7 @@ SigmaHQ's GCP field names (`gcp.audit.method_name`, `gcp.audit.service_name`,
 
 ### Bundled rules
 
-GVA ships 17 rules of its own (MIT, see `src/gva/data/sigma/README.md`):
+GVA ships 17 rules of its own (MIT, see `src/gva/data/rules/gva/README.md`):
 
 * **AWS:** console sign-in without MFA; root account use; CloudTrail stopped, deleted or
   changed; GuardDuty detector deleted or disassociated; VPC Flow Logs deleted; KMS key disabled

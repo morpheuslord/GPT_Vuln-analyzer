@@ -1,0 +1,38 @@
+gva: 1
+id: GVA-ING-040
+local_id: GVA-ING-040
+title: Possible DNS tunnelling or exfiltration
+description: Many long or high-entropy subdomains of one domain queried by one client.
+author: GVA
+level: high
+status: stable
+family: dns
+logsource:
+    product: gva
+    category: dns
+fieldmap: gva
+detection:
+    long_label:
+        longest_label|gte: 40
+    random_label:
+        longest_label|gte: 20
+        label_entropy|gte: 3.8
+    has_subdomain:
+        label_count|gte: 3
+    condition: (long_label or random_label) and has_subdomain
+correlation:
+    type: value_count
+    group_by: [src, base_domain]
+    field: query
+    timespan_s: 604800
+    bands:
+        medium: 10
+        high: 100
+tags:
+    - attack.command_and_control
+    - attack.exfiltration
+    - attack.t1071.004
+    - attack.t1048.003
+attack: [T1071.004, T1048.003]
+falsepositives:
+    - CDNs, security vendors and anti-virus services that encode data in DNS names

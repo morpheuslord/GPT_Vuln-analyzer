@@ -1,0 +1,31 @@
+gva: 1
+id: GVA-ING-030
+local_id: GVA-ING-030
+title: Web content scanning
+description: Many 404 responses for one client inside the window; someone is guessing paths.
+author: GVA
+level: high
+status: stable
+family: web
+logsource:
+    product: gva
+    category: web
+fieldmap: gva
+detection:
+    selection:
+        code: 404
+        src|re: '.'
+    condition: selection
+correlation:
+    type: event_count
+    group_by: [src]
+    timespan_s: 300
+    bands:
+        medium: 50
+        high: 500
+tags:
+    - attack.reconnaissance
+    - attack.t1595.003
+attack: [T1595.003]
+falsepositives:
+    - A broken link or a missing asset requested by many pages

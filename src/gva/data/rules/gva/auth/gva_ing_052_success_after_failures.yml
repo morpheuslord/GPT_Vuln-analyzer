@@ -1,0 +1,35 @@
+gva: 1
+id: GVA-ING-052
+local_id: GVA-ING-052
+title: Successful sign-in after repeated failures
+description: A source that failed several times inside the window then signed in; a guessed password?
+author: GVA
+level: high
+status: stable
+family: auth
+logsource:
+    product: gva
+    category: auth
+fieldmap: gva
+detection:
+    failed:
+        outcome: failure
+    signed_in:
+        outcome: success
+    condition: failed or signed_in
+correlation:
+    type: temporal
+    group_by: [ip]
+    timespan_s: 3600
+    # Five failures, then a success: the same selection five times means five separate events.
+    sequence: [failed, failed, failed, failed, failed, signed_in]
+    bands:
+        high: 1
+tags:
+    - attack.credential_access
+    - attack.initial_access
+    - attack.t1110
+    - attack.t1078
+attack: [T1110, T1078]
+falsepositives:
+    - A user who mistyped a password several times before getting it right
