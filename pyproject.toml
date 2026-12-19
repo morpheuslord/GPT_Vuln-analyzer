@@ -113,6 +113,15 @@ fallback-version = "2.0.0.dev0"
 packages = ["src/gva"]
 artifacts = ["src/gva/interfaces/web/static/**"]
 
+# The sdist holds what building and installing GVA needs, listed by name: hatch reads only the
+# root .gitignore, so web/node_modules and any untracked notes would otherwise go in too. The
+# tests read files from all over the repository and run from a clone, not from the sdist.
+# The built web UI is ignored by git, so it is named as an artifact: `uv build` makes the wheel
+# from the sdist, and a UI the sdist leaves out never reaches the wheel.
+[tool.hatch.build.targets.sdist]
+only-include = ["src/gva", "README.md", "LICENSE", "CHANGELOG.md", "THIRD_PARTY_NOTICES"]
+artifacts = ["src/gva/interfaces/web/static/**"]
+
 [tool.ruff]
 line-length = 120
 target-version = "py311"
