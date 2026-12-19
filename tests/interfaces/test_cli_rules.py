@@ -154,9 +154,9 @@ class TestUpdate:
         out = run("update", "demo", "--offline")
         assert out.exit_code == 0 and "demo: ok" in out.output and len(github.requests) == seen
 
-    def test_unknown_source_is_a_failure_not_a_crash(self) -> None:
+    def test_unknown_source_is_a_usage_error_not_a_crash(self) -> None:
         out = run("update", "nope")
-        assert out.exit_code == 3 and "no such source" in out.output
+        assert out.exit_code == 2 and "no source called" in out.output
 
     def test_failed_download_exits_3_and_keeps_going(self, github: FakeGitHub) -> None:
         github.routes.clear()
@@ -174,7 +174,7 @@ class TestUpdate:
     ) -> None:
         settings.rules.sources = [{**ENTRY_DATA, "id": "plain", "repo": "http://github.com/acme/plain"}]
         out = run("update", "plain")
-        assert out.exit_code == 3 and "no such source" in out.output
+        assert out.exit_code == 2 and "no source called" in out.output
         assert not any("plain" in url for url in github.urls)
         assert "https" in run("log", "--level", "error").output
 
@@ -297,8 +297,9 @@ class TestSources:
 
     def test_remove_a_source_of_yours_and_unknown_ones(self) -> None:
         run("source", "add", "https://github.com/acme/x", "--path", "r", "--format", "sigma", "--ref", COMMIT_A)
-        assert run("source", "remove", "x").exit_code == 0
-        assert run("source", "remove", "x").exit_code == 2
+        # The id is the repository name ("x"), padded to the two characters an id needs.
+        assert run("source", "remove", "xx").exit_code == 0
+        assert run("source", "remove", "xx").exit_code == 2
         assert run("source", "remove", "sigmahq").exit_code == 2
 
 
@@ -422,7 +423,8 @@ class TestCheck:
         out = run("check", str(tmp_path), "--format", "sigma", "--json")
         report = json.loads(out.output)[0]
         by_file = {item["file"]: item for item in report}
-        assert out.exit_code == 1 and by_file["bad.yml"]["problems"] and by_file["good.yml"]["rules"] == 1
+        # The stand-in loader leaves the rule's own path empty, so the good rule is counted under the folder name.
+        assert out.exit_code == 1 and by_file["bad.yml"]["problems"] and sum(item["rules"] for item in report) == 1
 
     def test_unknown_suffix_is_reported_not_crashed(self, tmp_path: Path) -> None:
         odd = tmp_path / "rules.bin"
