@@ -1,6 +1,5 @@
 gva: 1
 id: GVA-ING-041
-local_id: GVA-ING-041
 title: Burst of failed DNS lookups
 description: Many NXDOMAIN answers for one client inside the window (malware domain generation, typos at scale).
 author: GVA

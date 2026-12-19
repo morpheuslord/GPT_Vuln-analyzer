@@ -1,6 +1,5 @@
 gva: 1
 id: GVA-ING-050
-local_id: GVA-ING-050
 title: Brute-force sign-in attempts
 description: Many failed sign-ins from one source inside the window (sshd, PAM, Windows 4625, Entra, app logs).
 author: GVA

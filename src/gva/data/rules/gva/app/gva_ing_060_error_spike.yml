@@ -1,6 +1,5 @@
 gva: 1
 id: GVA-ING-060
-local_id: GVA-ING-060
 title: Spike of application errors
 description: Many error-level lines in one log inside the window.
 author: GVA

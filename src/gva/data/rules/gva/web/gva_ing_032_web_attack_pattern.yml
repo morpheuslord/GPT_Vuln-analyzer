@@ -1,6 +1,5 @@
 gva: 1
 id: GVA-ING-032
-local_id: GVA-ING-032
 title: Attack pattern in requested URL
 description: >-
     Request paths or queries carrying SQL injection, traversal, XSS, Log4Shell, command injection,
@@ -28,7 +27,13 @@ detection:
         target|re: '(?i)/(?:\.env\b|\.git/|\.aws/|\.ssh/|\.htpasswd|wp-config\.php|phpinfo\.php|server-status|\.ds_store|id_rsa|config\.json\b|backup\.(?:zip|sql|tar))'
     ssrf_metadata:
         target|re: '169\.254\.169\.254|metadata\.google\.internal|100\.100\.100\.200'
-    condition: 1 of them
+    served:
+        code|gte: 200
+        code|lte: 299
+    condition: sql_injection or path_traversal or xss or log4shell or command_injection or sensitive_file or ssrf_metadata
+escalations:
+    - selection: served
+      level: high
 subject_fields: [src]
 tags:
     - attack.initial_access

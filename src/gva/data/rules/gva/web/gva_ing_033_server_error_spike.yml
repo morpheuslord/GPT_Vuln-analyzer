@@ -1,6 +1,5 @@
 gva: 1
 id: GVA-ING-033
-local_id: GVA-ING-033
 title: Spike of 5xx server errors
 description: Many 5xx responses for one host inside the window.
 author: GVA

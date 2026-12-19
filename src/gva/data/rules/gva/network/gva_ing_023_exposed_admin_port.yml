@@ -1,6 +1,5 @@
 gva: 1
 id: GVA-ING-023
-local_id: GVA-ING-023
 title: Admin or database port reachable from the internet
 description: Accepted flows from public addresses to remote-admin, database or cache ports.
 author: GVA
@@ -15,9 +14,13 @@ detection:
     selection:
         dport: [22, 23, 445, 1433, 2375, 3306, 3389, 5432, 5900, 6379, 9200, 11211, 27017]
         src_is_public: true
-        accepted: true
         denied: false
-    condition: selection
+    accepted_flow:
+        accepted: true
+    unlogged_action:
+        action: null
+        format: gcp_vpc_flow
+    condition: selection and (accepted_flow or unlogged_action)
 subject_fields: [dst, dport]
 tags:
     - attack.initial_access

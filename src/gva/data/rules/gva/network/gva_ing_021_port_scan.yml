@@ -1,6 +1,5 @@
 gva: 1
 id: GVA-ING-021
-local_id: GVA-ING-021
 title: Port scan of one host
 description: One source reached many different ports on one destination inside the window.
 author: GVA

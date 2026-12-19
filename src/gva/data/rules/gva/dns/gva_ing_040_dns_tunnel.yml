@@ -1,6 +1,5 @@
 gva: 1
 id: GVA-ING-040
-local_id: GVA-ING-040
 title: Possible DNS tunnelling or exfiltration
 description: Many long or high-entropy subdomains of one domain queried by one client.
 author: GVA
