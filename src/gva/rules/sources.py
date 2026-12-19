@@ -513,6 +513,9 @@ class SourceFetcher(FeedLoader):
             with tarfile.open(fileobj=_CappedReader(raw, limits.stream_bytes), mode="r|") as tar:
                 for member in tar:
                     seen_members += 1
+                    # Even a skipped member is read past, so a header claiming terabytes would spin for ages.
+                    if member.size > limits.stream_bytes:
+                        raise ArchiveRefused(f"a member declares {member.size} bytes, more than the stream may hold")
                     parts = self._safe_parts(member.name)
                     repo_path = "/".join(parts[1:])
                     if not self._is_kept(entry, parts):
