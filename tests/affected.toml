@@ -29,7 +29,12 @@ tests = ["tests/intel"]
 
 [[map]]
 src = "src/gva/data/**"
-tests = ["tests/intel", "tests/tools", "tests/ingest", "tests/rules"]
+tests = ["tests/intel", "tests/tools", "tests/ingest"]
+
+# The bundled rule pack, field maps and source list also feed the rule engine.
+[[map]]
+src = "src/gva/data/rules/**"
+tests = ["tests/rules"]
 
 [[map]]
 src = "src/gva/store/**"

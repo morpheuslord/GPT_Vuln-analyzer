@@ -144,6 +144,11 @@
       "DetFinding": {
         "description": "A finding produced by a deterministic rule, always tied to facts.",
         "properties": {
+          "attribution": {
+            "default": "",
+            "title": "Attribution",
+            "type": "string"
+          },
           "cves": {
             "default": [],
             "items": {
@@ -1280,7 +1285,7 @@
   },
   "info": {
     "title": "GVA API",
-    "version": "1.1.10.dev421+gb9e1e49af.d20261218"
+    "version": "1.1.10.dev535+g5197694d9.d20261219"
   },
   "openapi": "3.1.0",
   "paths": {
