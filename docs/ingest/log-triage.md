@@ -40,20 +40,20 @@ Rule ids run from `GVA-ING-020` to `GVA-ING-061`. The window is five minutes unl
 | `GVA-ING-020` | network | Many refused connections from one source. | 50 / 500 |
 | `GVA-ING-021` | network | One source reached many ports on one host (port scan). | 20 / 100 ports |
 | `GVA-ING-022` | network | One source reached many hosts on one port (host sweep). | 20 / 100 hosts |
-| `GVA-ING-023` | network | An admin, database or cache port accepted traffic from a public address. | `ports`, `min_sources` 1 |
-| `GVA-ING-024` | network | A private host sent a large volume to one public address. | 1 GB / 10 GB over the run |
+| `GVA-ING-023` | network | An admin, database or cache port accepted traffic from a public address. | high |
+| `GVA-ING-024` | network | A private host sent a large volume to one public address. | 1 GB / 10 GB over 7 days |
 | `GVA-ING-030` | web | Many 404 responses for one client (path guessing). | 50 / 500 |
 | `GVA-ING-031` | web | Many 401 or 403 responses for one client. | 20 / 200 |
-| `GVA-ING-032` | web | SQL injection, traversal, XSS, Log4Shell or command injection patterns in a URL. | `extra_patterns`, `disabled_patterns` |
+| `GVA-ING-032` | web | SQL injection, traversal, XSS, Log4Shell, command injection, SSRF or sensitive-file patterns in a URL. | medium, high when the server answered 2xx |
 | `GVA-ING-033` | web | Many 5xx responses for one host. | 50 / 500 |
-| `GVA-ING-034` | web | A user agent that names a vulnerability scanner or brute-force tool. | `agents` list |
-| `GVA-ING-040` | dns | Long or high-entropy subdomains of one domain: tunnelling or exfiltration. | `min_label` 40, `min_entropy` 3.8, `min_names` 10 |
+| `GVA-ING-034` | web | A user agent that names a vulnerability scanner or brute-force tool. | medium |
+| `GVA-ING-040` | dns | Long or high-entropy subdomains of one domain: tunnelling or exfiltration. | 10 / 100 names over 7 days (label 40 characters, or 20 with entropy 3.8) |
 | `GVA-ING-041` | dns | Many NXDOMAIN answers for one client. | 100 / 1000 |
 | `GVA-ING-050` | auth | Many failed sign-ins from one source (sshd, PAM, Windows 4625, Entra, app logs). | 10 / 100 |
-| `GVA-ING-051` | auth | One source failed against many accounts (password spray). | `window_s` 3600, `min_users` 10 |
-| `GVA-ING-052` | auth | A source that failed several times, then signed in. | `window_s` 3600, `min_failures` 5 |
+| `GVA-ING-051` | auth | One source failed against many accounts (password spray). | 10 accounts in 1 hour |
+| `GVA-ING-052` | auth | A source that failed five times, then signed in. | 1 hour |
 | `GVA-ING-060` | app | Many error lines in one log. | 50 / 500 |
-| `GVA-ING-061` | app | Lines that point at an attack: SQL errors, bad tokens, deserialisation, `sudo` and `su` use. | `extra_patterns`, `disabled_patterns` |
+| `GVA-ING-061` | app | Lines that point at an attack: SQL errors, bad tokens, deserialisation, `sudo` and `su` use. | low, medium or high by pattern |
 
 `GVA-ING-001` to `005` and `010` (the API detectors) are described in
 [detectors](detectors.md). The ids are stable; reports and `--fail-on` gates can rely on them.
@@ -61,6 +61,24 @@ Rule ids run from `GVA-ING-020` to `GVA-ING-061`. The window is five minutes unl
 Since the rule engine landed, these 17 rules are files in the GVA rule pack and the Python
 rule classes are gone. The ids, titles and defaults are the same, and you can read or edit them.
 See [rule engine](rules.md).
+
+The rules are data, so the old per-rule lists (`ports`, `agents`, `extra_patterns`,
+`disabled_patterns`, `allow_domains` and the like) are no longer options. A setting that still names
+one is ignored with a warning in the rules log. To change what a rule looks for, copy
+its file into one of your rule folders and edit the selections; give the copy the same id (or
+`replaces:`) so it takes over. The overrides that remain are `enabled`, `level`, `bands`,
+`timespan_s` and `group_by`; see [overrides](rules.md#overrides).
+
+## How the GVA pack differs from the old Python rules
+
+A few rules behave a little differently now. These differences were reviewed and accepted:
+
+| Rule | Difference |
+| --- | --- |
+| `GVA-ING-032`, `061`, `034` | One hit per source, not one per source and pattern (or agent name). `032` still escalates to high when a 2xx was served; `061` keeps its low, medium and high pattern groups. The pattern or agent name is no longer in the title. |
+| `GVA-ING-024`, `040` | The count runs over a 7-day window instead of the whole run. This is the longest window the rule model allows. |
+| `GVA-ING-052` | A sequence: five failures from one source, then a success, inside one hour. `min_failures` is no longer a knob; edit the `sequence` in a copy of the rule. |
+| `GVA-ING-023` | There is no `min_sources` option. Flows with no logged action from a GCP VPC flow log still count as accepted, as before. |
 
 ## Settings
 
