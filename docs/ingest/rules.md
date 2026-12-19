@@ -27,13 +27,13 @@ replacement is written to the rules log, and `gva rules show` says which file wo
 
 ## Formats
 
-| Format | Files | Notes |
-| --- | --- | --- |
-| Sigma | `.yml`, `.yaml` | Sigma v2, including correlation rules. SigmaHQ rules run unmodified when their fields map. |
-| GVA native | `.json`, `.yaml` with `gva: 1` | The rule model as it is. The GVA pack uses it. |
-| Wazuh XML | `.xml` | `match`, `regex`, `field`, `srcip`, `user`, `frequency`, `timeframe`, `if_sid`, `group`, `mitre`. Level 0 to 15 maps to info to critical. |
-| Elastic TOML | `.toml` | `query` rules in KQL (field:value, wildcards, AND/OR/NOT, ranges) and `threshold` rules. |
-| ModSecurity | `.conf` | OWASP CRS `SecRule` on URI, filename, args, user agent and method; chained rules where every link maps. |
+| Format | Files | What loads | What is skipped |
+| --- | --- | --- | --- |
+| Sigma | `.yml`, `.yaml` | Sigma rules, and correlations of type `event_count`, `value_count`, `value_sum` and `temporal_ordered`. SigmaHQ rules run unmodified when their fields map. | Filter rules, unordered `temporal`, correlation field aliases, extended conditions, correlations over several fields, rules that mix log sources, old aggregation conditions. |
+| GVA native | `.json`, `.yaml` with `gva: 1` | The rule model as it is, 1 to 1000 rules per file. The GVA pack uses it. | Files that break the model. |
+| Wazuh XML | `.xml` | `match`, `regex`, `field`, `srcip`, `user`, `url`, `frequency` and `timeframe` (as a count), `if_sid` and `if_group` parents in the same folder, `group`, `mitre`. Level 1 to 15 maps to info to critical. | Level 0 (silencing) rules, rules that depend on decoder output only, `if_matched_sid` or `if_matched_group` without a frequency, a parent that is missing, in another folder, looping or itself a frequency rule, DTD or entity declarations. |
+| Elastic TOML | `.toml` | `query` rules in KQL (field:value, wildcards, AND/OR/NOT, numeric ranges) and `threshold` rules, windows from 1 second to 7 days. | EQL, ES\|QL, machine learning, new-terms, indicator-match and saved-query rules, deprecated rules, languages other than KQL, free-text and date-range queries, threshold cardinality, indices that map to no or several log sources. |
+| ModSecurity | `.conf`, `.data` | OWASP CRS `SecRule` on the URI, filename, arguments, user agent and method; chained rules where every link maps. | Control rules (paranoia gates, exclusions, rules with no `msg`), request bodies and headers, variable expansion, unsupported operators and transformations, negated operators over several variables, regexes RE2 cannot run. |
 
 Everything is turned into one internal rule, so the rest of this page applies to all formats.
 
@@ -230,18 +230,39 @@ The replacement is logged. If you only want to tune it, use an override instead.
 ## What gets skipped, and why
 
 A rule is never loaded silently and left unable to match. If GVA cannot run it, the rule is
-skipped with a reason, counted per source, and written to the rules log:
+skipped with a reason, counted per source, and written to the rules log. The reasons, by what went wrong
+(the log calls the stage `parse`, `map` or `compile`):
 
 * **unmapped field X:** the rule uses a field the field map does not know.
 * **unsupported logsource:** GVA does not store logs of that kind.
 * **unsupported feature:** for example Wazuh rules that depend on a decoder with no mappable
   field, Elastic EQL, ML or new-terms rules, ModSecurity rules on request bodies (logs carry
-  none), regexes that RE2 cannot run.
-* **too large, a link, or not readable:** files over 1 MiB, symbolic links, bad encodings.
+  none), regexes that RE2 cannot run. The matrix above lists them per format.
+* **too large, a link, or not readable:** files over 1 MB, symbolic links, bad encodings, folders
+  with more than 20 000 rule files (only the first 20 000 are read).
 * **compile error:** the rule could not be turned into a query.
 
-`gva rules update --verbose` and `gva rules log` list every skip. A run's "What was analysed"
+`gva rules update --verbose` and `gva rules log --level debug` list every skip. A run's "What was analysed"
 lists, per source, rules loaded, applicable, run and matched.
+
+## Settings
+
+All under `[settings.rules]`, or `GVA_RULES__<NAME>`.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Run declarative rules at all. |
+| `sources_url` | the repository's `rules/sources.toml` | Where `gva rules update` reads the source list (https only). |
+| `enabled_sources`, `disabled_sources` | empty | Source ids to switch on or off on top of each source's default. |
+| `sources` | empty | Your own sources, same shape as a list entry. |
+| `rule_dirs` | empty | Folders of your own rules, any format. |
+| `disabled_rules` | empty | Ids, globs or tags to switch off. |
+| `overrides` | empty | Per-rule changes (see above). |
+| `min_level` | `info` | Lowest level that runs. |
+| `max_rows` | 2 000 000 | Most records one rule reads. |
+| `time_budget_s` | 0 | Seconds for the whole rule phase; 0 is no limit. |
+| `query_timeout_s` | 120 | Seconds for one rule's query. |
+| `prompt` | `true` | Offer the first-run download. |
 
 ## Limits and order
 

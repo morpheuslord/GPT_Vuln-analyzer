@@ -96,7 +96,7 @@ downloaded is executed.
 - **Formats:** Sigma, GVA JSON and YAML, Wazuh XML, Elastic TOML and ModSecurity (OWASP CRS).
 - **Sources:** the bundled GVA pack (MIT), upstream rule sets fetched on your machine (SigmaHQ, OWASP CRS, and
   opt-in Elastic and Wazuh), and your own folders. Upstream rules are pinned to a commit, fetched over HTTPS
-  only, and extracted safely. Every fetch step is written to the rules log.
+  from GitHub only, and extracted safely. Every fetch step is written to the rules log.
 - **Credit:** hits from upstream rules show their author, source and licence in every report format. See the
   [rule credits](https://morpheuslord.github.io/GPT_Vuln-analyzer/ingest/rule-credits/).
 

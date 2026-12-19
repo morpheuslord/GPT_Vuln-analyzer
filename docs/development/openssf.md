@@ -7,10 +7,9 @@ bestpractices.dev can be checked against the repository.
 
 Status words used below:
 
-- **Met**: the file exists on the main line today.
-- **This build**: added by the rule-engine work on its branch; it counts once that branch is merged.
+- **Met**: the file exists in the repository.
 - **Owner action**: a setting only the repository owner can change on GitHub or bestpractices.dev.
-- **Not yet**: the repository does not do this today.
+- **Not yet**: the repository does not do this.
 
 ## Scorecard checks
 
@@ -22,19 +21,19 @@ Status words used below:
 | CII-Best-Practices | Project 18378 on bestpractices.dev, badge in the [README](https://github.com/morpheuslord/GPT_Vuln-analyzer/blob/main/README.md). Passes once the answers are submitted. | Owner action |
 | Code-Review | Pull requests with review, enforced by branch protection. | Owner action |
 | Contributors | Contributors from more than one organisation depend on the project history, not on a file. | Not yet |
-| Dangerous-Workflow | No workflow uses `pull_request_target`. `ci.yml` interpolates `github.base_ref` (a branch name in this repository) into shell steps; moving it into `env` is part of the workflow clean-up. | Met, with one clean-up pending |
-| Dependency-Update-Tool | `.github/dependabot.yml` covers GitHub Actions, Python and npm (`web/`). | This build |
-| Fuzzing | Atheris harnesses in `fuzz/` run through ClusterFuzzLite (`.clusterfuzzlite/` and its workflows). Hypothesis property tests live in `tests/`. | This build |
+| Dangerous-Workflow | No workflow uses `pull_request_target`. `ci.yml` passes `github.base_ref` and the event name to its shell steps through `env`, never inline. | Met |
+| Dependency-Update-Tool | `.github/dependabot.yml` updates GitHub Actions, Python (`uv`, so `uv.lock`) and npm (`web/` and `integrations/n8n/`) weekly, one grouped pull request per ecosystem. | Met |
+| Fuzzing | Atheris harnesses in `fuzz/` (rule loaders, source list, archive extraction, compiler, log formats and parsers) run through ClusterFuzzLite: `cflite_pr.yml` for 5 minutes on pull requests that touch `src/`, `fuzz/` or `.clusterfuzzlite/`, and `cflite_batch.yml` for an hour every Monday. Hypothesis property tests live in `tests/`. | Met |
 | License | [`LICENSE`](https://github.com/morpheuslord/GPT_Vuln-analyzer/blob/main/LICENSE), MIT. | Met |
 | Maintained | Active commits and releases; nothing to configure. | Met |
 | Packaging | [`release.yml`](https://github.com/morpheuslord/GPT_Vuln-analyzer/blob/main/.github/workflows/release.yml) publishes to PyPI with trusted publishing. | Met |
-| Pinned-Dependencies | `release.yml` and `docs.yml` pin actions by full commit SHA. `ci.yml`, `nightly.yml` and `codacy.yml` still use tags today. The Dockerfile pins testssl.sh by version and sha256 (a base image digest is not pinned). `uv.lock` and the npm lockfiles pin packages. | This build for the remaining workflows |
-| SAST | CodeQL (`codeql.yml`, Python and JavaScript/TypeScript) and ruff with the bandit `S` rules in [`pyproject.toml`](https://github.com/morpheuslord/GPT_Vuln-analyzer/blob/main/pyproject.toml). | This build (CodeQL) |
+| Pinned-Dependencies | Every workflow pins every action by full commit SHA (Dependabot keeps the SHAs current). The Dockerfile pins testssl.sh by version and sha256 (the base images are pinned by tag, not by digest). `uv.lock` and the npm lockfiles pin packages. | Met, except base image digests |
+| SAST | CodeQL (`codeql.yml`, Python and JavaScript/TypeScript, on pushes, pull requests and weekly) and ruff with the bandit `S` rules in [`pyproject.toml`](https://github.com/morpheuslord/GPT_Vuln-analyzer/blob/main/pyproject.toml). | Met |
 | SBOM | The container image is built with `sbom: true`. The Python release files do not ship a separate SBOM. | Met for the image, not yet for the wheel |
 | Security-Policy | [`SECURITY.md`](https://github.com/morpheuslord/GPT_Vuln-analyzer/blob/main/SECURITY.md) with a private reporting link, response times and scope. | Met |
-| Signed-Releases | The image carries a build provenance attestation. Provenance for the Python dist files is added with `actions/attest-build-provenance`. | This build (dist files) |
-| Token-Permissions | `release.yml` and `docs.yml` set `permissions: contents: read` at the top and grant write only per job. The other workflows are brought in line. | This build for the remaining workflows |
-| Vulnerabilities | Dependabot alerts and updates, plus the regular `uv.lock` bumps. | This build |
+| Signed-Releases | The wheel and sdist carry a build provenance attestation (`actions/attest-build-provenance` in `release.yml`), and so does the container image. | Met |
+| Token-Permissions | Every workflow sets `permissions: contents: read` at the top and grants write only to the job that needs it (for example `attestations: write` for provenance, `security-events: write` for SARIF uploads, `pull-requests: write` for the pin bump). | Met |
+| Vulnerabilities | Dependabot alerts and weekly updates for `uv.lock`, the Actions and the npm lockfiles. | Met |
 | Webhooks | No repository webhooks are configured by the project. | Met |
 
 ## Best Practices "passing" criteria
@@ -94,8 +93,8 @@ Status words used below:
 
 | Criterion | How it is met |
 |---|---|
-| `static_analysis`, `static_analysis_common_vulnerabilities`, `static_analysis_often`, `static_analysis_fixed` | ruff with bandit rules and mypy on every push; CodeQL on pushes, pull requests and a schedule (this build). |
-| `dynamic_analysis` | Atheris fuzzing through ClusterFuzzLite and Hypothesis property tests (this build). |
+| `static_analysis`, `static_analysis_common_vulnerabilities`, `static_analysis_often`, `static_analysis_fixed` | ruff with bandit rules and mypy on every push; CodeQL on pushes, pull requests and a schedule. |
+| `dynamic_analysis` | Atheris fuzzing through ClusterFuzzLite (on pull requests and weekly) and Hypothesis property tests. See `fuzz/README.md`. |
 | `dynamic_analysis_unsafe` | Not applicable: GVA is Python, which is memory-safe. Fuzzers still look for crashes, hangs and unsafe SQL. |
 | `dynamic_analysis_enable_assertions`, `dynamic_analysis_fixed` | Tests run with assertions on, and anything the fuzzers find is fixed with a regression test. |
 
@@ -110,7 +109,7 @@ GVA meets both on three paths.
 
 - PyPI and GHCR are HTTPS only. Releases are published with PyPI trusted publishing (OIDC, no stored token).
 - The image carries an SBOM and max-mode provenance, and a build provenance attestation. The Python dist files
-  get one too (this build). Users check them with `gh attestation verify`.
+  get one too. Users check them with `gh attestation verify`.
 
 **The Dockerfile**
 
@@ -121,18 +120,22 @@ GVA meets both on three paths.
 **Rules fetched at runtime** (`gva rules update`)
 
 - Every URL the rules code touches must be `https`: the source index, source repositories, archive URLs, the
-  GitHub API used by `--latest`, and every redirect hop. The check is `FeedLoader.check_url`, compares the
-  scheme case-insensitively (so `HTTP://` is refused too), and also covers user-added sources and a
-  `sources_url` override. A refusal is logged and nothing is written.
-- GVA never downloads a checksum file and trusts it. Integrity comes from the pinned commit SHA in
-  `rules/sources.toml`. That index is read from GVA's own repository over HTTPS, or from the copy bundled in the
-  provenance-attested release.
+  GitHub API used by `--latest`, and every redirect hop. The check (`FeedLoader.check_url`, extended by
+  `SourceFetcher.check_url`) compares the scheme case-insensitively (so `HTTP://` is refused too), also covers
+  user-added sources and a `sources_url` override, and only lets `github.com`, `codeload.github.com`,
+  `api.github.com` and `raw.githubusercontent.com` through, on the standard port and without embedded
+  credentials. A refusal is logged and nothing is written.
+- GVA never downloads a checksum or signature file and trusts it. Integrity comes from the pinned full commit
+  SHA in `rules/sources.toml`. That list is read from GVA's own repository over HTTPS, or from the copy bundled
+  in the provenance-attested release. A remote list can only move the `ref` and `folders` of a source the bundled
+  copy already has; it cannot change a repository, licence or default, and a source only it offers stays off
+  until the user enables it.
 - The archive sha256 is logged and stored. A different digest for the same commit is logged as a warning.
 - Downloaded content is capped (archive 200 MB, extracted 500 MB, 20,000 files, 1 MB per rule) and extraction
   refuses absolute paths, `..`, links and devices.
 - Tests and a property test cover http URLs, http redirects and mixed-case schemes.
 - The weekly `rules-bump.yml` workflow reads upstream over HTTPS only and opens a pull request; the owner
-  merges it.
+  merges it. It skips a source whose licence file changed and any source with `auto_bump = false` (Wazuh).
 
 ## Owner actions on GitHub
 
@@ -147,7 +150,7 @@ These cannot be done from the repository.
    write to the Security tab. Check the badge resolves after the first run.
 4. **Dependabot and code scanning:** enable Dependabot alerts and security updates, and code scanning.
 5. **bestpractices.dev:** keep the project 18378 answers in step with this page. Update them when a row above
-   changes status, especially the "this build" items once they are merged.
+   changes status.
 6. **Release environments:** keep the `pypi` and `testpypi` environments with required reviewers, and the
    trusted publisher settings on PyPI.
 7. **Commit signing (optional):** not required for the passing level.

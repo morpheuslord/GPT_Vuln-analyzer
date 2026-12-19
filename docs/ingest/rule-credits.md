@@ -25,8 +25,8 @@ GVA does this for every source, so nothing needs to be set up.
 | Credit | SigmaHQ and contributors |
 | Licence | [Detection Rule License 1.1](https://github.com/SigmaHQ/Detection-Rule-License) (`DRL-1.1`) |
 | Link | <https://github.com/SigmaHQ/sigma> |
-| GVA uses | The `rules/` folders whose log sources GVA stores: cloud, web, network, Linux, Windows and application. |
-| Default | On, after you run `gva rules update`. |
+| GVA uses | The `rules/` and `rules-threat-hunting/` folders whose log sources GVA stores: cloud, web, network, Linux, Windows and (for `rules/`) application. |
+| Default | On, after you run `gva rules update` (pinned to a reviewed commit). |
 
 The Sigma specification and logo are public domain; the rules are under DRL 1.1. The licence
 asks that the rule's author is shown with a match and that the licence is kept with the rule.
@@ -66,14 +66,17 @@ gva rules update elastic
 | | |
 | --- | --- |
 | Credit | Wazuh, Inc. and contributors |
-| Licence | Read from the repository's `LICENSE` file when installed (`gva rules credits` shows it). |
+| Licence | [GPL-2.0-only](https://github.com/wazuh/wazuh/blob/main/LICENSE) (`GPL-2.0-only`) |
 | Link | <https://github.com/wazuh/wazuh> |
 | GVA uses | `ruleset/rules` XML: matches on message, regex, fields, source address and user, frequency rules and `if_sid` chains. Rules that need a decoder with no mappable field are skipped. |
 | Default | Off. You opt in. |
 
-The Wazuh repository states two licences: the engine under the AGPL-3.0 and the rest, including
-the ruleset, under the GPL-2.0. Check the file for the commit you installed. GVA fetches the rules,
-reads them as data and does not combine them with its own code or ship them.
+The ruleset is under the GPL-2.0 (copyleft); the Wazuh engine is under a different licence. Read the
+LICENSE file in the install before you redistribute anything. GVA fetches the rules, reads them as
+data and does not combine them with its own code or ship them.
+
+Wazuh is pinned by hand to the `v4.14.11` release and is not moved by the weekly pin bump, because
+newer `main` branches moved the rules out of `ruleset/rules`.
 
 ```text
 gva rules source enable wazuh
@@ -92,7 +95,8 @@ gva rules update wazuh
 ## Adding credits for your own sources
 
 A source you add carries the `credit` and `license` you give it. They are shown on every match
-from that source and in `gva rules credits`. A source without a licence is not accepted.
+from that source and in `gva rules credits`. A source whose licence is not a valid SPDX id is not
+accepted; `gva rules source add` uses `NOASSERTION` when you give none, so pass `--license`.
 
 ## Licences in practice
 

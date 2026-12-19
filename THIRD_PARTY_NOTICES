@@ -43,9 +43,9 @@ rule's author, source and licence.
   Off unless the user enables it. The licence is not open source and limits offering the rules as
   a hosted or managed service.
 
-* Wazuh ruleset: licence read from the repository's LICENSE file at the installed commit
-  https://github.com/wazuh/wazuh/blob/master/LICENSE
-  Off unless the user enables it. The repository states the AGPL-3.0 for the engine and the
-  GPL-2.0 for the rest.
+* Wazuh ruleset: GNU General Public License v2.0 only
+  https://github.com/wazuh/wazuh/blob/main/LICENSE
+  Off unless the user enables it. Pinned by hand to the v4.14.11 release. The rules are read as
+  data and are not linked into GVA.
 
 See docs/ingest/rule-credits.md for the credit lines.

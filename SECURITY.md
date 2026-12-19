@@ -60,17 +60,21 @@ Out of scope:
   accept only the restricted forms `raw:`, `ocsf:`, `col:` and `virtual:`; no raw SQL.
 - **HTTPS only.** Every URL the rules code touches (the source index, source repositories, archives, the
   GitHub API for `--latest`, and every redirect hop) must be `https`. Anything else is refused and logged.
-  GVA never downloads a separate checksum file and trusts it.
+  Only GitHub's hosts (`github.com`, `codeload.github.com`, `api.github.com`, `raw.githubusercontent.com`) are
+  contacted. GVA never downloads a separate checksum or signature file and trusts it.
 - **Pinned commits.** The source list pins each upstream to a full commit SHA. The index comes from GVA's own
-  repository over HTTPS, or from the copy bundled in the signed release. The archive sha256 is logged and
-  stored, and a different digest for the same commit is logged as a warning.
+  repository over HTTPS, or from the copy bundled in the signed release. A remote list can only move the `ref`
+  and `folders` of a source the bundled list already has; repository, licence, credit and the on or off default
+  stay as shipped, and a source only the remote list offers stays off until you enable it. The archive sha256 is
+  logged and stored, and a different digest for the same commit is logged as a warning.
 - **Safe extraction.** Archive size, extracted size, file count and single-file size are capped. Absolute paths,
   `..`, symlinks, hardlinks and devices are refused. Only mapped folders are kept. A failed update keeps the
   previous install.
 - **Hardened compilation.** Rules compile to read-only DuckDB queries through a restricted grammar, with a
   per-rule timeout.
 - **Nothing is fetched on its own.** `gva ingest` downloads rules only after you answer "y" to the first-run
-  prompt on a terminal, or when you run `gva rules update`. Every step is written to the rules log.
+  prompt on a terminal (never in CI), or when you run `gva rules update`. Elastic and Wazuh are off until you
+  enable them. Every step is written to the rules log (`<data dir>/rules/rules.log`).
 - **Licences and credit.** Every hit from an upstream rule carries its author, source and licence.
 
 If you find a way around any of these, treat it as a vulnerability and report it as described above.
@@ -102,7 +106,7 @@ See [docs/development/openssf.md](docs/development/openssf.md) for the full list
 - **Fuzzing:** Atheris harnesses under `fuzz/` run in CI through ClusterFuzzLite, plus Hypothesis property tests.
 - **Static analysis:** CodeQL (Python, JavaScript and TypeScript), ruff with the bandit (`S`) rules, and mypy.
 - **OpenSSF Scorecard** runs on a schedule and its results are public.
-- **Dependabot** keeps GitHub Actions, Python and npm dependencies current.
+- **Dependabot** keeps GitHub Actions, Python (`uv`) and npm dependencies current.
 - **Pinned actions:** workflows pin every action by full commit SHA and run with read-only token permissions.
 - **Lockfiles:** `uv.lock` and the npm lockfiles pin dependencies.
 - **Tests on every change**, with a regression test for each fixed vulnerability.
