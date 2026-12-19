@@ -277,6 +277,20 @@ BUILTIN_FINGERPRINTS: tuple[FormatFingerprint, ...] = (
         required_keys=[["EventID", "Channel"], ["EventID", "LogName"], ["Id", "LogName"], ["event_id", "Channel"]],
     ),
     FormatFingerprint(name="windows_evtx", binary_magic=b"ElfFile\x00"),
+    FormatFingerprint(
+        name="firewall_kv",
+        required_keys=[["src", "dst", "proto", "in_if"]],
+        value_patterns={"src": r"^[0-9A-Fa-f.:]{2,45}$"},
+    ),
+    FormatFingerprint(
+        name="web_error",
+        key_patterns=[r"(?i)error[._-]?log"],
+        required_keys=[["ntime", "nlevel"], ["atime", "alevel"]],
+    ),
+    FormatFingerprint(
+        name="json_app",
+        required_keys=[[t, m] for t in ("@timestamp", "timestamp", "time", "ts") for m in ("message", "msg", "log")],
+    ),
 )
 
 

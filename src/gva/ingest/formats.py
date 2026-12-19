@@ -658,6 +658,109 @@ WINDOWS_EVTX = _spec(
     operation="EventID",
 )
 
+
+_LEVELS: dict[str, Any] = {
+    level: severity
+    for severity, names in (
+        (1, ("trace", "debug", "info", "information", "informational", "notice", "verbose")),
+        (3, ("warn", "warning")),
+        (4, ("error", "err", "fail", "failure")),
+        (5, ("critical", "crit", "alert", "severe")),
+        (6, ("fatal", "emerg", "emergency", "panic")),
+    )
+    for name in names
+    for level in (name, name.upper(), name.capitalize())
+}
+
+# Structured application logs (pino, bunyan, structlog, logrus, zap, ECS, Docker json-file...).
+# Many apps name the same thing differently, so several source keys map to one attribute.
+JSON_APP = _spec(
+    name="json_app",
+    parser=ParserSpec(kind="json_lines"),
+    default_class_uid=0,
+    fields=[
+        _f("@timestamp", "time", "auto_time"),
+        _f("timestamp", "time", "auto_time"),
+        _f("time", "time", "auto_time"),
+        _f("ts", "time", "auto_time"),
+        _f("message", "message"),
+        _f("msg", "message"),
+        _f("log", "message"),
+        _f("level", "severity_id", "map", _LEVELS),
+        _f("severity", "severity_id", "map", _LEVELS),
+        _f("levelname", "severity_id", "map", _LEVELS),
+        _f("log.level", "severity_id", "map", _LEVELS),
+        _f("level", "status"),
+        _f("client_ip", "src_endpoint.ip", "ip"),
+        _f("remote_addr", "src_endpoint.ip", "ip"),
+        _f("ip", "src_endpoint.ip", "ip"),
+        _f("source.ip", "src_endpoint.ip", "ip"),
+        _f("host", "dst_endpoint.hostname"),
+        _f("hostname", "dst_endpoint.hostname"),
+        _f("logger", "metadata.log_name"),
+        _f("service", "metadata.log_name"),
+        _f("name", "metadata.log_name"),
+    ],
+    constants=_product("Application log", "application"),
+    principal="user",
+)
+
+# iptables, ufw and nftables log lines, alone or after a syslog prefix.
+_FIREWALL = (
+    r"^(?:(?:(?P<timestamp>[A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d)|(?P<isotime>\d{4}-\d\d-\d\dT[0-9:.]{8,15}"
+    r"(?:Z|[+-]\d\d:?\d\d)?)) (?P<host>\S+) kernel: )?(?:\[ {0,8}\d{1,10}\.\d{1,9}\] )?"
+    r"(?:\[?(?P<prefix>[A-Za-z][A-Za-z0-9 _:-]{0,48}?)\]? )?IN=(?P<in_if>\S*) OUT=(?P<out_if>\S*) "
+    r"[^\n]{0,200}?SRC=(?P<src>\S+) DST=(?P<dst>\S+) [^\n]{0,200}?PROTO=(?P<proto>\S+)"
+    r"(?: SPT=(?P<spt>\d{1,5}) DPT=(?P<dpt>\d{1,5}))?[^\n]{0,400}$"
+)
+
+FIREWALL_KV = _spec(
+    name="firewall_kv",
+    parser=ParserSpec(kind="regex", pattern=_FIREWALL),
+    default_class_uid=4001,
+    fields=[
+        _f("timestamp", "time", "syslog_time"),
+        _f("isotime", "time", "iso8601"),
+        _f("host", "dst_endpoint.hostname"),
+        _f("src", "src_endpoint.ip", "ip"),
+        _f("dst", "dst_endpoint.ip", "ip"),
+        _f("spt", "src_endpoint.port", "int"),
+        _f("dpt", "dst_endpoint.port", "int"),
+        _f("proto", "connection_info.protocol_name", "lower"),
+        _f("prefix", "action"),
+    ],
+    constants=_product("Linux firewall (iptables, ufw, nftables)", "netfilter"),
+)
+
+# nginx and Apache error logs.
+_WEB_ERROR = (
+    r"^(?:(?P<ntime>\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) \[(?P<nlevel>[a-z]{1,8})\] \d{1,10}#\d{1,10}: "
+    r"(?:\*\d{1,20} )?(?P<nmessage>[^\n]{0,4000}?)(?:, client: (?P<nclient>[0-9A-Fa-f.:]{2,45})"
+    r"(?:, server: [^,\n]{0,256})?(?:, request: \x22(?P<request>[^\x22\n]{0,2000})\x22)?[^\n]{0,2000}|)"
+    r"|\[(?P<atime>[A-Z][a-z]{2} [A-Z][a-z]{2} \d\d \d\d:\d\d:\d\d(?:\.\d{1,6})? \d{4})\] "
+    r"\[(?:[a-z_]{1,32}:)?(?P<alevel>[a-z]{1,8}\d?)\] (?:\[pid \d{1,10}(?::tid \d{1,20})?\] )?"
+    r"(?:\[client (?P<aclient>[0-9A-Fa-f.:\[\]]{2,47}?)(?::\d{1,5})?\] )?(?P<amessage>[^\n]{0,4000}))$"
+)
+
+WEB_ERROR = _spec(
+    name="web_error",
+    parser=ParserSpec(kind="regex", pattern=_WEB_ERROR),
+    default_class_uid=0,
+    fields=[
+        _f("ntime", "time", "auto_time"),
+        _f("atime", "time", "auto_time"),
+        _f("nlevel", "severity_id", "map", _LEVELS),
+        _f("alevel", "severity_id", "map", _LEVELS),
+        _f("nlevel", "status"),
+        _f("alevel", "status"),
+        _f("nmessage", "message"),
+        _f("amessage", "message"),
+        _f("nclient", "src_endpoint.ip", "ip"),
+        _f("aclient", "src_endpoint.ip", "ip"),
+    ],
+    constants=_product("Web server error log", "Apache/nginx"),
+)
+
 BUILTIN_SPECS: tuple[MappingSpec, ...] = (
     CLOUDTRAIL,
     VPC_FLOW,
@@ -681,6 +784,9 @@ BUILTIN_SPECS: tuple[MappingSpec, ...] = (
     WEB_ACCESS,
     WINDOWS_JSON,
     WINDOWS_EVTX,
+    FIREWALL_KV,
+    WEB_ERROR,
+    JSON_APP,
 )
 
 
