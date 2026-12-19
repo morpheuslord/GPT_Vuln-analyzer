@@ -33,6 +33,13 @@ warning. A source that only the remote list offers is shown in `gva rules source
 until you run `gva rules source enable <id>`. A push to the list therefore cannot switch on Elastic
 or Wazuh, repoint a source at another repository or add one that downloads by itself.
 
+The last remote list's extra sources are kept in `remote_sources.json` in the rules folder, so
+`gva rules source enable <id>`, `gva rules update <id>` and ingest work for them afterwards, offline
+too. A remote source whose id is one of yours (or repeats an earlier one) is logged and dropped; your
+source always wins. The licence file is read only from inside the unpacked archive and only up to 1 MB.
+If an update installs a commit that loads no rules while the previous install did, the new install is
+removed, the previous one stays active and the update reports the rollback.
+
 An entry looks like this:
 
 ```toml

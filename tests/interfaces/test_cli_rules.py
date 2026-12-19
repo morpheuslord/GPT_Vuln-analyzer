@@ -203,6 +203,19 @@ class TestSources:
         rows = {row["id"]: row for row in json.loads(run("sources", "--json").output)}
         assert rows["demo"]["enabled"] is True
 
+    def test_a_source_the_last_remote_list_offered_can_be_enabled_and_updated(
+        self, settings: Settings, github: FakeGitHub
+    ) -> None:
+        cache = settings.rules.dir(settings) / "remote_sources.json"
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        offered = {**ENTRY_DATA, "id": "offered", "repo": "https://github.com/acme/offered", "enabled_by_default": True}
+        cache.write_text(json.dumps({"sources": [offered]}), encoding="utf-8")
+        github.add(archive_url(COMMIT_A, "acme", "offered"), httpx.Response(200, content=good_archive()))
+        rows = {row["id"]: row for row in json.loads(run("sources", "--json").output)}
+        assert rows["offered"]["enabled"] is False
+        assert run("source", "enable", "offered").exit_code == 0
+        assert run("update", "offered").exit_code == 0
+
     @pytest.mark.parametrize("bad", ["nope", "../etc", "", "DEMO", "a" * 80])
     def test_enable_unknown_or_hostile_ids_is_a_usage_error(self, bad: str) -> None:
         assert run("source", "enable", bad).exit_code == 2
