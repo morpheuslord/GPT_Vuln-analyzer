@@ -13,6 +13,7 @@ fieldmap: gva
 detection:
     selection:
         is_error: true
+        source|re: '.'
     condition: selection
 correlation:
     type: event_count

@@ -78,6 +78,7 @@ A few rules behave a little differently now. These differences were reviewed and
 | `GVA-ING-032`, `061`, `034` | One hit per source, not one per source and pattern (or agent name). `032` still escalates to high when a 2xx was served; `061` keeps its low, medium and high pattern groups. The pattern or agent name is no longer in the title. |
 | `GVA-ING-024`, `040` | The count runs over a 7-day window instead of the whole run. This is the longest window the rule model allows. |
 | `GVA-ING-052` | A sequence: five failures from one source, then a success, inside one hour. `min_failures` is no longer a knob; edit the `sequence` in a copy of the rule. |
+| `GVA-ING-050`, `033` | Same subjects as before: `050` groups by source IP, else `user <name>`, and skips sign-ins naming neither; `033` groups by host, else by log format. They now do it through the `actor` and `web_host` fields of the GVA field map, so a copy of the rule can group by them too. |
 | `GVA-ING-023` | There is no `min_sources` option. Flows with no logged action from a GCP VPC flow log still count as accepted, as before. |
 
 ## Settings

@@ -219,6 +219,12 @@ _FAMILY_VIRTUALS = (
     ),
     ("auth_user", f"gva_auth_user({_FAMILY_AUTH})", "the user a sign-in record names"),
     ("auth_ip", f"gva_auth_ip({_FAMILY_AUTH})", "the source address a sign-in record names"),
+    (
+        "auth_actor",
+        f"coalesce(nullif(gva_auth_ip({_FAMILY_AUTH}), ''), 'user ' || nullif(gva_auth_user({_FAMILY_AUTH}), ''))",
+        "the source address of a sign-in record, else 'user <name>'",
+    ),
+    ("web_host", "coalesce(nullif(host, ''), format)", "the host a request went to, else the log format"),
     ("app_source", "coalesce(log_name, gva_short_uri(object_uri))", "the log name, else the file name"),
     ("app_is_error", "CAST(gva_is_error(severity_id, message) AS VARCHAR)", "severity error or worse, or error text"),
     ("app_severity", "coalesce(severity_id, 0)", "OCSF severity id, 0 when unknown"),

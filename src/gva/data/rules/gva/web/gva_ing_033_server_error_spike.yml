@@ -17,7 +17,7 @@ detection:
     condition: selection
 correlation:
     type: event_count
-    group_by: [host]
+    group_by: [web_host]
     timespan_s: 300
     bands:
         medium: 50

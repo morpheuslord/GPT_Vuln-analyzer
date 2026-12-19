@@ -7,6 +7,7 @@ and the Sigma rules must still be where ``SigmaDetector`` looks for them.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,8 @@ import yaml
 from gva.core.evidence import Severity
 from gva.rules.loaders.base import LoaderRegistry
 from gva.rules.model import Correlation, CorrelationType, Provenance, RuleFormat, RuleSpec
+from tests.rules.compiler_fakes import login, web
+from tests.rules.engine_fakes import build, engine_for, log_for, make_store
 
 PACK = Path(__file__).resolve().parents[2] / "src" / "gva" / "data" / "rules" / "gva"
 FAMILIES = ("network", "web", "dns", "auth", "app")
@@ -27,9 +30,9 @@ SIGMA_FILES = sorted((PACK / "sigma").rglob("*.yml"))
 TAXONOMY: dict[str, set[str]] = {
     "network": {"format", "src", "dst", "dport", "action", "state", "bytes", "denied", "accepted",
                "dst_is_public", "src_is_public", "src_is_private"},
-    "web": {"format", "src", "code", "path", "target", "ua", "host", "method"},
+    "web": {"format", "src", "code", "path", "target", "ua", "host", "web_host", "method"},
     "dns": {"format", "src", "query", "rcode", "base_domain", "label_entropy", "longest_label", "label_count"},
-    "auth": {"outcome", "user", "ip", "format", "message"},
+    "auth": {"outcome", "user", "ip", "actor", "format", "message"},
     "app": {"format", "source", "message", "is_error", "severity_id"},
 }  # fmt: skip
 
@@ -311,3 +314,74 @@ def test_readme_moved_with_the_pack() -> None:
     text = (PACK / "README.md").read_text(encoding="utf-8")
     assert "GVA-ING-020" in text and "sigma/" in text
     assert (PACK.parent / "__init__.py").read_text(encoding="utf-8").strip().startswith('"""Rule data')
+
+
+# -- grouping parity with the old Python rules: a missing IP or host still names a subject ----------------
+
+
+def run_pack(tmp_path: Path, records: list[Any]) -> list[tuple[str, str, str]]:
+    """(rule id, subject, severity) of every hit of the bundled pack over ``records``, sorted."""
+    catalogue = build(tmp_path)
+    with make_store(tmp_path, records) as store:
+        found = engine_for(catalogue, log_for(tmp_path)).run(store)
+    return sorted((hit.rule_id, hit.subject, hit.severity.name) for hit in found)
+
+
+def sign_in(index: int, seconds: float, user: str | None, ip: str | None, ok: bool = False) -> Any:
+    """An app-log sign-in line; the IP and user are left out of the text when None."""
+    if ip is not None:
+        return login(index, seconds, ok, ip, user or "bob")
+    text = f"login {'ok' if ok else 'failed'}" + (f" user={user}" if user else "")
+    record = login(index, seconds, ok)
+    return record.model_copy(
+        update=dict(raw=json.dumps({"message": text}), ocsf=json.dumps({"message": text}), line=text)
+    )
+
+
+def server_errors(start: int, count: int, fmt: str, host: str | None = None) -> list[Any]:
+    rows = []
+    for i in range(count):
+        extra = {"http_request": {"http_method": "GET", "url": {"path": "/x", "hostname": host}}} if host else {}
+        rows.append(web(start + i, i, "198.51.100.4", 502, **extra).model_copy(update={"format": fmt}))
+    return rows
+
+
+def only(found: list[tuple[str, str, str]], rule_id: str) -> list[tuple[str, str]]:
+    return [(subject, level) for rid, subject, level in found if rid == rule_id]
+
+
+def test_brute_force_groups_ip_less_failures_by_user(tmp_path: Path) -> None:
+    rows = [sign_in(i, i, "alice", None) for i in range(12)] + [sign_in(100 + i, i, "bob", None) for i in range(12)]
+    assert only(run_pack(tmp_path, rows), "GVA-ING-050") == [("user alice", "MEDIUM"), ("user bob", "MEDIUM")]
+
+
+def test_brute_force_does_not_pool_users_below_the_band(tmp_path: Path) -> None:
+    rows = [sign_in(i, i, "alice", None) for i in range(6)] + [sign_in(100 + i, i, "bob", None) for i in range(6)]
+    assert only(run_pack(tmp_path, rows), "GVA-ING-050") == []
+
+
+def test_brute_force_prefers_the_ip_and_drops_rows_naming_nobody(tmp_path: Path) -> None:
+    rows = [sign_in(i, i, "u", "192.0.2.50") for i in range(12)] + [sign_in(100 + i, i, None, None) for i in range(30)]
+    assert only(run_pack(tmp_path, rows), "GVA-ING-050") == [("192.0.2.50", "MEDIUM")]
+
+
+def test_success_after_failures_ignores_ip_less_sign_ins(tmp_path: Path) -> None:
+    rows = [sign_in(i, i, "alice", None) for i in range(6)] + [sign_in(50, 30, "alice", None, ok=True)]
+    assert only(run_pack(tmp_path, rows), "GVA-ING-052") == []
+    rows = [sign_in(i, i, "alice", "192.0.2.9") for i in range(6)] + [sign_in(50, 30, "alice", "192.0.2.9", ok=True)]
+    assert only(run_pack(tmp_path, rows), "GVA-ING-052") == [("192.0.2.9", "HIGH")]
+
+
+def test_server_errors_group_host_less_requests_by_log_format(tmp_path: Path) -> None:
+    rows = server_errors(0, 60, "web_access") + server_errors(1000, 60, "alb")
+    assert only(run_pack(tmp_path, rows), "GVA-ING-033") == [("alb", "MEDIUM"), ("web_access", "MEDIUM")]
+
+
+def test_server_errors_do_not_pool_formats_below_the_band(tmp_path: Path) -> None:
+    rows = server_errors(0, 30, "web_access") + server_errors(1000, 30, "alb")
+    assert only(run_pack(tmp_path, rows), "GVA-ING-033") == []
+
+
+def test_server_errors_prefer_the_host_when_logged(tmp_path: Path) -> None:
+    rows = server_errors(0, 60, "web_access", host="shop.example.com") + server_errors(1000, 60, "alb")
+    assert only(run_pack(tmp_path, rows), "GVA-ING-033") == [("alb", "MEDIUM"), ("shop.example.com", "MEDIUM")]
