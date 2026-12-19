@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { usePreferences } from "./preferences";
 import { ShortcutRegistry } from "./shortcuts";
@@ -8,9 +8,9 @@ const ShortcutContext = createContext<ShortcutRegistry | null>(null);
 /** Owns the app's one ShortcutRegistry and its single document keydown listener. */
 export function ShortcutProvider({ children }: { children: ReactNode }) {
   const { singleKeys } = usePreferences();
-  const enabled = useRef(singleKeys);
-  enabled.current = singleKeys;
-  const registry = useMemo(() => new ShortcutRegistry({ singleKeysEnabled: () => enabled.current }), []);
+  const [registry] = useState(() => new ShortcutRegistry());
+
+  useEffect(() => registry.setSingleKeys(singleKeys), [registry, singleKeys]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -34,7 +34,9 @@ export function useShortcutRegistry(): ShortcutRegistry {
 export function useShortcut(keys: string, label: string, run: () => void, enabled = true): void {
   const registry = useShortcutRegistry();
   const latest = useRef(run);
-  latest.current = run;
+  useEffect(() => {
+    latest.current = run;
+  });
   useEffect(() => {
     if (!enabled) return undefined;
     return registry.register(keys, label, () => latest.current());

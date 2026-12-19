@@ -32,7 +32,7 @@ function isEditable(target: EventTarget | null): boolean {
 export class ShortcutRegistry {
   private readonly shortcuts: Shortcut[] = [];
   private pending: { key: string; at: number } | null = null;
-  private readonly singleKeysEnabled: () => boolean;
+  private singleKeysEnabled: () => boolean;
   private readonly now: () => number;
   private readonly sequenceMs: number;
 
@@ -40,6 +40,11 @@ export class ShortcutRegistry {
     this.singleKeysEnabled = options.singleKeysEnabled ?? (() => true);
     this.now = options.now ?? (() => Date.now());
     this.sequenceMs = options.sequenceMs ?? 1000;
+  }
+
+  /** Turn single-key shortcuts on or off; replaces the `singleKeysEnabled` option. */
+  setSingleKeys(on: boolean): void {
+    this.singleKeysEnabled = () => on;
   }
 
   register(keys: string, label: string, run: () => void): () => void {

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { Finding, RunEvent } from "@/api/contract";
 import { RunEventStream, type StreamStatus } from "@/api/events";
@@ -52,15 +52,19 @@ export function useRunProgress(runId: string): RunProgressState {
   const queryClient = useQueryClient();
   const [progress, setProgress] = useState(() => RunProgress.empty(runId));
   const [stream, setStream] = useState<StreamStatus>("connecting");
-  const live = useRef(new Map<string, Finding>());
-  const [liveVersion, setLiveVersion] = useState(0);
+  const [liveFindings, setLiveFindings] = useState<Finding[]>([]);
+  const [shownRun, setShownRun] = useState(runId);
 
-  useEffect(() => {
-    // A fresh stream replays from the first event, so start from an empty matrix.
+  // A new run replays from its first event, so start over from an empty matrix.
+  if (shownRun !== runId) {
+    setShownRun(runId);
     setProgress(RunProgress.empty(runId));
     setStream("connecting");
-    live.current = new Map();
-    setLiveVersion((n) => n + 1);
+    setLiveFindings([]);
+  }
+
+  useEffect(() => {
+    const seen = new Set<string>();
 
     const refresh = () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.run(runId) });
@@ -72,9 +76,9 @@ export function useRunProgress(runId: string): RunProgressState {
         setProgress((current) => current.apply(event));
         if (event.kind === "finding") {
           const finding = findingFromEvent(event);
-          if (finding && !live.current.has(finding.fingerprint)) {
-            live.current.set(finding.fingerprint, finding);
-            setLiveVersion((n) => n + 1);
+          if (finding && !seen.has(finding.fingerprint)) {
+            seen.add(finding.fingerprint);
+            setLiveFindings((current) => [...current, finding]);
           }
         }
         if (event.kind === "run_finished") refresh();
@@ -87,7 +91,5 @@ export function useRunProgress(runId: string): RunProgressState {
     return stop;
   }, [client, queryClient, runId]);
 
-  // liveVersion changes whenever the map gains a finding; the array is rebuilt only then.
-  const liveFindings = useMemo(() => [...live.current.values()], [liveVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   return { progress, stream, liveFindings };
 }

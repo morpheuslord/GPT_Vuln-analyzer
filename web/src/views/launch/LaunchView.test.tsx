@@ -10,7 +10,7 @@ import { renderRoute } from "@/test/render";
 import { LAST_LAUNCH_KEY } from "./LaunchView";
 
 const { api, server } = mockServer();
-beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => {
   server.resetHandlers();
   api.received.length = 0;

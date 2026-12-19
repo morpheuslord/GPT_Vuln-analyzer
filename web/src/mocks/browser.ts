@@ -12,5 +12,5 @@ export async function startMockApi(): Promise<void> {
     requireToken: params.get("mock") === "auth" ? "demo-token" : undefined,
     eventDelayMs: 50,
   });
-  await setupWorker(...api.handlers()).start({ onUnhandledRequest: "bypass", quiet: true });
+  await setupWorker(...api.handlers()).start({ onUnhandledFrame: "bypass", quiet: true });
 }

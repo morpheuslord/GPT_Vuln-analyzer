@@ -1,5 +1,5 @@
 import { ListIcon } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { NavLink, useLocation } from "react-router";
 
 import { cn } from "@/lib/cn";
@@ -28,9 +28,10 @@ function Wordmark() {
 
 /** The one bar at the top: wordmark, pages, search, connection. No sidebar. */
 export function TopBar({ onSearch }: { onSearch: () => void }) {
-  const [menuOpen, setMenuOpen] = useState(false);
+  // The menu counts as open only on the page it was opened from, so navigating closes it.
+  const [openOn, setOpenOn] = useState<string | null>(null);
   const location = useLocation();
-  useEffect(() => setMenuOpen(false), [location.pathname]);
+  const menuOpen = openOn === location.pathname;
   const mod = typeof navigator !== "undefined" && navigator.platform.startsWith("Mac") ? "Cmd" : "Ctrl";
 
   const links = PAGES.map((page) => (
@@ -65,7 +66,7 @@ export function TopBar({ onSearch }: { onSearch: () => void }) {
             className="inline-flex size-9 items-center justify-center rounded-[var(--radius-control)] text-ink hover:bg-pencil-wash md:hidden"
             aria-expanded={menuOpen}
             aria-controls="mobile-nav"
-            onClick={() => setMenuOpen((open) => !open)}
+            onClick={() => setOpenOn(menuOpen ? null : location.pathname)}
           >
             <ListIcon size={20} aria-hidden="true" />
             <span className="sr-only">Pages</span>
