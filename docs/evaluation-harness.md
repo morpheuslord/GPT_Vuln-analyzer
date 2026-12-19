@@ -4,7 +4,7 @@ GVA's evals tier measures the hybrid pipeline's actual task: turning tool eviden
 judgement without anchoring on the deterministic verdict. It lives in `evals/` at the repository
 root and is not part of the installed package. Run it from a checkout with `python -m evals`.
 
-Release scope: 3.0.0 ships the harness, all four corpora, the ablation runner and offline replay
+Release scope: 2.0.0 ships the harness, all four corpora, the ablation runner and offline replay
 tests. The paid run against real models, and any change of the default `--llm-mode` based on it,
 happen after release. Until then every recording in the repository is **synthetic** (see below).
 

@@ -1316,7 +1316,7 @@ async def test_real_stack_hostile_model_changes_nothing_unsafe() -> None:
     for marker in HOSTILE_MARKERS:
         assert marker not in findings_text
     assert len(model.calls) == 3  # one blind try plus two retries, then the provider is given up
-    assert all(info.function_tools == [] for info in model.infos)  # agents get no tools in 3.0.0
+    assert all(info.function_tools == [] for info in model.infos)  # agents get no tools in 2.0.0
 
 
 async def test_real_stack_agreement_round_trip() -> None:

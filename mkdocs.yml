@@ -6,7 +6,7 @@ repo_name: morpheuslord/GPT_Vuln-analyzer
 edit_uri: edit/main/docs/
 copyright: Copyright &copy; GVA contributors. MIT licence.
 
-# The v3 design specs and plans live here but are not part of the site.
+# The 2.0 design specs and plans live here but are not part of the site.
 exclude_docs: |
   superpowers/
 

@@ -2,9 +2,15 @@
 
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
-[Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-releases are tagged `3.0.0aN`.
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). Releases are tagged `vX.Y.Z` and pre-releases `vX.Y.ZaN`.
 
 ## [Unreleased]
+
+## [2.0.0] - 2026-12-19
+
+2.0.0 rewrites the 1.x command-line tool and desktop GUI from the ground up. GVA is now a triage and bug-hunting
+tool: deterministic analysis decides, a model can only add and flag findings, and nothing in it exploits a target.
+Upgrading from 1.x is covered in the README.
 
 ### Added
 
@@ -15,6 +21,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `--llm-mode blind-reveal|seeded|off`; deterministic-only mode works for every tool.
 - Fourteen tools: `nmap`, `dns`, `subdomains`, `tls`, `http`, `jwt`, `geo`, `pcap`, `logs`, `config`, `hashes`,
   `api`, `score` and `correlate`.
+- Ten curated `nmap` scan profiles, and three `geo` sources: ipgeolocation.io (with a key), InternetData and
+  IP2Location.io, so `geo` works without any key.
 - `gva ingest` for read-only triage of S3, Google Cloud Storage, Azure Blob and local folders.
 - Local intel store (`gva intel update`): NVD, OSV, CISA KEV, EPSS, CWE, CAPEC, ATT&CK; CVSS and SSVC computed in code.
 - Scope files and three safety tiers (`passive`, `safe_active`, `intrusive`) enforced before every contact.
@@ -24,7 +32,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Container image on GHCR (amd64 and arm64) with nmap and testssl.sh, SBOM and provenance attestations.
 - Documentation site (MkDocs Material) deployed to GitHub Pages.
 - Release pipeline: tag to TestPyPI or PyPI through trusted publishing, container image and GitHub Release.
-- `GVA_*` settings (`GVA_LLM_MODE`, `GVA_OPENAI__API_KEY`, `GVA_API_TOKEN`, ...). The 2.x variable names still work.
+- `GVA_*` settings (`GVA_LLM_MODE`, `GVA_OPENAI__API_KEY`, `GVA_API_TOKEN`, ...). The 1.x variable names still work.
 - Test suite with diff-based test selection on pull requests, and an evaluation harness.
 - Live progress everywhere: `stage` and `progress` run events (task, current, total, unit, item, done,
   percent) from the pipeline, tools, ingest and intel downloads. `gva scan`, `gva run`, `gva ingest` and
@@ -78,10 +86,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `023`); see the log triage page.
 - `DetectorHit.rule_source` accepts a source id as well as `sigma` and `gva`, and gains author, licence, pack and
   format fields. Existing values stay valid.
+- Optional extras (`ingest`, `tui`, `web`, `pcap` and the cloud SDKs) are imported only when installed. A bare
+  install starts and runs every command that does not need them, and a test checks this with every extra missing.
+- The container image and the ClusterFuzzLite build pin their base images and `uv` by digest, install
+  dependencies from a hash-locked export of `uv.lock`, and then install the GVA wheel on its own. Dependabot keeps
+  the image digests, GitHub Actions, `uv` and npm dependencies current.
+- The web UI moved to React Router 8, Vite 8, Vitest 5, msw 3, TanStack Table 9 and eslint-plugin-react-hooks 7.
+  ESLint stays on 9 and TypeScript on 5.9 until their plugins support the next majors. The n8n node builds with
+  TypeScript 7.
 
 ### Removed
 
-- The 2.x code: `components/`, `package/`, `gpt_vuln.py`, `GVA_gui.py`, `install.sh`, `setup.cfg`,
+- The 1.x code: `components/`, `package/`, `gpt_vuln.py`, `GVA_gui.py`, `install.sh`, `setup.cfg`,
   `requirements.txt`, and the bundled `outputs/` and `lists/` folders.
 - The customtkinter desktop app (replaced by the web UI and the terminal UI) and the numbered `--menu` modes.
 - The password cracking mode. The `hashes` tool audits hash and password weakness instead, with an optional
@@ -102,10 +118,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   stay off until you enable them. Elastic and Wazuh are opt-in, and Wazuh is pinned by hand to v4.14.11.
 - Downloaded rules are declarative only: no code runs, field maps allow four fixed forms and no raw SQL, XML goes
   through defusedxml and YAML through the YAML guard.
+- Code-scanning findings (Bandit, Pylint, markdownlint and Scorecard) are fixed in the code, not suppressed. SQL
+  takes bound parameters, crash barriers catch named error families instead of `Exception`, XML is typed without
+  importing `xml.etree`, private members have public accessors and seeded shuffles use `hashlib`. The rule
+  validators still run `sigma check`, `suricata -T` and `yara` as subprocesses, which is what they are for.
+- The n8n node forces `semver` 7.8.6 or later (GHSA-rfgr-cjwv-66j6).
 
-## [2.x]
+## [1.x]
 
-The 2.x line is the single-file CLI and desktop GUI that sent raw scan output to a model. It is superseded by 3.0.
-See the git history before the `v3` branch for its changes.
+The 1.x line (last release 1.1.9, 2023-12-17) is the single-file CLI and desktop GUI that sent raw scan output to a
+model. 2.0.0 supersedes it. Work merged after 1.1.9 but never released as 1.x was carried into 2.0.0 where it still
+fits: several LLM providers, the nmap profiles, and the InternetData and IP2Location.io geo sources. See the
+[1.x releases](https://github.com/morpheuslord/GPT_Vuln-analyzer/releases) and the git history up to tag `1.1.9`.
 
-[Unreleased]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/main...v3
+[Unreleased]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/1.1.9...v2.0.0
+[1.x]: https://github.com/morpheuslord/GPT_Vuln-analyzer/releases/tag/1.1.9

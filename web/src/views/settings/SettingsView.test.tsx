@@ -46,13 +46,13 @@ describe("SettingsView", () => {
       "GeminiNot usable on this server",
       "Ollama (local)Usable",
     ]);
-    expect(screen.getByText("3.0.0a2")).toBeInTheDocument();
+    expect(screen.getByText("2.0.0a2")).toBeInTheDocument();
     expect(screen.getByText("Working with problems")).toBeInTheDocument();
     expect(screen.getByText(CONTRACT_GAPS.providerDetails)).toBeInTheDocument();
   });
 
   it("only says that provider details need the token before one is set", async () => {
-    server.use(http.get("*/health", () => HttpResponse.json({ status: "ok", version: "3.0.0", auth_required: true })));
+    server.use(http.get("*/health", () => HttpResponse.json({ status: "ok", version: "2.0.0", auth_required: true })));
     renderRoute("/settings");
     expect(await screen.findByText("Provider details need the token.")).toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "Model providers" })).toBeNull();

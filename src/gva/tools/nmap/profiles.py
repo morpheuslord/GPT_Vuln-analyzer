@@ -1,4 +1,4 @@
-"""The ten curated nmap scan profiles, ported from GVA 2.x."""
+"""The ten curated nmap scan profiles, ported from GVA 1.x."""
 
 from __future__ import annotations
 

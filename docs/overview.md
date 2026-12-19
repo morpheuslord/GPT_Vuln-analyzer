@@ -1,6 +1,6 @@
 # Overview
 
-GVA (GPT Vuln-analyzer) started as "run a scan, paste the output into an LLM". Version 3 is a different
+GVA (GPT Vuln-analyzer) started as "run a scan, paste the output into an LLM". Version 2.0.0 is a different
 product: a **security triage and bug-hunting toolkit** where code establishes the facts and a model adds
 context, and where you can always see which of the two said what.
 

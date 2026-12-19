@@ -27,7 +27,7 @@ RUN --mount=type=bind,source=.,target=/ctx \
 # ---- Stage 2: build the wheel ----
 FROM python:3.12-slim@sha256:83a3d520b9b3bb2e3e81f8fec33f263e4f51c64f08673e16aba0830a2d4a5a4b AS build
 # There is no .git inside the build context, so the version is passed in.
-ARG GVA_VERSION=3.0.0.dev0
+ARG GVA_VERSION=2.0.0.dev0
 ENV SETUPTOOLS_SCM_PRETEND_VERSION=${GVA_VERSION} \
     UV_LINK_MODE=copy
 COPY --from=ghcr.io/astral-sh/uv:0.11.21@sha256:ff07b86af50d4d9391d9daf4ff89ce427bc544f9aae87057e69a1cc0aa369946 /uv /bin/uv

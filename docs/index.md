@@ -89,7 +89,7 @@ It finds, verifies, scores and explains. It never exploits.
 === "CI"
 
     ```yaml
-    - uses: morpheuslord/GPT_Vuln-analyzer@v3
+    - uses: morpheuslord/GPT_Vuln-analyzer@v2
       with:
         workflow: .gva/external-surface.yaml
         scope: .gva/scope.yaml

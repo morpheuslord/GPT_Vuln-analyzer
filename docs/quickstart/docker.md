@@ -10,9 +10,9 @@ docker run --rm ghcr.io/morpheuslord/gva tools
 
 | Tag | Meaning |
 |---|---|
-| `3.0.0`, `3.0`, `3` | A release and its moving minor and major tags |
+| `2.0.0`, `2.0`, `2` | A release and its moving minor and major tags |
 | `latest` | The newest final release |
-| `edge` | The newest pre-release (`3.0.0aN`) |
+| `edge` | The newest pre-release (`2.0.0aN`) |
 
 ## What is inside
 
@@ -77,7 +77,7 @@ On Linux the host network is often what you want when scanning your own LAN: add
 
 ```bash
 docker build -t gva .
-docker build --build-arg GVA_VERSION=3.0.0.dev0 -t gva .
+docker build --build-arg GVA_VERSION=2.0.0.dev0 -t gva .
 ```
 
 The build compiles the web UI (when `web/` exists), builds the wheel, and installs it into a slim runtime.

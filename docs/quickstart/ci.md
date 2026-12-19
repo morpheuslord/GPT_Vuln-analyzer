@@ -28,7 +28,7 @@ jobs:
           path: .gva
           key: gva-state-${{ github.run_id }}
           restore-keys: gva-state-
-      - uses: morpheuslord/GPT_Vuln-analyzer@v3
+      - uses: morpheuslord/GPT_Vuln-analyzer@v2
         with:
           workflow: .gva/external-surface.yaml
           scope: .gva/scope.yaml
@@ -75,4 +75,4 @@ differently does not create churn between runs.
 ## Keep state between runs
 
 The new/unchanged/resolved diff needs the findings database from the previous run. Persist the `.gva/`
-folder with your CI's cache or as an artifact. A remote state backend is not part of 3.0.
+folder with your CI's cache or as an artifact. A remote state backend is not part of 2.0.

@@ -4,10 +4,10 @@
 
 | Version | Supported |
 | --- | --- |
-| 3.x | Yes, security fixes are released as patch versions |
-| 2.x | No, please upgrade to 3.x |
+| 2.x | Yes, security fixes are released as patch versions |
+| 1.x | No, please upgrade to 2.x |
 
-Only the latest 3.x release gets fixes. If you are on an older 3.x, the fix is to upgrade.
+Only the latest 2.x release gets fixes. If you are on an older 2.x, the fix is to upgrade.
 
 ## Reporting a vulnerability
 

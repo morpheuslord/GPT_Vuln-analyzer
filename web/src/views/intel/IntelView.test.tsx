@@ -41,7 +41,7 @@ describe("IntelView", () => {
   });
 
   it("asks for the token when the server only shares the basics", async () => {
-    health({ status: "ok", version: "3.0.0", auth_required: true });
+    health({ status: "ok", version: "2.0.0", auth_required: true });
     renderRoute("/intel");
     expect(await screen.findByText("The server shares intel details only with a token.")).toBeInTheDocument();
   });

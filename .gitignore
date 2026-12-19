@@ -40,7 +40,7 @@ superpower/
 **/superpowers/
 **/superpower/
 
-# GVA v3
+# GVA v2
 .gva/
 src/gva/interfaces/web/static/
 .hypothesis/

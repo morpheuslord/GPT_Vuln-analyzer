@@ -114,7 +114,7 @@ export const TOOLS: ToolInfo[] = [
 
 export const HEALTH: HealthStatus = {
   status: "degraded",
-  version: "3.0.0a2",
+  version: "2.0.0a2",
   auth_required: false,
   providers_usable: ["claude", "ollama"],
   tools: { nmap: "ok", tls: "ok", api: "ok", score: "ok", pcap: "missing extra: install gva-analyzer[pcap]" },

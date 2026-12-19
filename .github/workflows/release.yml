@@ -1,7 +1,7 @@
 name: Release
 
-# Tag v3.0.0a1 -> TestPyPI, :edge image, GitHub pre-release.
-# Tag v3.0.0   -> PyPI, :3.0.0 / :3.0 / :3 / :latest image, GitHub release.
+# Tag v2.0.0a1 -> TestPyPI, :edge image, GitHub pre-release.
+# Tag v2.0.0   -> PyPI, :2.0.0 / :2.0 / :2 / :latest image, GitHub release.
 
 on:
   push:
