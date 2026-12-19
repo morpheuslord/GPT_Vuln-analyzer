@@ -710,8 +710,8 @@ _AUTH_LINES: list[tuple[str, re.Pattern[str]]] = [
     ("success", re.compile(r"(?i)\b(?:log[- ]?in|log[- ]?on|sign[- ]?in|authentication)\b[^\n]{0,20}?"
                            r"\b(?:succe(?:ss|eded|ssful)|ok)\b")),
 ]  # fmt: skip
-_USER = re.compile(r"(?i)\b(?:user(?:name)?|account|login)[=: ]{1,3}[\"']?(?P<user>[\w.@\\-]{1,128})")
-_FROM = re.compile(r"(?i)\b(?:from|ip|addr|client|rhost|remote)[=: ]{1,3}[\"']?" + _IP)
+_USER = re.compile(r"(?i)\b(?:user(?:name)?|account|login)\s?[=:]\s?[\"']?(?P<user>[\w.@\\-]{1,128})")
+_FROM = re.compile(r"(?i)\b(?:from|ip|addr|client|rhost|remote)(?:\s?[=:]\s?|\s)[\"']?" + _IP)
 
 
 def auth_outcome(row: dict[str, Any]) -> tuple[str, str | None, str | None] | None:
