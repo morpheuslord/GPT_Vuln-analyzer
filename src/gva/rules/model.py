@@ -23,6 +23,7 @@ __all__ = [
     "SOURCE_ID",
     "Correlation",
     "CorrelationType",
+    "Escalation",
     "LoadResult",
     "LogSource",
     "Provenance",
@@ -132,6 +133,26 @@ class Correlation(BaseModel):
         return max(reached) if reached else None
 
 
+class Escalation(BaseModel):
+    """Raise a hit's severity when any of its records also matches another named selection.
+
+    Example: a web attack pattern is medium, but ``level: high`` when ``selection: succeeded``
+    (a 2xx answer) matched too. The selection lives in the rule's ``detection`` but is not part
+    of its ``condition``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    selection: str = Field(min_length=1, max_length=128)
+    level: str
+
+    @field_validator("level")
+    @classmethod
+    def _level(cls, value: str) -> str:
+        Severity.parse(value)
+        return value.strip().lower()
+
+
 class RuleOverride(BaseModel):
     """What a user may change about a rule without editing its file."""
 
@@ -170,6 +191,8 @@ class RuleSpec(BaseModel):
     correlation: Correlation | None = None
     # Group plain (non-correlation) matches by these fields; empty means principal, then source IP.
     subject_fields: list[str] = Field(default_factory=list, max_length=8)
+    # Severity raised per hit when extra selections match too (checked in order, highest wins).
+    escalations: list[Escalation] = Field(default_factory=list, max_length=16)
     # Which field map to read fields through; None lets the log source decide.
     fieldmap: str | None = None
     family: str | None = None
@@ -187,6 +210,13 @@ class RuleSpec(BaseModel):
         if not isinstance(detection.get("condition"), str | list):
             raise ValueError("a detection needs a condition")
         return detection
+
+    @model_validator(mode="after")
+    def _escalations_exist(self) -> RuleSpec:
+        missing = [e.selection for e in self.escalations if e.selection not in self.detection]
+        if missing:
+            raise ValueError(f"escalation selections not in the detection: {', '.join(missing)}")
+        return self
 
     @staticmethod
     def full_id(source_id: str, local_id: str) -> str:
