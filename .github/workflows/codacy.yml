@@ -32,7 +32,7 @@ jobs:
       matrix:
         tool: [bandit, pylintpython3, eslint-9, lizard, markdownlint]
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run ${{ matrix.tool }} through the Codacy analysis CLI
         uses: codacy/codacy-analysis-cli-action@562ee3e92b8e92df8b67e0a5ff8aa8e261919c08 # v4.4.7
         with:
@@ -61,7 +61,7 @@ jobs:
           fi
       - name: Upload ${{ matrix.tool }} results
         if: steps.found.outputs.upload == 'true'
-        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3.39.7
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: results.sarif
           category: codacy-${{ matrix.tool }}
