@@ -257,11 +257,17 @@ jobs:
             echo "Pin this exact build as \`${IMAGE}@${DIGEST}\`, and check where it came from with"
             echo "\`gh attestation verify oci://${IMAGE}:${VERSION} --owner ${GITHUB_REPOSITORY_OWNER}\`."
           } >> notes.md
-      - name: Create the release
+      # A release someone made by hand on GitHub (which also makes the tag) is left exactly as it is:
+      # no new notes, no files added. The step passes, so the major tag below still moves.
+      - name: Create the release, unless one already exists
         env:
           GH_TOKEN: ${{ github.token }}
           FINAL: ${{ needs.meta.outputs.final }}
         run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json tagName >/dev/null 2>&1; then
+            echo "::notice title=Release left as it is::A release for ${GITHUB_REF_NAME} already exists, so this run did not create or change it."
+            exit 0
+          fi
           flags=()
           if [ "$FINAL" != "true" ]; then flags+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" \
