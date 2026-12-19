@@ -170,7 +170,8 @@ class LoaderRegistry:
             else:
                 batches.setdefault(loader.format, []).append((rel, text))
         for loader_format, files in batches.items():
-            # Each rule is stamped with the format of the loader that read it, even when the caller let the files decide.
+            # Each rule is stamped with the format of the loader that read it,
+            # even when the caller let the files decide.
             stamped = provenance.model_copy(update={"format": loader_format})
             result.extend(self.for_format(loader_format).parse_files(files, stamped))
         return result

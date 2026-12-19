@@ -119,7 +119,7 @@ class TestOperators:
         assert selection(one("ARGS", "@pm a*b x?y")) == {"cs-uri-query|contains": [r"a\*b", r"x\?y"]}
 
     def test_escaped_double_quote_in_the_operator(self):
-        assert selection(one("ARGS", r'@rx a\"b')) == {"cs-uri-query|re": 'a"b'}
+        assert selection(one("ARGS", r"@rx a\"b")) == {"cs-uri-query|re": 'a"b'}
 
     def test_negation(self):
         spec = one("ARGS", "!@rx evil")
@@ -418,10 +418,7 @@ class TestChains:
         assert spec.detection["condition"] == "link_1 and not link_2"
 
     def test_three_links(self):
-        text = (
-            self.HEAD
-            + "\nSecRule ARGS \"@rx a\" \"chain\"\nSecRule REQUEST_HEADERS:User-Agent \"@rx b\" \"t:none\""
-        )
+        text = self.HEAD + '\nSecRule ARGS "@rx a" "chain"\nSecRule REQUEST_HEADERS:User-Agent "@rx b" "t:none"'
         (spec,) = load(text).rules
         assert spec.detection["condition"] == "link_1 and link_2 and link_3"
 
@@ -460,19 +457,19 @@ class TestChains:
 
 class TestFileLayout:
     def test_continuations_with_leading_spaces_and_trailing_space_before_the_backslash(self):
-        text = "SecRule ARGS \\\n      \"@rx evil\" \\\n      \"id:7,\\\n        msg:'m'\""
+        text = 'SecRule ARGS \\\n      "@rx evil" \\\n      "id:7,\\\n        msg:\'m\'"'
         assert selection(load(text).rules[0]) == {"cs-uri-query|re": "evil"}
 
     def test_lowercase_directive_tabs_and_crlf(self):
-        text = "secrule\tARGS\t\"@rx x\"\t\"id:1,msg:'m'\"\r\nSecRule ARGS \"@rx y\" \"id:2,msg:'m'\"\r\n"
+        text = 'secrule\tARGS\t"@rx x"\t"id:1,msg:\'m\'"\r\nSecRule ARGS "@rx y" "id:2,msg:\'m\'"\r\n'
         assert [r.local_id for r in load(text).rules] == ["1", "2"]
 
     def test_other_directives_and_comments_are_not_rules(self):
         text = "\n".join(
             [
-                "# SecRule ARGS \"@rx x\" \"id:1,msg:'m'\"",
-                "SecAction \"id:2,pass\"",
-                "SecMarker \"X\"",
+                '# SecRule ARGS "@rx x" "id:1,msg:\'m\'"',
+                'SecAction "id:2,pass"',
+                'SecMarker "X"',
                 "SecRuleEngine On",
                 "SecRuleRemoveById 3",
                 "SecRuleUpdateTargetById 4 ARGS",

@@ -268,4 +268,3 @@ ORDER BY time NULLS LAST, record_id LIMIT ?
 def _short(uri: str | None) -> str:
     text = uri or "(unknown)"
     return text.rsplit("/", 1)[-1][:200] or text[:200]
-

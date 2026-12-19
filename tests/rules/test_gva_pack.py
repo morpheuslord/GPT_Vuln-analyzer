@@ -57,11 +57,26 @@ OLD_DEFAULTS: dict[str, tuple[str, str, int | None, dict[str, int] | None]] = {
 
 OLD_ADMIN_PORTS = [22, 23, 445, 1433, 2375, 3306, 3389, 5432, 5900, 6379, 9200, 11211, 27017]
 OLD_PATTERN_NAMES = {
-    "GVA-ING-032": {"sql_injection", "path_traversal", "xss", "log4shell", "command_injection",
-                    "sensitive_file", "ssrf_metadata"},  # fmt: skip
-    "GVA-ING-061": {"sql_error", "invalid_token", "deserialization", "privilege", "account_change",
-                    "crash", "web_attack", "log_cleared"},  # fmt: skip
-}  # fmt: skip
+    "GVA-ING-032": {
+        "sql_injection",
+        "path_traversal",
+        "xss",
+        "log4shell",
+        "command_injection",
+        "sensitive_file",
+        "ssrf_metadata",
+    },
+    "GVA-ING-061": {
+        "sql_error",
+        "invalid_token",
+        "deserialization",
+        "privilege",
+        "account_change",
+        "crash",
+        "web_attack",
+        "log_cleared",
+    },
+}
 
 
 def read(path: Path) -> dict[str, Any]:

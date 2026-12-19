@@ -44,7 +44,9 @@ def at(seconds: float) -> datetime:
     return T0 + timedelta(seconds=seconds)
 
 
-def web(index: int, seconds: float, src: str = "203.0.113.5", code: int = 404, path: str = "/x", **ocsf: Any) -> StoredRecord:
+def web(
+    index: int, seconds: float, src: str = "203.0.113.5", code: int = 404, path: str = "/x", **ocsf: Any
+) -> StoredRecord:
     """A web request record (OCSF class 4002) the way ingest stores it."""
     view = {
         "src_endpoint": {"ip": src},
@@ -58,7 +60,9 @@ def web(index: int, seconds: float, src: str = "203.0.113.5", code: int = 404, p
     )  # fmt: skip
 
 
-def flow(index: int, seconds: float, src: str, dst: str, port: int, action: str = "REJECT", size: int = 100) -> StoredRecord:
+def flow(
+    index: int, seconds: float, src: str, dst: str, port: int, action: str = "REJECT", size: int = 100
+) -> StoredRecord:
     view = {
         "src_endpoint": {"ip": src},
         "dst_endpoint": {"ip": dst, "port": port},
@@ -81,7 +85,7 @@ def dns(index: int, seconds: float, name: str, src: str = "10.0.0.5", rcode: str
 
 def login(index: int, seconds: float, ok: bool, ip: str = "198.51.100.7", user: str = "bob") -> StoredRecord:
     """An sshd line, the way syslog stores it (no OCSF class, text in ``line`` and ``ocsf.message``)."""
-    text = (f"Accepted password for {user} from {ip} port 22" if ok else f"Failed password for {user} from {ip} port 22")
+    text = f"Accepted password for {user} from {ip} port 22" if ok else f"Failed password for {user} from {ip} port 22"
     return StoredRecord(
         record_id=f"L{index:05d}", object_uri="mem://auth", format="syslog", class_uid=0, time=at(seconds),
         raw=json.dumps({"app": "sshd", "message": text}), ocsf=json.dumps({"message": text}), line=text,

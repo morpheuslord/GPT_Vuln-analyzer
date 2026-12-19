@@ -56,7 +56,9 @@ def test_cloud_rules_compile_to_the_same_where_as_the_old_detector(compiler: Rul
     detection = {"sel": {"eventName|startswith": "Delete", "userIdentity.type": "IAMUser"}, "condition": "sel"}
     compiled = compiler.compile(spec(detection, CLOUDTRAIL))
     old = backend_class()().convert_rule(
-        SigmaRule.from_dict({"title": "x", "logsource": {"product": "aws", "service": "cloudtrail"}, "detection": detection})
+        SigmaRule.from_dict(
+            {"title": "x", "logsource": {"product": "aws", "service": "cloudtrail"}, "detection": detection}
+        )
     )
     assert f"({old[0]})" in compiled.sql
     assert compiled.formats == ["cloudtrail"] and compiled.kind == "event"
@@ -85,6 +87,7 @@ def test_web_taxonomy_fields_read_the_ocsf_view(rig) -> None:  # type: ignore[no
         web(1, 1, path="/index"),
         web(2, 2, path="/a?q=%253Cscript%253E", src="198.51.100.9"),
     ])  # fmt: skip
+
     def ids(detection: dict) -> list[str]:  # type: ignore[type-arg]
         return [row["record_id"] for row in r.run(spec(detection, WEBSERVER))]
 
@@ -93,7 +96,9 @@ def test_web_taxonomy_fields_read_the_ocsf_view(rig) -> None:  # type: ignore[no
     assert ids({"s": {"cs-uri-decoded|contains": "<script>"}, "condition": "s"}) == ["W00002"]
     assert ids({"s": {"c-ip": "198.51.100.9"}, "condition": "s"}) == ["W00002"]
     assert ids({"s": {"sc-status": 404, "cs-method": "GET"}, "condition": "s"}) == ["W00000", "W00001", "W00002"]
-    assert ids({"s": {"c-useragent|startswith": "curl"}, "n": {"cs-uri-stem": "/index"}, "condition": "s and not n"}) == ["W00000", "W00002"]
+    assert ids(
+        {"s": {"c-useragent|startswith": "curl"}, "n": {"cs-uri-stem": "/index"}, "condition": "s and not n"}
+    ) == ["W00000", "W00002"]
 
 
 def test_subject_fields_and_default_subject(rig) -> None:  # type: ignore[no-untyped-def]
@@ -192,7 +197,9 @@ def test_hostile_field_names_never_reach_sql(compiler: RuleCompiler) -> None:
 def test_hostile_values_stay_inside_their_literal(rig) -> None:  # type: ignore[no-untyped-def]
     evil = "'; DROP TABLE events; --"
     r = rig([cloud(0, 0, evil), cloud(1, 1, "Other")])
-    rule = spec({"s": {"eventName": evil}, "t": {"eventName|re": "^(?:'|\")+; DROP"}, "condition": "s or t"}, CLOUDTRAIL)
+    rule = spec(
+        {"s": {"eventName": evil}, "t": {"eventName|re": "^(?:'|\")+; DROP"}, "condition": "s or t"}, CLOUDTRAIL
+    )
     compiled = r.compiler.compile(rule)
     assert "'''; DROP TABLE events; --'" in compiled.sql
     assert [row["record_id"] for row in r.store.query(compiled.sql)] == ["C00000"]
@@ -222,7 +229,9 @@ def test_network_virtual_fields(rig) -> None:  # type: ignore[no-untyped-def]
 
 def test_auth_family_reads_sign_in_lines(rig) -> None:  # type: ignore[no-untyped-def]
     r = rig([login(0, 0, False), login(1, 1, True, ip="203.0.113.77"), web(2, 2)])
-    fails = r.run(spec({"s": {"outcome": "failure", "user": "bob"}, "condition": "s"}, LogSource(product="gva", category="auth")))
+    fails = r.run(
+        spec({"s": {"outcome": "failure", "user": "bob"}, "condition": "s"}, LogSource(product="gva", category="auth"))
+    )
     assert [(row["record_id"], row["subject"]) for row in fails] == [("L00000", "198.51.100.7")]
 
 
@@ -266,4 +275,7 @@ def test_prepare_can_run_twice_and_functions_work(rig) -> None:  # type: ignore[
     r.compiler.prepare(r.store)
     assert r.store.query("SELECT gva_url_decode('a%2520b') AS x, gva_base_domain('a.b.example.com') AS d")[0] == {
         "x": "a b", "d": "example.com"}  # fmt: skip
-    assert r.store.query("SELECT gva_longest_label(NULL) AS n, gva_denied(NULL, NULL) AS d")[0] == {"n": None, "d": False}
+    assert r.store.query("SELECT gva_longest_label(NULL) AS n, gva_denied(NULL, NULL) AS d")[0] == {
+        "n": None,
+        "d": False,
+    }

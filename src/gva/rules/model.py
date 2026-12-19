@@ -288,7 +288,7 @@ class LoadResult(BaseModel):
         self.skipped.append(SkipReason(where=where[:300], rule_id=rule_id, stage=stage, reason=reason[:500]))
 
 
-class RuleSkipped(Exception):  # noqa: N818 - it names an outcome, not a failure
+class RuleSkipped(Exception):
     """One rule cannot be used; the reason is shown to the user and the run goes on."""
 
     def __init__(self, stage: Stage, reason: str) -> None:

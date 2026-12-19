@@ -30,9 +30,7 @@ SIGMAHQ = Provenance(
 )
 
 
-def make_spec(
-    local_id: str = "GVA-ING-021", provenance: Provenance = GVA, **changes: object
-) -> RuleSpec:
+def make_spec(local_id: str = "GVA-ING-021", provenance: Provenance = GVA, **changes: object) -> RuleSpec:
     """A valid rule; ``changes`` replace any field. Shared with the registry tests."""
     data: dict[str, object] = {
         "id": RuleSpec.full_id(provenance.source_id, local_id),

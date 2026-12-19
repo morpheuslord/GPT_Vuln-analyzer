@@ -124,7 +124,10 @@ def ingest_coverage(obs: IngestObservation) -> Coverage:
         items.append(_item(f"detector: {run.name}", f"{_count(run.hits, 'hit')}; {run.note}"))
     if obs.rule_sources and all(stats.source_id in ("gva", "local") for stats in obs.rule_sources):
         items.append(
-            _item("rule sources", "only GVA's bundled rules ran; run `gva rules update` to add SigmaHQ and OWASP CRS rules")
+            _item(
+                "rule sources",
+                "only GVA's bundled rules ran; run `gva rules update` to add SigmaHQ and OWASP CRS rules",
+            )
         )
     blind = _blind_formats(obs)
     if blind:

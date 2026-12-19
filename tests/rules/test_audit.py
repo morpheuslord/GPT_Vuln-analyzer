@@ -73,7 +73,7 @@ def test_data_is_made_plain_and_bounded(tmp_path: Path) -> None:
 
 def test_hostile_text_stays_on_one_line(tmp_path: Path) -> None:
     log = RulesLog(tmp_path / "rules.log")
-    log.event("run", "line one\nline two\r\n\"quoted\" ‮ reversed", note="tab\tand\nnewline")
+    log.event("run", 'line one\nline two\r\n"quoted" ‮ reversed', note="tab\tand\nnewline")
     lines = (tmp_path / "rules.log").read_text(encoding="utf-8").splitlines()
     assert len(lines) == 1
     assert read_lines(tmp_path / "rules.log")[0]["note"] == "tab\tand\nnewline"

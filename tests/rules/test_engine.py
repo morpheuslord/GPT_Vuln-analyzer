@@ -39,7 +39,12 @@ def found(runner: RuleEngine) -> list[DetectorHit]:
 def test_event_rule_hits_group_by_subject_with_credit(tmp_path: Path) -> None:
     runner = run_rules(tmp_path, [rule("scan")])
     (hit,) = found(runner)
-    assert (hit.rule_id, hit.rule_source, hit.severity, hit.total_records) == ("local:scan", "local", Severity.MEDIUM, 5)
+    assert (hit.rule_id, hit.rule_source, hit.severity, hit.total_records) == (
+        "local:scan",
+        "local",
+        Severity.MEDIUM,
+        5,
+    )
     assert hit.rule_author == "Ann Author" and hit.rule_pack == "Local rules" and hit.rule_format == "native"
     assert hit.attribution().startswith("Rule: rule scan by Ann Author, Local rules (")
     assert len(hit.record_ids) == 5 and hit.exact
@@ -52,7 +57,9 @@ def test_rules_that_match_nothing_make_no_hits(tmp_path: Path) -> None:
 
 def test_escalation_raises_the_severity(tmp_path: Path) -> None:
     detection = {"s": {"code": 404}, "worse": {"path|startswith": "/a3"}, "condition": "s"}
-    runner = run_rules(tmp_path, [rule("esc", detection=detection, escalations=[{"selection": "worse", "level": "critical"}])])
+    runner = run_rules(
+        tmp_path, [rule("esc", detection=detection, escalations=[{"selection": "worse", "level": "critical"}])]
+    )
     assert [h.severity for h in found(runner)] == [Severity.CRITICAL]
 
 
@@ -60,7 +67,11 @@ def test_correlation_severity_is_the_band_raised_by_escalation(tmp_path: Path) -
     corr = {"type": "event_count", "group_by": ["src"], "timespan_s": 300, "bands": {"low": 2, "high": 5}}
     runner = run_rules(tmp_path, [rule("burst", level="info", correlation=corr)])
     (hit,) = found(runner)
-    assert hit.severity is Severity.HIGH and hit.subject == "203.0.113.5" and "5 matches inside 300 seconds" in hit.description
+    assert (
+        hit.severity is Severity.HIGH
+        and hit.subject == "203.0.113.5"
+        and "5 matches inside 300 seconds" in hit.description
+    )
     below = {**corr, "bands": {"medium": 9}}
     assert found(run_rules(tmp_path / "again", [rule("quiet", correlation=below)])) == []
 

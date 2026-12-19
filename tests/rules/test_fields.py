@@ -69,7 +69,10 @@ def test_existing_gcp_field_names_resolve_the_same(catalog: FieldCatalog) -> Non
     for name, target in OLD_GCP_FIELDS.items():
         path = ".".join(f'"{part}"' for part in target.split("."))
         assert catalog.sql("sigma", name) == f"json_extract_string(raw, '$.{path}')"
-    assert catalog.sql("sigma", "data.protoPayload.request.name") == 'json_extract_string(raw, \'$."protoPayload"."request"."name"\')'
+    assert (
+        catalog.sql("sigma", "data.protoPayload.request.name")
+        == 'json_extract_string(raw, \'$."protoPayload"."request"."name"\')'
+    )
 
 
 def test_cloud_fields_read_the_raw_key_of_the_same_name(catalog: FieldCatalog) -> None:
@@ -81,15 +84,37 @@ def test_cloud_fields_read_the_raw_key_of_the_same_name(catalog: FieldCatalog) -
 @pytest.mark.parametrize(
     ("logsource", "fields"),
     [
-        (LogSource(category="webserver"), ["c-ip", "cs-method", "cs-uri-stem", "cs-uri-query", "sc-status", "c-useragent", "cs-host", "cs-referrer", "cs-uri-decoded"]),
-        (LogSource(category="proxy"), ["c-ip", "cs-method", "cs-uri-stem", "cs-uri-query", "sc-status", "c-useragent", "cs-host", "cs-referrer"]),
+        (
+            LogSource(category="webserver"),
+            [
+                "c-ip",
+                "cs-method",
+                "cs-uri-stem",
+                "cs-uri-query",
+                "sc-status",
+                "c-useragent",
+                "cs-host",
+                "cs-referrer",
+                "cs-uri-decoded",
+            ],
+        ),
+        (
+            LogSource(category="proxy"),
+            ["c-ip", "cs-method", "cs-uri-stem", "cs-uri-query", "sc-status", "c-useragent", "cs-host", "cs-referrer"],
+        ),
         (LogSource(category="dns"), ["query", "answer", "record_type", "src_ip"]),
         (LogSource(category="firewall"), ["src_ip", "dst_ip", "src_port", "dst_port", "action"]),
         (LogSource(product="linux", service="auth"), ["message", "user", "src_ip", "program"]),
         (LogSource(product="linux", service="sshd"), ["message", "user", "src_ip", "program"]),
         (LogSource(product="linux", service="syslog"), ["message", "user", "src_ip", "program"]),
-        (LogSource(product="windows", service="security"), ["EventID", "Channel", "TargetUserName", "IpAddress", "LogonType", "User"]),
-        (LogSource(product="windows", category="process_creation"), ["EventID", "Image", "CommandLine", "ParentImage", "User"]),
+        (
+            LogSource(product="windows", service="security"),
+            ["EventID", "Channel", "TargetUserName", "IpAddress", "LogonType", "User"],
+        ),
+        (
+            LogSource(product="windows", category="process_creation"),
+            ["EventID", "Image", "CommandLine", "ParentImage", "User"],
+        ),
     ],
 )
 def test_sigma_taxonomy_fields_are_mapped(catalog: FieldCatalog, logsource: LogSource, fields: list[str]) -> None:
@@ -106,13 +131,32 @@ def test_ruling_cs_uri_decoded_is_the_url_decoded_target(catalog: FieldCatalog) 
 def test_windows_fields_read_event_data(catalog: FieldCatalog) -> None:
     entry = catalog.resolve(LogSource(product="windows", service="security"))
     assert entry is not None and entry.unmapped == "eventdata"
-    assert catalog.sql("sigma", "TargetUserName", "eventdata") == 'json_extract_string(raw, \'$."EventData"."TargetUserName"\')'
-    assert catalog.sql("sigma", "WorkstationName", "eventdata") == 'json_extract_string(raw, \'$."EventData"."WorkstationName"\')'
+    assert (
+        catalog.sql("sigma", "TargetUserName", "eventdata")
+        == 'json_extract_string(raw, \'$."EventData"."TargetUserName"\')'
+    )
+    assert (
+        catalog.sql("sigma", "WorkstationName", "eventdata")
+        == 'json_extract_string(raw, \'$."EventData"."WorkstationName"\')'
+    )
 
 
 def test_gva_taxonomy_fields_all_resolve(catalog: FieldCatalog) -> None:
     taxonomy = {
-        "network": ["src", "dst", "dport", "action", "state", "bytes", "denied", "accepted", "dst_is_public", "src_is_public", "src_is_private", "format"],
+        "network": [
+            "src",
+            "dst",
+            "dport",
+            "action",
+            "state",
+            "bytes",
+            "denied",
+            "accepted",
+            "dst_is_public",
+            "src_is_public",
+            "src_is_private",
+            "format",
+        ],
         "web": ["src", "code", "path", "target", "ua", "host", "method", "format"],
         "dns": ["src", "query", "rcode", "base_domain", "label_entropy", "longest_label", "label_count", "format"],
         "auth": ["outcome", "user", "ip", "format", "message"],
@@ -126,12 +170,32 @@ def test_gva_taxonomy_fields_all_resolve(catalog: FieldCatalog) -> None:
 
 
 def test_ecs_and_wazuh_maps(catalog: FieldCatalog) -> None:
-    for name in ("source.ip", "destination.ip", "destination.port", "event.action", "event.outcome", "user.name", "url.original", "url.path", "url.query", "http.request.method", "http.response.status_code", "user_agent.original", "dns.question.name", "process.name", "process.command_line", "process.executable", "process.parent.executable", "host.name", "cloud.region"):
+    for name in (
+        "source.ip",
+        "destination.ip",
+        "destination.port",
+        "event.action",
+        "event.outcome",
+        "user.name",
+        "url.original",
+        "url.path",
+        "url.query",
+        "http.request.method",
+        "http.response.status_code",
+        "user_agent.original",
+        "dns.question.name",
+        "process.name",
+        "process.command_line",
+        "process.executable",
+        "process.parent.executable",
+        "host.name",
+        "cloud.region",
+    ):
         assert catalog.sql("ecs", name)
     for name in ("message", "program", "src_ip", "dst_ip", "user", "url", "id", "status", "protocol", "action"):
         assert catalog.sql("wazuh", name)
     assert catalog.sql("wazuh", "message") == "line"
-    assert catalog.sql("wazuh", "srcgeoip") == 'json_extract_string(raw, \'$."srcgeoip"\')'
+    assert catalog.sql("wazuh", "srcgeoip") == "json_extract_string(raw, '$.\"srcgeoip\"')"
     with pytest.raises(RuleSkipped, match="unmapped field"):
         catalog.sql("ecs", "file.hash.sha256")
 
@@ -186,8 +250,8 @@ def test_a_rule_broader_than_an_entry_does_not_match(catalog: FieldCatalog) -> N
     [
         ("raw:a.b", 'json_extract_string(raw, \'$."a"."b"\')'),
         ("ocsf:src_endpoint.ip", 'json_extract_string(ocsf, \'$."src_endpoint"."ip"\')'),
-        ("raw:csHost", 'json_extract_string(raw, \'$."csHost"\')'),
-        ("raw:@timestamp", 'json_extract_string(raw, \'$."@timestamp"\')'),
+        ("raw:csHost", "json_extract_string(raw, '$.\"csHost\"')"),
+        ("raw:@timestamp", "json_extract_string(raw, '$.\"@timestamp\"')"),
         ("col:principal", "principal"),
     ],
 )
@@ -198,9 +262,33 @@ def test_field_ref_renders_sql(text: str, sql: str) -> None:
 @pytest.mark.parametrize(
     "text",
     [
-        "a.b", "", ":", "sql:select 1", "raw", "raw:", "raw:a..b", "raw:.a", "raw:a.", "raw:a'b", 'raw:a"b',
-        "raw:a;b", "raw:a)b", "raw:a\x00b", "raw:a\nb", "raw:abc\n", "raw:" + "a" * 201, "raw:é", "col:nope", "col:raw; drop",
-        "col:Principal", "col:1x", "virtual:nope", "virtual:", "RAW:a", "raw:$(whoami)", "ocsf:a'; --",
+        "a.b",
+        "",
+        ":",
+        "sql:select 1",
+        "raw",
+        "raw:",
+        "raw:a..b",
+        "raw:.a",
+        "raw:a.",
+        "raw:a'b",
+        'raw:a"b',
+        "raw:a;b",
+        "raw:a)b",
+        "raw:a\x00b",
+        "raw:a\nb",
+        "raw:abc\n",
+        "raw:" + "a" * 201,
+        "raw:é",
+        "col:nope",
+        "col:raw; drop",
+        "col:Principal",
+        "col:1x",
+        "virtual:nope",
+        "virtual:",
+        "RAW:a",
+        "raw:$(whoami)",
+        "ocsf:a'; --",
     ],
 )
 def test_field_ref_refuses_anything_but_the_four_forms(text: str) -> None:
@@ -222,15 +310,26 @@ def test_virtual_refs_wrap_their_sql_in_parentheses() -> None:
 def test_field_map_parses_strings_and_rejects_the_rest() -> None:
     parsed = FieldMap.model_validate({"name": "x", "fields": {"a": "raw:b.c"}})
     assert parsed.fields["a"].kind == "raw"
-    for bad in ({"name": "x", "fields": ["raw:a"]}, {"name": "X Y", "fields": {}}, {"name": "x", "fields": {"a": "b"}},
-                {"name": "x", "fields": {"a": 5}}, {"name": "x", "extra": 1}, {"name": "x", "unmapped": "sql"}):
+    for bad in (
+        {"name": "x", "fields": ["raw:a"]},
+        {"name": "X Y", "fields": {}},
+        {"name": "x", "fields": {"a": "b"}},
+        {"name": "x", "fields": {"a": 5}},
+        {"name": "x", "extra": 1},
+        {"name": "x", "unmapped": "sql"},
+    ):
         with pytest.raises((ValueError, ValidationError)):
             FieldMap.model_validate(bad)
 
 
 def test_logsource_entry_validates_its_lists() -> None:
-    for bad in ({"fieldmap": "x", "formats": ["a'b"]}, {"fieldmap": "x", "operations": ["1; DROP"]},
-                {"fieldmap": "x", "family": "nope"}, {"fieldmap": "x", "bogus": 1}, {"formats": []}):
+    for bad in (
+        {"fieldmap": "x", "formats": ["a'b"]},
+        {"fieldmap": "x", "operations": ["1; DROP"]},
+        {"fieldmap": "x", "family": "nope"},
+        {"fieldmap": "x", "bogus": 1},
+        {"formats": []},
+    ):
         with pytest.raises((ValueError, ValidationError)):
             LogSourceEntry.model_validate(bad)
 
@@ -259,7 +358,7 @@ def test_user_directory_adds_to_a_map_and_wins_ties(tmp_path: Path) -> None:
         ("fieldmaps/bad.yaml", "- just\n- a list\n"),
         ("fieldmaps/bad.yaml", "name: sigma\nfields:\n    x: virtual:nope\n"),
         ("logsources.yaml", "logsources: 5\n"),
-        ("logsources.yaml", "logsources:\n    - {fieldmap: x, formats: [\"a b\"]}\n"),
+        ("logsources.yaml", 'logsources:\n    - {fieldmap: x, formats: ["a b"]}\n'),
         ("logsources.yaml", ": : :\n"),
     ],
 )

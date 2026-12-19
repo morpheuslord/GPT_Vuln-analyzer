@@ -7,6 +7,7 @@ and a hostile value never breaks out of its SQL literal.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import tempfile
 from pathlib import Path
@@ -187,10 +188,8 @@ def fetcher_in(root: Path) -> SourceFetcher:
 def extract_hostile(root: Path, archive: bytes) -> None:
     """Extract into ``root/dest``; a refusal is the documented outcome, anything written outside is not."""
     dest = root / "dest"
-    try:
+    with contextlib.suppress(ArchiveRefused):
         fetcher_in(root).extract(archive, ENTRY, dest)
-    except ArchiveRefused:
-        pass
     assert not (root / "escape.yml").exists()
     assert not (root / "skipped.yml").exists()
     if dest.exists():
@@ -292,7 +291,5 @@ def test_unmapped_field_is_skipped_not_compiled() -> None:
 
 def test_hostile_empty_and_absurd_detections_are_skipped_or_compiled() -> None:
     for detection in ({"selection": {}, "condition": "selection"}, {"condition": ""}):
-        try:
+        with contextlib.suppress(RuleSkipped):
             COMPILER.compile(rule_spec(detection))
-        except RuleSkipped:
-            pass

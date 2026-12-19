@@ -290,8 +290,14 @@ class FakeRules:
 
     def describe(self) -> list[dict[str, Any]]:
         return [
-            {"id": "GVA-ING-021", "title": "Brute force", "level": "medium", "source": "gva", "enabled": True,
-             "options": {"enabled": True, "medium": 20, "window_s": 600}},
+            {
+                "id": "GVA-ING-021",
+                "title": "Brute force",
+                "level": "medium",
+                "source": "gva",
+                "enabled": True,
+                "options": {"enabled": True, "medium": 20, "window_s": 600},
+            },
             {"id": "sigmahq:abc", "title": "Web shell", "level": "high", "source": "sigmahq", "enabled": False},
         ]
 

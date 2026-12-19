@@ -218,8 +218,18 @@ class TestAcrossFiles:
 
 @pytest.mark.parametrize(
     ("level", "expected"),
-    [(1, "info"), (3, "info"), (4, "low"), (6, "low"), (7, "medium"), (9, "medium"), (10, "high"), (12, "high"),
-     (13, "critical"), (15, "critical")],
+    [
+        (1, "info"),
+        (3, "info"),
+        (4, "low"),
+        (6, "low"),
+        (7, "medium"),
+        (9, "medium"),
+        (10, "high"),
+        (12, "high"),
+        (13, "critical"),
+        (15, "critical"),
+    ],
 )
 def test_level_mapping(loader: WazuhXmlLoader, prov: Provenance, level: int, expected: str) -> None:
     rule = only_rule(loader, prov, "<match>x</match>", f'id="1" level="{level}"')
@@ -235,8 +245,15 @@ def test_level_zero_and_out_of_range_are_skipped(
 
 @pytest.mark.parametrize(
     "attrs",
-    ['id="1"', 'id="1" level="high"', 'id="1" level=""', 'level="5"', 'id="abc" level="5"',
-     'id="12345678901" level="5"', 'id="" level="5"'],
+    [
+        'id="1"',
+        'id="1" level="high"',
+        'id="1" level=""',
+        'level="5"',
+        'id="abc" level="5"',
+        'id="12345678901" level="5"',
+        'id="" level="5"',
+    ],
 )
 def test_bad_id_or_level_is_skipped(loader: WazuhXmlLoader, prov: Provenance, attrs: str) -> None:
     result = parse(loader, prov, rule_xml(f"<rule {attrs}><match>x</match></rule>"))
@@ -269,9 +286,11 @@ def test_rules_outside_any_group_are_read(loader: WazuhXmlLoader, prov: Provenan
 
 
 def test_xml_declaration_and_several_root_groups(loader: WazuhXmlLoader, prov: Provenance) -> None:
-    text = '<?xml version="1.0" encoding="UTF-8"?>\n<!-- c -->' + rule_xml(
-        '<rule id="1" level="4"><match>a</match></rule>'
-    ) + rule_xml('<rule id="2" level="4"><match>b</match></rule>', group="web,")
+    text = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n<!-- c -->'
+        + rule_xml('<rule id="1" level="4"><match>a</match></rule>')
+        + rule_xml('<rule id="2" level="4"><match>b</match></rule>', group="web,")
+    )
     assert [r.local_id for r in parse(loader, prov, text).rules] == ["1", "2"]
 
 
@@ -285,8 +304,12 @@ def test_field_taxonomy(loader: WazuhXmlLoader, prov: Provenance) -> None:
         "<action>denied</action><match>boom</match>"
     )
     detection = only_rule(loader, prov, body).detection
-    flat = {key: values for selection in detection.values() if isinstance(selection, dict)
-            for key, values in selection.items()}
+    flat = {
+        key: values
+        for selection in detection.values()
+        if isinstance(selection, dict)
+        for key, values in selection.items()
+    }
     assert flat["src_ip|cidr"] == ["10.0.0.0/8"]
     assert flat["dst_ip"] == ["192.168.1.5"]
     assert flat["user|contains"] == ["root", "admin"]
@@ -309,7 +332,10 @@ def test_mixed_modifiers_in_one_tag_become_an_or_group(loader: WazuhXmlLoader, p
     rule = only_rule(loader, prov, "<match>^start|middle|end$</match>")
     assert rule.detection["condition"].startswith("(") and rule.detection["condition"].count(" or ") == 2
     assert sorted(k for sel in rule.detection.values() if isinstance(sel, dict) for k in sel) == [
-        "message|contains", "message|endswith", "message|startswith"]
+        "message|contains",
+        "message|endswith",
+        "message|startswith",
+    ]
 
 
 def test_match_with_sigma_wildcards_matches_literally(loader: WazuhXmlLoader, prov: Provenance) -> None:
@@ -349,9 +375,15 @@ def freq(extra: str, attrs: str = 'frequency="5" timeframe="60"') -> str:
 
 @pytest.mark.parametrize(
     ("extra", "group_by"),
-    [("", []), ("<same_source_ip/>", ["src_ip"]), ("<same_user/>", ["user"]),
-     ("<same_source_ip/><same_user/>", ["src_ip", "user"]), ("<same_source_ip/><same_source_ip/>", ["src_ip"]),
-     ("<same_id/>", ["id"]), ("<same_field>dstuser</same_field>", ["dstuser"])],
+    [
+        ("", []),
+        ("<same_source_ip/>", ["src_ip"]),
+        ("<same_user/>", ["user"]),
+        ("<same_source_ip/><same_user/>", ["src_ip", "user"]),
+        ("<same_source_ip/><same_source_ip/>", ["src_ip"]),
+        ("<same_id/>", ["id"]),
+        ("<same_field>dstuser</same_field>", ["dstuser"]),
+    ],
 )
 def test_same_tags_set_group_by(loader: WazuhXmlLoader, prov: Provenance, extra: str, group_by: list[str]) -> None:
     rule = by_local_id(parse(loader, prov, freq(extra)))["2"]
@@ -400,10 +432,15 @@ def test_frequency_over_if_matched_group(loader: WazuhXmlLoader, prov: Provenanc
 
 @pytest.mark.parametrize(
     ("attrs", "word"),
-    [('frequency="5"', "timeframe"), ('frequency="x" timeframe="60"', "numeric"),
-     ('frequency="0" timeframe="60"', "not valid"),
-     ('frequency="5" timeframe="0"', "not valid"), ('frequency="5" timeframe="99999999"', "not valid"),
-     ('frequency="-3" timeframe="60"', "not valid"), ('frequency="" timeframe=""', "numeric")],
+    [
+        ('frequency="5"', "timeframe"),
+        ('frequency="x" timeframe="60"', "numeric"),
+        ('frequency="0" timeframe="60"', "not valid"),
+        ('frequency="5" timeframe="0"', "not valid"),
+        ('frequency="5" timeframe="99999999"', "not valid"),
+        ('frequency="-3" timeframe="60"', "not valid"),
+        ('frequency="" timeframe=""', "numeric"),
+    ],
 )
 def test_bad_frequency_attributes_are_skipped(loader: WazuhXmlLoader, prov: Provenance, attrs: str, word: str) -> None:
     result = parse(loader, prov, freq("", attrs))
@@ -425,7 +462,7 @@ def test_if_matched_without_frequency_is_skipped(loader: WazuhXmlLoader, prov: P
 
 
 def test_frequency_rule_cannot_be_a_parent(loader: WazuhXmlLoader, prov: Provenance) -> None:
-    xml = freq("") .replace("</group>", '<rule id="3" level="9"><if_sid>2</if_sid><match>z</match></rule></group>')
+    xml = freq("").replace("</group>", '<rule id="3" level="9"><if_sid>2</if_sid><match>z</match></rule></group>')
     assert "frequency rule" in reasons(parse(loader, prov, xml))["wazuh:3"]
 
 
@@ -469,8 +506,11 @@ def test_chain_of_parents_merges_conditions(loader: WazuhXmlLoader, prov: Proven
         ('<rule id="1" level="5"><if_sid>999</if_sid><match>a</match></rule>', "999"),
         ('<rule id="1" level="5"><if_group>ghost</if_group><match>a</match></rule>', "ghost"),
         ('<rule id="1" level="5"><if_sid>1</if_sid><match>a</match></rule>', "loops"),
-        ('<rule id="1" level="5"><if_sid>2</if_sid><match>a</match></rule>'
-         '<rule id="2" level="5"><if_sid>1</if_sid><match>b</match></rule>', "loops"),
+        (
+            '<rule id="1" level="5"><if_sid>2</if_sid><match>a</match></rule>'
+            '<rule id="2" level="5"><if_sid>1</if_sid><match>b</match></rule>',
+            "loops",
+        ),
         ('<rule id="1" level="5"><if_sid>x,, ,</if_sid><match>a</match></rule>', "parent rule x"),
     ],
 )
@@ -628,9 +668,26 @@ def test_entity_reference_without_declaration_is_just_bad_xml(loader: WazuhXmlLo
 
 @pytest.mark.parametrize(
     "text",
-    ["", "   ", "\x00\x01\x02", "<", "<<<>>>", "<group", "<group></group", "not xml at all", "</group>", "{}", "[]",
-     "<group>" * 5000, "<rule/>", "<group><rule/></group>", "<group><rule id='1'/></group>", "﻿<group/>",
-     '<group name="‮">' + '<rule id="1" level="5"><match>\u0000</match></rule></group>', "x" * 100_000],
+    [
+        "",
+        "   ",
+        "\x00\x01\x02",
+        "<",
+        "<<<>>>",
+        "<group",
+        "<group></group",
+        "not xml at all",
+        "</group>",
+        "{}",
+        "[]",
+        "<group>" * 5000,
+        "<rule/>",
+        "<group><rule/></group>",
+        "<group><rule id='1'/></group>",
+        "﻿<group/>",
+        '<group name="‮">' + '<rule id="1" level="5"><match>\u0000</match></rule></group>',
+        "x" * 100_000,
+    ],
 )
 def test_garbage_never_raises(loader: WazuhXmlLoader, prov: Provenance, text: str) -> None:
     result = parse(loader, prov, text)

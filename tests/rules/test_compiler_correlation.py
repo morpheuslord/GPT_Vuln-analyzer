@@ -70,7 +70,11 @@ def test_below_the_lowest_band_gives_no_row_and_bands_pick_the_severity(rig) -> 
 
 
 def test_groups_are_counted_separately(rig) -> None:  # type: ignore[no-untyped-def]
-    r = rig(requests([0, 1, 2], src="203.0.113.5") + requests([0, 1], src="203.0.113.6", start=10) + [web(20, 5, src="203.0.113.7")])
+    r = rig(
+        requests([0, 1, 2], src="203.0.113.5")
+        + requests([0, 1], src="203.0.113.6", start=10)
+        + [web(20, 5, src="203.0.113.7")]
+    )
     rows = r.run(spec(ANY_404, correlation=count({"low": 2})))
     assert {(row["subject"], row["peak"]) for row in rows} == {("203.0.113.5", 3), ("203.0.113.6", 2)}
 
@@ -166,7 +170,9 @@ def test_temporal_needs_each_step_in_order_with_repeats_as_separate_events(rig) 
     assert (row["subject"], row["peak"], row["severity"], row["total"]) == ("198.51.100.7", 1, "high", 4)
     assert row["record_ids"] == ["L00000", "L00001", "L00002", "L00003"]
     # Only two failures before the sign-in is not three.
-    assert rig([login(0, 0, False), login(1, 10, False), login(2, 30, True)]).run(sequence_rule(FAIL_FAIL_FAIL_OK)) == []
+    assert (
+        rig([login(0, 0, False), login(1, 10, False), login(2, 30, True)]).run(sequence_rule(FAIL_FAIL_FAIL_OK)) == []
+    )
 
 
 def test_temporal_order_window_and_group_matter(rig) -> None:  # type: ignore[no-untyped-def]
@@ -195,7 +201,7 @@ def test_temporal_with_unknown_step_is_a_skip(rig) -> None:  # type: ignore[no-u
 
 
 def test_escalation_applies_when_any_record_in_the_peak_window_matches(rig) -> None:  # type: ignore[no-untyped-def]
-    records = requests([0, 1, 2]) + [web(9, 3, code=200)]
+    records = [*requests([0, 1, 2]), web(9, 3, code=200)]
     r = rig(records)
     rule = spec({"s": {"code": 404}, "served": {"code": 200}, "condition": "s"}, correlation=count({"low": 1}),
                 escalations=[Escalation(selection="served", level="high")])  # fmt: skip

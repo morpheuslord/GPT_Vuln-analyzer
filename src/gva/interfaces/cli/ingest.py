@@ -108,7 +108,7 @@ class IngestRun(ScanRun):
 
 def rules_text(settings: Any, rules_dirs: list[Path] | None = None) -> str:
     """Every rule the catalogue would run, with its source, level and (for the core rules) its options."""
-    from gva.interfaces.cli.rules import RulesContext, RuleRow
+    from gva.interfaces.cli.rules import RuleRow, RulesContext
 
     context = RulesContext(settings, Console(), show_log=False)
     lines = []

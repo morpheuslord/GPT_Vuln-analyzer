@@ -30,7 +30,12 @@ def test_hit_attribution_text() -> None:
     assert hit.attribution() == "Rule: Odd login by Ann Author, SigmaHQ (DRL-1.1)"
     assert hit.model_copy(update={"rule_author": ""}).attribution() == "Rule: Odd login, SigmaHQ (DRL-1.1)"
     # A rule GVA wrote has no pack, so there is nothing to credit.
-    assert DetectorHit(rule_id="GVA-ING-021", rule_source="gva", title="t", severity=Severity.LOW, subject="s").attribution() == ""
+    assert (
+        DetectorHit(
+            rule_id="GVA-ING-021", rule_source="gva", title="t", severity=Severity.LOW, subject="s"
+        ).attribution()
+        == ""
+    )
 
 
 def test_hit_round_trips_with_the_credit_fields() -> None:
@@ -77,7 +82,7 @@ def test_html_has_the_credit_escaped() -> None:
 @pytest.mark.parametrize("fmt", ["json", "sarif", "markdown", "html"])
 def test_gva_rules_get_no_credit_line(fmt: str) -> None:
     out = get_writer(fmt).render(make_result([make_finding()]), None)
-    assert "Rule: " not in out and "attribution\": \"" not in out.replace('"attribution": ""', "")
+    assert "Rule: " not in out and 'attribution": "' not in out.replace('"attribution": ""', "")
 
 
 def test_tui_ledger_shows_the_credit() -> None:

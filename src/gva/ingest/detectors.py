@@ -1,6 +1,7 @@
 """Deterministic detections over the event store: the Sigma-to-SQL backend and a few stateful checks.
 
-Sigma rules (and every other rule format) are run by ``gva.rules.engine``. They are converted to SQL by ``DuckDbSigmaBackend``, a small pySigma backend that
+Sigma rules (and every other rule format) are run by ``gva.rules.engine``. They are converted
+to SQL by ``DuckDbSigmaBackend``, a small pySigma backend that
 reads fields out of each record's masked JSON. Every literal it writes is escaped and every
 field path is checked, so a rule file cannot inject SQL. Rules run on the store's read-only
 connection.
@@ -60,7 +61,7 @@ class DetectorHit(BaseModel):
     exact: bool = True
 
     def attribution(self) -> str:
-        """"Rule: <title> by <author>, <source> (<licence>)" for a rule GVA did not write, else an empty string."""
+        """ "Rule: <title> by <author>, <source> (<licence>)" for a rule GVA did not write, else an empty string."""
         if not self.rule_pack:
             return ""
         who = f" by {self.rule_author}" if self.rule_author else ""

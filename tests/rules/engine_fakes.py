@@ -72,7 +72,9 @@ def log_for(tmp_path: Path) -> RulesLog:
     return RulesLog(tmp_path / "rules-log" / "rules.log")
 
 
-def build(tmp_path: Path, config: Settings | None = None, folders: list[Path] | None = None, **kwargs: Any) -> RuleCatalogue:
+def build(
+    tmp_path: Path, config: Settings | None = None, folders: list[Path] | None = None, **kwargs: Any
+) -> RuleCatalogue:
     return RuleCatalogue.build(config or settings(), log_for(tmp_path), extra_dirs=folders, **kwargs)
 
 

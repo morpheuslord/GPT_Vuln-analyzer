@@ -40,7 +40,7 @@ from gva.rules.model import (
 )
 
 if TYPE_CHECKING:
-    from xml.etree.ElementTree import Element  # noqa: S405 - only used in type hints
+    from xml.etree.ElementTree import Element
 
 __all__ = ["OsPattern", "WazuhXmlLoader"]
 
@@ -63,7 +63,7 @@ class OsPattern:
     MAX_LENGTH = 2000
     MAX_ALTERNATIVES = 200
     # OS_Regex escapes written as RE2 character classes.
-    CLASSES = {
+    CLASSES: ClassVar[dict[str, str]] = {
         "w": "[A-Za-z0-9@_-]",
         "W": "[^A-Za-z0-9@_-]",
         "d": "[0-9]",
@@ -74,6 +74,7 @@ class OsPattern:
         "t": "\\t",
         ".": ".",
     }
+
     @classmethod
     def alternatives(cls, text: str, kind: str) -> list[tuple[str, str]]:
         text = text.strip()
@@ -276,7 +277,7 @@ class _Resolver:
             raise RuleSkipped("map", f"depends on rule {rule.id}, which cannot run: {rule.problem}")
         if rule.is_frequency:
             raise RuleSkipped("map", f"depends on rule {rule.id}, a frequency rule, which cannot be a parent")
-        return rule.own.both(self._parents(rule.if_sid, rule.if_group, stack + (rule.id,)))
+        return rule.own.both(self._parents(rule.if_sid, rule.if_group, (*stack, rule.id)))
 
     def counted(self, rule: _WazuhRule) -> _Clause:
         """What a frequency rule counts.
@@ -354,9 +355,7 @@ class WazuhXmlLoader(RuleLoader):
     HARMLESS: ClassVar[frozenset[str]] = frozenset(
         {"description", "info", "options", "mitre", "group", "category", "decoded_as", "var"}
     )
-    PARENT_TAGS: ClassVar[frozenset[str]] = frozenset(
-        {"if_sid", "if_group", "if_matched_sid", "if_matched_group"}
-    )
+    PARENT_TAGS: ClassVar[frozenset[str]] = frozenset({"if_sid", "if_group", "if_matched_sid", "if_matched_group"})
     # Group name -> log source. The first group of a rule that appears here decides.
     LOGSOURCES: ClassVar[dict[str, LogSource]] = {
         "sshd": LogSource(product="linux", service="sshd"),

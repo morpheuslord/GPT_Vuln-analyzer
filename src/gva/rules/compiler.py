@@ -160,9 +160,11 @@ class RuleCompiler:
 
     def _band_case(self, plan: _Plan, value: str) -> tuple[str, int]:
         """(CASE giving the severity of ``value``, the lowest threshold)."""
-        assert plan.spec.correlation is not None
+        corr = plan.spec.correlation
+        if corr is None:
+            raise RuleSkipped("compile", "the rule has no correlation")
         bands = sorted(
-            ((Severity.parse(name), int(limit)) for name, limit in plan.spec.correlation.bands.items()),
+            ((Severity.parse(name), int(limit)) for name, limit in corr.bands.items()),
             key=lambda item: -item[0],
         )
         branches = " ".join(f"WHEN {value} >= {limit} THEN '{level.name.lower()}'" for level, limit in bands)
@@ -174,17 +176,18 @@ class RuleCompiler:
         where = self._render(plan)
         escalated = self._level_case(self._escalations(plan))
         return (
-            f"WITH base AS ({plan.relation}) "
+            f"WITH base AS ({plan.relation}) "  # noqa: S608
             f"SELECT record_id, time, {self._subject(plan, [])} AS subject, {escalated} AS escalated_level "
             f"FROM base WHERE ({where}){self._filters(plan)} "
             f"ORDER BY time NULLS LAST, record_id LIMIT {self.MAX_EVENT_ROWS}"
-        )  # noqa: S608 - every part is built from escaped literals and checked field paths
+        )
 
     # -- correlation rules -----------------------------------------------------------------
 
     def _correlation(self, plan: _Plan) -> str:
         corr = plan.spec.correlation
-        assert corr is not None
+        if corr is None:
+            raise RuleSkipped("compile", "the rule has no correlation")
         names = list(corr.group_by)
         subject = self._subject(plan, names)
         escalations = self._escalations(plan)
@@ -208,10 +211,10 @@ class RuleCompiler:
         where = self._render(plan)
         severity, floor = self._band_case(plan, "b.peak")
         return (
-            f"WITH base AS ({plan.relation}), "
+            f"WITH base AS ({plan.relation}), "  # noqa: S608
             f"cand AS (SELECT record_id, time, {subject} AS subj{value}{esc_columns} "
             f"FROM base WHERE time IS NOT NULL AND ({where}){self._filters(plan)}), "
-            f"hit AS (SELECT * FROM cand WHERE TRUE{extra} ORDER BY time, record_id LIMIT {self.MAX_CORRELATION_ROWS}), "
+            f"hit AS (SELECT * FROM cand WHERE TRUE{extra} ORDER BY time, record_id LIMIT {self.MAX_CORRELATION_ROWS}), "  # noqa: E501
             f"win AS (SELECT *, {aggregate} OVER (PARTITION BY subj ORDER BY time "
             f"RANGE BETWEEN {window} PRECEDING AND CURRENT ROW) AS n FROM hit), "
             f"peaks AS (SELECT subj, max(n) AS peak FROM win GROUP BY subj), "
@@ -224,7 +227,7 @@ class RuleCompiler:
             f"count(*) AS total, {esc_case} AS escalated_level "
             f"FROM best b JOIN hit h ON h.subj = b.subj AND h.time BETWEEN b.end_time - {window} AND b.end_time "
             f"WHERE b.peak >= {floor} GROUP BY b.subj, b.peak ORDER BY b.subj"
-        )  # noqa: S608 - every part is built from escaped literals and checked field paths
+        )
 
     def _temporal(self, plan: _Plan, subject: str, escalations: list[tuple[Severity, str]], window: str) -> str:
         """Steps in order inside the window: each record of the sequence comes strictly after the one before.
@@ -234,7 +237,8 @@ class RuleCompiler:
         repeats in the sequence needs a separate record each time.
         """
         corr = plan.spec.correlation
-        assert corr is not None
+        if corr is None:
+            raise RuleSkipped("compile", "the rule has no correlation")
         steps = list(corr.sequence)
         distinct = list(dict.fromkeys(steps))
         flags = {name: f"f{i}" for i, name in enumerate(distinct)}
@@ -243,13 +247,13 @@ class RuleCompiler:
         esc_columns = "".join(f", COALESCE({test}, FALSE) AS e{i}" for i, (_, test) in enumerate(escalations))
         carried = "".join(f", e{i}" for i in range(len(escalations)))
         chain = [
-            f"c1 AS (SELECT subj, time AS t1, time AS tp, record_id AS rp, record_id AS anchor, "
+            f"c1 AS (SELECT subj, time AS t1, time AS tp, record_id AS rp, record_id AS anchor, "  # noqa: S608
             f"[record_id] AS ids{carried} FROM hit WHERE {flags[steps[0]]})"
         ]
         for position, name in enumerate(steps[1:], start=2):
             merged = "".join(f", (c.e{i} OR h.e{i}) AS e{i}" for i in range(len(escalations)))
             chain.append(
-                f"c{position} AS (SELECT c.subj, c.t1, h.time AS tp, h.record_id AS rp, c.anchor, "
+                f"c{position} AS (SELECT c.subj, c.t1, h.time AS tp, h.record_id AS rp, c.anchor, "  # noqa: S608
                 f"list_append(c.ids, h.record_id) AS ids{merged} "
                 f"FROM c{position - 1} c JOIN hit h ON h.subj = c.subj AND h.{flags[name]} "
                 f"AND h.time <= c.t1 + {window} AND (h.time, h.record_id) > (c.tp, c.rp) "
@@ -259,7 +263,7 @@ class RuleCompiler:
         esc_agg = self._level_case([(level, f"bool_or(e{i})") for i, (level, _) in enumerate(escalations)])
         severity, floor = self._band_case(plan, "count(*)")
         return (
-            f"WITH base AS ({plan.relation}), "
+            f"WITH base AS ({plan.relation}), "  # noqa: S608
             f"hit AS (SELECT * FROM (SELECT record_id, time, {subject} AS subj{flag_columns}{esc_columns} "
             f"FROM base WHERE time IS NOT NULL{self._filters(plan)}) WHERE {any_flag} "
             f"ORDER BY time, record_id LIMIT {self.MAX_CORRELATION_ROWS}), "
@@ -268,4 +272,4 @@ class RuleCompiler:
             f"max(tp) AS last_time, list_sort(list_distinct(flatten(list(ids))))[1:{self.MAX_RECORDS}] AS record_ids, "
             f"len(list_distinct(flatten(list(ids)))) AS total, {esc_agg} AS escalated_level "
             f"FROM {last} GROUP BY subj HAVING count(*) >= {floor} ORDER BY subj"
-        )  # noqa: S608 - every part is built from escaped literals and checked field paths
+        )

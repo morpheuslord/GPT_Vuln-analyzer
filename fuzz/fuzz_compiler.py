@@ -29,9 +29,7 @@ STORE = EventStore(WORK / "events.duckdb")
 STORE.close()
 READER = EventStore(WORK / "events.duckdb", read_only=True)
 COMPILER.prepare(READER)
-PROVENANCE = Provenance(
-    source_id="fuzz", source_name="Fuzz", license="MIT", credit="fuzz", format=RuleFormat.NATIVE
-)
+PROVENANCE = Provenance(source_id="fuzz", source_name="Fuzz", license="MIT", credit="fuzz", format=RuleFormat.NATIVE)
 FIELDS = ["src", "dst", "dport", "action", "path", "ua", "host", "method", "user", "message", "query"]
 MODIFIERS = ["", "|contains", "|startswith", "|endswith", "|re", "|all"]
 LOGSOURCES = [
@@ -45,10 +43,8 @@ LOGSOURCES = [
 
 def TestOneInput(data: bytes) -> None:
     fuzzed = atheris.FuzzedDataProvider(data)
-    if fuzzed.ConsumeBool():
-        field = fuzzed.PickValueInList(FIELDS)
-    else:
-        field = fuzzed.ConsumeUnicodeNoSurrogates(40)  # usually unmapped, which must be a skip
+    # A made-up field name is usually unmapped, which must be a skip.
+    field = fuzzed.PickValueInList(FIELDS) if fuzzed.ConsumeBool() else fuzzed.ConsumeUnicodeNoSurrogates(40)
     value = fuzzed.PickValueInList(HOSTILE) if fuzzed.ConsumeBool() else fuzzed.ConsumeUnicodeNoSurrogates(300)
     spec = RuleSpec(
         id="fuzz:rule",

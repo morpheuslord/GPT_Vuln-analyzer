@@ -9,6 +9,7 @@ before, so "first seen" detections survive between runs.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import re
 import threading
@@ -222,10 +223,8 @@ class EventStore:
             raise ConfigError("the event store is closed")
         duckdb = _duckdb()
         types = getattr(duckdb, "sqltypes", None) or duckdb.typing
-        try:
+        with contextlib.suppress(duckdb.Error):  # not registered yet
             self._conn.remove_function(name)
-        except duckdb.Error:
-            pass  # not registered yet
         self._conn.create_function(
             name,
             function,

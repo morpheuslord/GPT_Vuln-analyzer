@@ -79,10 +79,24 @@ class FakeCatalogue:
 
     def describe(self) -> list[dict[str, Any]]:
         return [
-            {"id": RULE_ID, "title": "Web shell", "level": "high", "source": "sigmahq", "format": "sigma",
-             "enabled": True, "logsource": {"category": "webserver"}},
-            {"id": "local:mine", "title": "My rule", "level": "low", "source": "local", "format": "native",
-             "enabled": False, "logsource": {"category": "firewall"}},
+            {
+                "id": RULE_ID,
+                "title": "Web shell",
+                "level": "high",
+                "source": "sigmahq",
+                "format": "sigma",
+                "enabled": True,
+                "logsource": {"category": "webserver"},
+            },
+            {
+                "id": "local:mine",
+                "title": "My rule",
+                "level": "low",
+                "source": "local",
+                "format": "native",
+                "enabled": False,
+                "logsource": {"category": "firewall"},
+            },
             {"id": "GVA-ING-001", "title": "Impossible travel", "level": "high", "source": "gva", "format": "python"},
         ]
 
@@ -194,8 +208,21 @@ class TestSources:
         assert run("source", "enable", bad).exit_code == 2
 
     def test_add_by_commit(self) -> None:
-        out = run("source", "add", "https://github.com/acme/extra-rules", "--path", "rules", "--format", "sigma",
-                  "--ref", COMMIT_B, "--license", "MIT", "--credit", "Acme")
+        out = run(
+            "source",
+            "add",
+            "https://github.com/acme/extra-rules",
+            "--path",
+            "rules",
+            "--format",
+            "sigma",
+            "--ref",
+            COMMIT_B,
+            "--license",
+            "MIT",
+            "--credit",
+            "Acme",
+        )
         assert out.exit_code == 0 and "extra-rules" in out.output
         rows = {row["id"]: row for row in json.loads(run("sources", "--json").output)}
         assert rows["extra-rules"]["license"] == "MIT"
@@ -203,8 +230,19 @@ class TestSources:
 
     def test_add_by_branch_resolves_the_commit(self, github: FakeGitHub) -> None:
         github.add(head_url("dev", "acme", "extra-rules"), httpx.Response(200, text=COMMIT_B))
-        out = run("source", "add", "https://github.com/acme/extra-rules", "--path", "rules", "--format", "native",
-                  "--ref", "dev", "--id", "mine")
+        out = run(
+            "source",
+            "add",
+            "https://github.com/acme/extra-rules",
+            "--path",
+            "rules",
+            "--format",
+            "native",
+            "--ref",
+            "dev",
+            "--id",
+            "mine",
+        )
         assert out.exit_code == 0 and COMMIT_B[:12] in out.output
 
     @pytest.mark.parametrize(
@@ -220,7 +258,9 @@ class TestSources:
             "not a url",
         ],
     )
-    def test_add_refuses_non_https_and_non_github_repos(self, repo: str, settings: Settings, github: FakeGitHub) -> None:
+    def test_add_refuses_non_https_and_non_github_repos(
+        self, repo: str, settings: Settings, github: FakeGitHub
+    ) -> None:
         out = run("source", "add", repo, "--path", "rules", "--format", "sigma")
         assert out.exit_code == 2 and "repo" in out.output
         assert not (settings.rules.dir(settings) / "user_sources.json").exists()
@@ -236,8 +276,19 @@ class TestSources:
         assert out.exit_code == 2
 
     def test_add_duplicate_id_is_refused(self) -> None:
-        out = run("source", "add", "https://github.com/acme/x", "--path", "r", "--format", "sigma", "--ref", COMMIT_A,
-                  "--id", "demo")
+        out = run(
+            "source",
+            "add",
+            "https://github.com/acme/x",
+            "--path",
+            "r",
+            "--format",
+            "sigma",
+            "--ref",
+            COMMIT_A,
+            "--id",
+            "demo",
+        )
         assert out.exit_code == 2 and "already exists" in out.output
 
     def test_add_unreachable_branch_is_a_runtime_error(self, github: FakeGitHub) -> None:
@@ -286,7 +337,7 @@ class TestLog:
     def test_log_survives_a_garbled_file(self, settings: Settings) -> None:
         log = settings.rules.dir(settings) / "rules.log"
         log.parent.mkdir(parents=True)
-        log.write_bytes(b"\xff\xfe not json\n{\"kind\": \"x\", \"message\": \"ok\"}\n[1,2]\n")
+        log.write_bytes(b'\xff\xfe not json\n{"kind": "x", "message": "ok"}\n[1,2]\n')
         out = run("log", "--json")
         assert out.exit_code == 0 and [e["kind"] for e in json.loads(out.output) if "kind" in e][-1] == "x"
 

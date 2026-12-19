@@ -74,7 +74,7 @@ def test_auth_outcomes() -> None:
 
 def test_settings_helpers() -> None:
     assert parse_rule_option("GVA-ING-021.medium=30") == ("GVA-ING-021", "medium", 30)
-    assert parse_rule_option("GVA-ING-032.extra_patterns={\"a\": \"b\"}")[2] == {"a": "b"}
+    assert parse_rule_option('GVA-ING-032.extra_patterns={"a": "b"}')[2] == {"a": "b"}
     for bad in ("nonsense", "=1", "a=1", ".x=1"):
         with pytest.raises(ConfigError):
             parse_rule_option(bad)

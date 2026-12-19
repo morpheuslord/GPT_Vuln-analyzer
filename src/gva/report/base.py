@@ -70,7 +70,7 @@ class ReportWriter(ABC):
 
     @staticmethod
     def attribution(finding: Any) -> str:
-        """"Rule: <title> by <author>, <source> (<licence>)" for a rule GVA did not write, else an empty string."""
+        """ "Rule: <title> by <author>, <source> (<licence>)" for a rule GVA did not write, else an empty string."""
         det = getattr(finding, "det_finding", None)
         return det.attribution if det is not None else ""
 

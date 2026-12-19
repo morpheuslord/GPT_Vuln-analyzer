@@ -72,8 +72,13 @@ class TestPlainRules:
 
     @pytest.mark.parametrize(
         ("level", "expected"),
-        [("informational", Severity.INFO), ("low", Severity.LOW), ("medium", Severity.MEDIUM),
-         ("high", Severity.HIGH), ("critical", Severity.CRITICAL)],
+        [
+            ("informational", Severity.INFO),
+            ("low", Severity.LOW),
+            ("medium", Severity.MEDIUM),
+            ("high", Severity.HIGH),
+            ("critical", Severity.CRITICAL),
+        ],
     )
     def test_levels(self, level, expected):
         assert load(BASE.format(id="a1", level=level)).rules[0].level is expected
@@ -319,7 +324,6 @@ class TestReviewFixes:
         result = load(text)
         for rule in result.rules:
             assert isinstance(rule.detection["condition"], list)
-
 
 
 class TestEveryLoadedRuleCompiles:

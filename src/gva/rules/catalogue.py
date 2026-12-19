@@ -77,7 +77,9 @@ class OverrideReader:
         {"ports", "allowed_only_formats", "min_sources", "codes", "extra_patterns", "disabled_patterns", "agents",
          "min_label", "min_entropy", "entropy_label", "min_names", "allow_domains", "min_failures"}
     )  # fmt: skip
-    NEW: ClassVar[frozenset[str]] = frozenset({"enabled", "level", "bands", "timespan_s", "group_by", "severity", "window_s"})
+    NEW: ClassVar[frozenset[str]] = frozenset(
+        {"enabled", "level", "bands", "timespan_s", "group_by", "severity", "window_s"}
+    )
 
     def __init__(self, log: RulesLog) -> None:
         self.log = log
@@ -192,7 +194,9 @@ class RuleCatalogue:
         base = {"source_id": GVA_SOURCE, "source_name": "GVA rule pack", "license": "MIT", "credit": "GVA authors"}
         native = Provenance(**base, format=RuleFormat.NATIVE)
         sigma = Provenance(**base, format=RuleFormat.SIGMA)
-        result = registry.load_dir(pack, native, fmt=RuleFormat.NATIVE, include=["**/*.yml", "**/*.yaml"], exclude=["sigma/**"])
+        result = registry.load_dir(
+            pack, native, fmt=RuleFormat.NATIVE, include=["**/*.yml", "**/*.yaml"], exclude=["sigma/**"]
+        )
         result.extend(registry.load_dir(pack / "sigma", sigma, fmt=RuleFormat.SIGMA))
         return self._take("bundled", GVA_SOURCE, native, result, lambda path: f"bundled:{path}")
 
@@ -203,7 +207,9 @@ class RuleCatalogue:
         for installed in manager.installed():
             source_id = installed.entry.id
             if source_id not in on:
-                self.log.event("load", f"source {source_id} is installed but switched off", level="debug", source=source_id)
+                self.log.event(
+                    "load", f"source {source_id} is installed but switched off", level="debug", source=source_id
+                )
                 continue
             result = LoadResult()
             for folder in installed.entry.folders:
@@ -211,7 +217,9 @@ class RuleCatalogue:
                     installed.folder_root(folder), installed.provenance(folder), fmt=folder.format,
                     include=folder.include, exclude=folder.exclude,
                 )  # fmt: skip
-                loaded.rules = [self._fitted(spec, folder.fieldmap, folder.logsource, folder.path) for spec in loaded.rules]
+                loaded.rules = [
+                    self._fitted(spec, folder.fieldmap, folder.logsource, folder.path) for spec in loaded.rules
+                ]
                 result.extend(loaded)
             stats = self._take_stats(source_id, installed.entry.name, installed.entry.license, installed.commit, result)
             stats.fetched_at = installed.fetched_at
@@ -221,18 +229,24 @@ class RuleCatalogue:
     @staticmethod
     def _fitted(spec: RuleSpec, fieldmap: str | None, logsource: LogSource | None, folder: str) -> RuleSpec:
         """Fill in what the source's folder says for a rule that did not say it itself."""
-        changes: dict[str, Any] = {"provenance": spec.provenance.model_copy(update={"path": f"{folder}/{spec.provenance.path}"})}
+        changes: dict[str, Any] = {
+            "provenance": spec.provenance.model_copy(update={"path": f"{folder}/{spec.provenance.path}"})
+        }
         if spec.fieldmap is None and fieldmap:
             changes["fieldmap"] = fieldmap
         if logsource is not None and not any((spec.logsource.product, spec.logsource.service, spec.logsource.category)):
             changes["logsource"] = logsource
         return spec.model_copy(update=changes)
 
-    def _take(self, origin: Origin, source_id: str, provenance: Provenance, result: LoadResult, label: Any) -> list[tuple[Origin, RuleSpec, str]]:
+    def _take(
+        self, origin: Origin, source_id: str, provenance: Provenance, result: LoadResult, label: Any
+    ) -> list[tuple[Origin, RuleSpec, str]]:
         self._take_stats(source_id, provenance.source_name, provenance.license, provenance.commit, result)
         return self._entries(origin, source_id, result, label)
 
-    def _take_stats(self, source_id: str, name: str, license_: str, commit: str | None, result: LoadResult) -> RuleSourceStats:
+    def _take_stats(
+        self, source_id: str, name: str, license_: str, commit: str | None, result: LoadResult
+    ) -> RuleSourceStats:
         stats = self.source_stats.setdefault(source_id, RuleSourceStats(source_id=source_id))
         stats.name, stats.license, stats.commit = name, license_, commit
         stats.loaded += len(result.rules)
@@ -240,11 +254,16 @@ class RuleCatalogue:
         reasons = Counter(skip.reason.split(":")[0][:80] for skip in result.skipped)
         self.log.event(
             "load", f"{source_id}: {len(result.rules)} rules loaded, {len(result.skipped)} skipped",
-            source=source_id, loaded=len(result.rules), skipped=len(result.skipped), reasons=dict(reasons.most_common(10)),
+            source=source_id,
+            loaded=len(result.rules),
+            skipped=len(result.skipped),
+            reasons=dict(reasons.most_common(10)),
         )  # fmt: skip
         return stats
 
-    def _entries(self, origin: Origin, source_id: str, result: LoadResult, label: Any) -> list[tuple[Origin, RuleSpec, str]]:
+    def _entries(
+        self, origin: Origin, source_id: str, result: LoadResult, label: Any
+    ) -> list[tuple[Origin, RuleSpec, str]]:
         for skip in result.skipped:
             self.skipped.append(skip.model_copy(update={"where": f"{source_id}:{skip.where}"}))
             self.log.event("skip", f"{source_id}: {skip.where}: {skip.reason}", level="debug", source=source_id,
@@ -261,7 +280,9 @@ class RuleCatalogue:
             if prior is None:
                 chosen[spec.id] = CatalogueEntry(spec=spec, origin=origin, file=file)
             elif RANK[origin] > RANK[prior.origin]:
-                chosen[spec.id] = CatalogueEntry(spec=spec, origin=origin, file=file, replaced=[*prior.replaced, spec.id])
+                chosen[spec.id] = CatalogueEntry(
+                    spec=spec, origin=origin, file=file, replaced=[*prior.replaced, spec.id]
+                )
                 self.log.event("replace", f"{spec.id}: {file} replaces {prior.file}", source=spec.provenance.source_id)
             else:
                 self._drop(spec, f"duplicate rule id; kept {prior.file}", file)
@@ -274,11 +295,19 @@ class RuleCatalogue:
                 self.log.event("replace", f"{entry.spec.id} replaces {target}, which is not loaded", level="warning")
             for other in victims:
                 if RANK[other.origin] > RANK[entry.origin]:
-                    self.log.event("replace", f"{entry.spec.id} cannot replace {other.spec.id} from a higher place", level="warning")
+                    self.log.event(
+                        "replace",
+                        f"{entry.spec.id} cannot replace {other.spec.id} from a higher place",
+                        level="warning",
+                    )
                     continue
                 del chosen[other.spec.id]
                 entry.replaced.append(other.spec.id)
-                self.log.event("replace", f"{entry.file} replaces {other.spec.id} ({other.file})", source=entry.spec.provenance.source_id)
+                self.log.event(
+                    "replace",
+                    f"{entry.file} replaces {other.spec.id} ({other.file})",
+                    source=entry.spec.provenance.source_id,
+                )
         return list(chosen.values())
 
     def _drop(self, spec: RuleSpec, reason: str, file: str, stage: Literal["parse", "compile"] = "parse") -> None:
@@ -314,7 +343,9 @@ class RuleCatalogue:
         for pattern in [*self.disabled, *self.overrides]:
             if pattern not in self.core_ids() and not matched[pattern]:
                 self.log.event("load", f"setting '{pattern}' matches no loaded rule", level="warning")
-        self.log.event("load", f"{sum(e.compiled is not None for e in self.entries)} rules can run", count=len(self.entries))
+        self.log.event(
+            "load", f"{sum(e.compiled is not None for e in self.entries)} rules can run", count=len(self.entries)
+        )
 
     def _off_by_list(self, spec: RuleSpec, matched: Counter[str]) -> str:
         """Why settings switch this rule off, or an empty string. ``sigma`` keeps its old meaning."""
@@ -322,7 +353,11 @@ class RuleCatalogue:
         reason = "switched off by [settings.triage]" if triage_off else ""
         for pattern in self.disabled:
             old_sigma = pattern.strip().lower() == "sigma"
-            if old_sigma and spec.provenance.format is RuleFormat.SIGMA and spec.provenance.source_id in (GVA_SOURCE, LOCAL_SOURCE):
+            if (
+                old_sigma
+                and spec.provenance.format is RuleFormat.SIGMA
+                and spec.provenance.source_id in (GVA_SOURCE, LOCAL_SOURCE)
+            ):
                 hit = True
             else:
                 hit = spec.matches(pattern)
@@ -353,7 +388,10 @@ class RuleCatalogue:
 
     @classmethod
     def core_ids(cls) -> set[str]:
-        """Ids of the rules that run as Python detectors; their settings are read by ``core_enabled``/``core_options``."""
+        """Ids of the rules that run as Python detectors.
+
+        Their settings are read by ``core_enabled`` and ``core_options``.
+        """
         return set(CORE_RULES) | set(cls.CORE_EXTRA)
 
     # -- reading ---------------------------------------------------------------------------
@@ -402,7 +440,9 @@ class RuleCatalogue:
             rows.append(self._core_row(rule_id, title, level, {}, "*/*/*"))
         return rows
 
-    def _core_row(self, rule_id: str, title: str, level: Severity, defaults: dict[str, Any], logsource: str) -> dict[str, Any]:
+    def _core_row(
+        self, rule_id: str, title: str, level: Severity, defaults: dict[str, Any], logsource: str
+    ) -> dict[str, Any]:
         from gva.ingest.triage import core_enabled
 
         given = {k: v for k, v in self.overrides.get(rule_id, {}).items() if k in defaults}

@@ -34,14 +34,14 @@ from tests.rules.sources_fakes import (
 )
 
 INDEX_URL = "https://raw.githubusercontent.com/morpheuslord/GPT_Vuln-analyzer/main/rules/sources.toml"
-REMOTE_LIST = """
+REMOTE_LIST = f"""
 version = 1
 
 [[sources]]
 id = "remote-one"
 name = "Remote one"
 repo = "https://github.com/acme/remote-one"
-ref = "{ref}"
+ref = "{COMMIT_A}"
 license = "MIT"
 license_url = "https://example.org/l"
 credit = "Acme"
@@ -51,7 +51,7 @@ enabled_by_default = true
 [[sources.folders]]
 path = "rules"
 format = "native"
-""".format(ref=COMMIT_A)
+"""
 
 
 def bundled_with(source_id: str, **changes: str) -> str:
@@ -215,9 +215,7 @@ class TestIndex:
         )
         github.add(INDEX_URL, httpx.Response(200, text=text))
         index, _ = await manager.load_index()
-        found, shipped = (
-            next(e for e in idx.sources if e.id == "sigmahq") for idx in (index, SourceIndex.bundled())
-        )
+        found, shipped = (next(e for e in idx.sources if e.id == "sigmahq") for idx in (index, SourceIndex.bundled()))
         assert (found.repo, found.license, found.credit) == (shipped.repo, shipped.license, shipped.credit)
         fields = {w.get("field") for w in manager.log.tail(50, kind="index", level="warning")}
         assert {"repo", "license", "credit"} <= fields

@@ -83,8 +83,12 @@ class NativeLoader(RuleLoader):
             data["level"] = Severity.parse(data["level"])
         local_id = local_id.strip()
         return RuleSpec.model_validate(
-            {**data, "id": RuleSpec.full_id(provenance.source_id, local_id), "local_id": local_id,
-             "provenance": provenance}
+            {
+                **data,
+                "id": RuleSpec.full_id(provenance.source_id, local_id),
+                "local_id": local_id,
+                "provenance": provenance,
+            }
         )
 
     @staticmethod

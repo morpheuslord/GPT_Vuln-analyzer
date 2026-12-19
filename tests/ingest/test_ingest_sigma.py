@@ -146,7 +146,6 @@ MODIFIER_RECORDS = [
 ]
 
 
-
 MODIFIER_CASES = [
     ("    s:\n        eventName|contains: bucket\n    condition: s\n", {0}),
     ("    s:\n        eventName|startswith: get\n    condition: s\n", {1}),

@@ -79,7 +79,7 @@ REMOTE_MAY_CHANGE = frozenset({"ref", "folders"})
 LOGGED_REJECTS = 200
 
 
-class ArchiveRefused(IntelUnavailable):  # noqa: N818 - it names an outcome, not a failure
+class ArchiveRefused(IntelUnavailable):
     """The archive broke a safety rule, so nothing from it is installed."""
 
 
@@ -405,9 +405,7 @@ class SourceFetcher(FeedLoader):
     def parse(self, payload: bytes) -> Rows:
         raise IntelUnavailable("rules: this loader unpacks archives, it does not parse feeds")
 
-    async def download(
-        self, url: str, *, max_bytes: int, headers: dict[str, str] | None = None, **info: Any
-    ) -> bytes:
+    async def download(self, url: str, *, max_bytes: int, headers: dict[str, str] | None = None, **info: Any) -> bytes:
         """One logged download: the log gets the url, size, sha256 and time, or the reason it was refused."""
         started = time.monotonic()
         try:
@@ -499,8 +497,9 @@ class SourceFetcher(FeedLoader):
         The archive is read as a stream and never trusted: a path that is absolute, climbs out with
         ``..`` refuses the whole archive; so does a backslash or control character in a name inside the
         kept folders (names elsewhere in the repository are never written, so they are just skipped), a
-        link or device inside the kept folders, too many files, too many bytes, or an expansion past the stream cap. A single
-        file over the size limit is skipped and listed. Returns the number of files kept and the skips.
+        link or device inside the kept folders, too many files, too many bytes, or an expansion past
+        the stream cap. A single file over the size limit is skipped and listed.
+        Returns the number of files kept and the skips.
         """
         started = time.monotonic()
         limits = self.limits

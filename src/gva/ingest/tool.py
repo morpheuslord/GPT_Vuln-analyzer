@@ -812,7 +812,8 @@ class IngestTool(Tool[IngestInput]):
                 settings.rules.query_timeout_s,
             )
             first_seen_on = core_enabled("GVA-ING-003", off, given)
-            # The rule engine reports one line per source; the stateful first-seen check runs last, against the baseline.
+            # The rule engine reports one line per source; the stateful first-seen check runs last,
+            # against the baseline.
             total = len(detectors) + len(engine.stats) + 1
             async with run.ctx.progress.task("detections", total, "detectors") as counter:
                 for detector in detectors:
@@ -833,7 +834,9 @@ class IngestTool(Tool[IngestInput]):
                         run.obs.detectors.append(
                             DetectorRun(name=name, hits=stats.hits, records=stats.records, note=stats.note())
                         )
-                        await counter.advance(item=f"{name} ({stats.applicable} applicable)", message=f"{len(hits)} hits so far")
+                        await counter.advance(
+                            item=f"{name} ({stats.applicable} applicable)", message=f"{len(hits)} hits so far"
+                        )
                 records, note = inputs["first seen"]
                 first = DetectorRun(name="first seen", records=records, note=note)
                 baseline_path = run.ingest_dir / "baseline.duckdb"
@@ -890,7 +893,11 @@ class IngestTool(Tool[IngestInput]):
             "count(*) FILTER (WHERE operation IS NOT NULL) AS operations, "
             "count(*) FILTER (WHERE principal IS NOT NULL OR region IS NOT NULL) AS identities FROM events"
         )[0]
-        errors, operations, identities = int(row["errors"] or 0), int(row["operations"] or 0), int(row["identities"] or 0)
+        errors, operations, identities = (
+            int(row["errors"] or 0),
+            int(row["operations"] or 0),
+            int(row["identities"] or 0),
+        )
         return {
             "error bursts": (errors, f"{errors:,} records with a principal and an error code"),
             "logging gaps": (operations, f"{operations:,} records name an API call"),

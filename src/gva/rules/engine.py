@@ -159,7 +159,8 @@ class RuleEngine(Detector):
     def _run_rule(self, store: EventStore, entry: CatalogueEntry) -> list[DetectorHit]:
         import duckdb
 
-        assert entry.compiled is not None
+        if entry.compiled is None:
+            return []  # a skipped rule has nothing to run
         spec, stats = entry.spec, self._stats(entry.spec)
         began = time.monotonic()
         try:
@@ -225,7 +226,8 @@ class RuleEngine(Detector):
 
     def _correlation_hits(self, spec: RuleSpec, rows: list[dict[str, Any]]) -> list[DetectorHit]:
         """One hit per group that reached a band; its severity is the band's, raised by any escalation."""
-        assert spec.correlation is not None
+        if spec.correlation is None:
+            return []
         hits = []
         for row in rows:
             band = Severity.parse(row["severity"]) if row.get("severity") else spec.level
