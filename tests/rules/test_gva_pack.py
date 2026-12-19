@@ -88,6 +88,7 @@ def to_spec(path: Path) -> RuleSpec:
     data = read(path)
     data.pop("gva")
     data["local_id"] = data["id"]
+    data["level"] = Severity.parse(data["level"])
     provenance = Provenance(
         source_id="gva", source_name="GVA rule pack", license="MIT", credit="GVA",
         path=path.relative_to(PACK).as_posix(), format=RuleFormat.NATIVE,
@@ -233,8 +234,10 @@ def test_regexes_compile_and_catch_their_examples(specs: dict[str, RuleSpec]) ->
     app = specs["GVA-ING-061"].detection
     for name, block in app.items():
         if name != "condition":
-            assert len(block["message|re"]) < 1000
-            re.compile(block["message|re"])
+            patterns = block["message|re"]
+            for pattern in patterns if isinstance(patterns, list) else [patterns]:
+                assert len(pattern) < 1000
+                re.compile(pattern)
     assert re.search(app["log_cleared"]["message|re"], 'EventID": 1102')
     assert re.search(app["privilege"]["message|re"], "sudo: user NOT in sudoers")
     assert not re.search(app["sql_error"]["message|re"], "all is well")

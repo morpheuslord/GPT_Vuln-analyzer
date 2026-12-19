@@ -142,8 +142,11 @@ def test_value_count_ignores_records_without_the_field(rig) -> None:  # type: ig
 
 
 def test_value_sum_adds_values_inside_the_window_only(rig) -> None:  # type: ignore[no-untyped-def]
-    records = [flow(0, 0, "10.0.0.1", "8.8.8.8", 443, "ACCEPT", 600), flow(1, 10, "10.0.0.1", "8.8.8.8", 443, "ACCEPT", 600),
-               flow(2, 5000, "10.0.0.1", "8.8.8.8", 443, "ACCEPT", 900)]  # fmt: skip
+    records = [
+        flow(0, 0, "10.0.0.1", "8.8.8.8", 443, "ACCEPT", 600),
+        flow(1, 10, "10.0.0.1", "8.8.8.8", 443, "ACCEPT", 600),
+        flow(2, 5000, "10.0.0.1", "8.8.8.8", 443, "ACCEPT", 900),
+    ]  # fmt: skip
     r = rig(records)
     rule = spec({"s": {"src_is_private": True, "dst_is_public": True, "bytes|gte": 1}, "condition": "s"}, NETWORK,
                 correlation=Correlation(type=CorrelationType.VALUE_SUM, group_by=["src", "dst"], field="bytes",
@@ -156,9 +159,15 @@ def test_value_sum_adds_values_inside_the_window_only(rig) -> None:  # type: ign
 
 
 def sequence_rule(steps: list[str], timespan_s: int = 3600, **changes: Any) -> Any:
-    return spec({"failed": {"outcome": "failure"}, "signed_in": {"outcome": "success"}, "condition": "failed or signed_in"},
-                AUTH, correlation=Correlation(type=CorrelationType.TEMPORAL, group_by=["ip"], timespan_s=timespan_s,
-                                              sequence=steps, bands={"high": 1}), **changes)  # fmt: skip
+    detection = {
+        "failed": {"outcome": "failure"},
+        "signed_in": {"outcome": "success"},
+        "condition": "failed or signed_in",
+    }
+    correlation = Correlation(
+        type=CorrelationType.TEMPORAL, group_by=["ip"], timespan_s=timespan_s, sequence=steps, bands={"high": 1}
+    )
+    return spec(detection, AUTH, correlation=correlation, **changes)
 
 
 FAIL_FAIL_FAIL_OK = ["failed", "failed", "failed", "signed_in"]
@@ -214,11 +223,16 @@ def test_escalation_applies_when_any_record_in_the_peak_window_matches(rig) -> N
 
 def test_temporal_escalation(rig) -> None:  # type: ignore[no-untyped-def]
     r = rig([login(0, 0, False, user="root"), login(1, 10, True, user="root")])
-    rule = spec({"failed": {"outcome": "failure"}, "ok": {"outcome": "success"}, "root": {"outcome": "success", "user": "root"},
-                 "condition": "failed or ok"}, AUTH,
-                correlation=Correlation(type=CorrelationType.TEMPORAL, group_by=["ip"], timespan_s=60, sequence=["failed", "ok"],
-                                        bands={"medium": 1}),
-                escalations=[Escalation(selection="root", level="critical")])  # fmt: skip
+    detection = {
+        "failed": {"outcome": "failure"},
+        "ok": {"outcome": "success"},
+        "root": {"outcome": "success", "user": "root"},
+        "condition": "failed or ok",
+    }
+    correlation = Correlation(
+        type=CorrelationType.TEMPORAL, group_by=["ip"], timespan_s=60, sequence=["failed", "ok"], bands={"medium": 1}
+    )
+    rule = spec(detection, AUTH, correlation=correlation, escalations=[Escalation(selection="root", level="critical")])
     row = r.run(rule)[0]
     assert (row["severity"], row["escalated_level"]) == ("medium", "critical")
 

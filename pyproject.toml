@@ -34,7 +34,7 @@ pcap = ["scapy>=2.6"]
 aws = ["boto3>=1.35"]
 gcp = ["google-cloud-storage>=2.18", "google-auth>=2.35"]
 azure = ["azure-storage-blob>=12.23", "azure-identity>=1.19"]
-ingest = ["duckdb>=1.1", "pysigma>=0.11"]
+ingest = ["duckdb>=1.1", "numpy>=1.26", "pysigma>=0.11"]
 tui = ["textual>=1.0"]
 web = ["fastapi>=0.115", "uvicorn[standard]>=0.32", "sse-starlette>=2.1"]
 all = [
@@ -45,6 +45,7 @@ all = [
     "azure-storage-blob>=12.23",
     "azure-identity>=1.19",
     "duckdb>=1.1",
+    "numpy>=1.26",
     "pysigma>=0.11",
     "textual>=1.0",
     "fastapi>=0.115",
