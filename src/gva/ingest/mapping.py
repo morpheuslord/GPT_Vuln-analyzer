@@ -679,8 +679,10 @@ class YamlGuard:
         """Raise ``ConfigError`` naming ``where`` when ``text`` is too big or uses aliases."""
         if len(text) > cls.MAX_BYTES:
             raise ConfigError(f"{where}: YAML larger than {cls.MAX_BYTES} bytes")
+        # libyaml when present: the pure Python parser takes minutes to reject a long run of "[".
+        loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
         try:
-            for count, event in enumerate(yaml.parse(text, Loader=yaml.SafeLoader)):
+            for count, event in enumerate(yaml.parse(text, Loader=loader)):
                 if isinstance(event, yaml.AliasEvent) or getattr(event, "anchor", None):
                     raise ConfigError(f"{where}: YAML anchors and aliases are not allowed")
                 if count > cls.MAX_EVENTS:

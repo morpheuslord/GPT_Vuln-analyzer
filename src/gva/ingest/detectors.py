@@ -170,7 +170,8 @@ def _build_backend_class() -> type:
             return self.literal("".join(out))
 
         def _match(self, target: str, value: Any, function: str) -> str:
-            return f"COALESCE({function}({target}, {self.like_pattern(value)}, '\\'), FALSE)"
+            # A numeric column (a port) must be text before it can be matched against a pattern.
+            return f"COALESCE({function}(CAST({target} AS VARCHAR), {self.like_pattern(value)}, '\\'), FALSE)"
 
         # Field conditions ----------------------------------------------------------
 
@@ -209,7 +210,7 @@ def _build_backend_class() -> type:
 
         def convert_condition_field_eq_val_re(self, cond: Any, state: Any) -> str:
             field = self.escape_and_quote_field(cond.field)
-            return f"COALESCE(regexp_matches({field}, {self._regex(cond.value)}), FALSE)"
+            return f"COALESCE(regexp_matches(CAST({field} AS VARCHAR), {self._regex(cond.value)}), FALSE)"
 
         def convert_condition_field_eq_val_cidr(self, cond: Any, state: Any) -> str:
             if not isinstance(cond.value, SigmaCIDRExpression):

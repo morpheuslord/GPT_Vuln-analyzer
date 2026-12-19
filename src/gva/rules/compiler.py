@@ -18,6 +18,7 @@ level whose selection matched any record of the hit, or NULL.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import Any, Literal
 
@@ -26,7 +27,16 @@ from pydantic import BaseModel
 from gva.core.evidence import Severity
 from gva.ingest.detectors import backend_class
 from gva.ingest.store import EventStore
-from gva.rules.fields import RELATIONS, UDFS, FieldCatalog, LogSourceEntry
+from gva.rules.fields import (
+    ALL_COLUMNS,
+    EVENT_COLUMNS,
+    FAMILY_COLUMNS,
+    RELATIONS,
+    UDFS,
+    VIRTUAL_FIELDS,
+    FieldCatalog,
+    LogSourceEntry,
+)
 from gva.rules.model import CorrelationType, RuleSkipped, RuleSpec
 
 __all__ = ["CompiledRule", "RuleCompiler"]
@@ -58,7 +68,19 @@ class _Plan:
         self.backend.field_resolver = self.field
 
     def field(self, name: str) -> str:
-        return self.catalog.sql(self.fieldmap, name, self.unmapped)
+        ref = self.catalog.reference(self.fieldmap, name, self.unmapped)
+        # A column only exists in the relation the rule reads (a DNS query is no column of a network flow);
+        # a virtual field is checked through the columns its SQL reads.
+        available = FAMILY_COLUMNS.get(self.entry.family or "", EVENT_COLUMNS)
+        if ref.kind == "col":
+            needed = {ref.path}
+        elif ref.kind == "virtual":
+            needed = set(re.findall(r"[a-z_]+", re.sub(r"'[^']*'", "", VIRTUAL_FIELDS[ref.path].sql))) & ALL_COLUMNS
+        else:
+            needed = set()
+        if missing := sorted(needed - set(available)):
+            raise RuleSkipped("compile", f"field {name[:60]} needs {missing[0]}, which this log source does not have")
+        return ref.sql()
 
     @property
     def literal(self) -> Callable[[str], str]:

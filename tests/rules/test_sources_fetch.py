@@ -131,7 +131,8 @@ class TestHttpIsNeverUsed:
         github.add(archive_url(COMMIT_A), httpx.Response(302, headers={"location": target}))
         report = await manager.update(["demo"])
         assert not report.results[0].ok and "non-https" in report.results[0].message
-        assert len(github.requests) == 1
+        # The source list is asked for first (and falls back to the bundled one); the archive only once.
+        assert [r.url.host for r in github.requests].count("codeload.github.com") == 1
         assert not sources_dir(manager).exists() and manager.installed() == []
 
     async def test_redirect_to_another_host_is_refused(self, manager: SourceManager, github: FakeGitHub) -> None:

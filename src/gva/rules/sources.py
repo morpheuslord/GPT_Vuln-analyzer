@@ -507,10 +507,12 @@ class SourceFetcher(FeedLoader):
         kept_bytes = 0
         rejected: list[SkipReason] = []
         folded: dict[str, str] = {}
+        seen_members = 0
         try:
             raw = gzip.GzipFile(fileobj=io.BytesIO(archive))
             with tarfile.open(fileobj=_CappedReader(raw, limits.stream_bytes), mode="r|") as tar:
                 for member in tar:
+                    seen_members += 1
                     parts = self._safe_parts(member.name)
                     repo_path = "/".join(parts[1:])
                     if not self._is_kept(entry, parts):
@@ -539,6 +541,8 @@ class SourceFetcher(FeedLoader):
                     if kept_bytes > limits.extracted_bytes:
                         raise ArchiveRefused(f"more than {size_text(limits.extracted_bytes)} to extract")
                     self._write(tar, member, dest, repo_path)
+            if not seen_members:  # a real GitHub archive always holds at least its top folder
+                raise tarfile.ReadError("archive has no members")
         except ArchiveRefused as exc:
             self.log.event("extract", f"{entry.id}: archive refused: {exc}", level="error", source=entry.id)
             raise
