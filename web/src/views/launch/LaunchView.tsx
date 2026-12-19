@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 
 import type { LLMMode } from "@/api/contract";
@@ -162,6 +162,16 @@ export function LaunchView() {
 
   const update = (changes: Partial<LaunchValues>) => setPatch((previous) => ({ ...previous, ...changes }));
 
+  // Focus moves only once React has drawn the result of a submit, so the field or message it lands
+  // on exists and its error text is read out with it. Both change only when the form is submitted.
+  useEffect(() => {
+    const first = errors[0];
+    if (first) document.getElementById(controlId(first.field))?.focus();
+  }, [errors]);
+  useEffect(() => {
+    if (serverError) serverErrorRef.current?.focus();
+  }, [serverError]);
+
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
@@ -172,8 +182,6 @@ export function LaunchView() {
     setErrors(problems);
     if (problems.length) {
       announce(problems.length === 1 ? "One field needs fixing." : `${problems.length} fields need fixing.`, "assertive");
-      // Wait for the error text to render so the field is announced together with it.
-      window.setTimeout(() => document.getElementById(controlId(problems[0]!.field))?.focus(), 0);
       return;
     }
     const sent = form;
@@ -190,7 +198,6 @@ export function LaunchView() {
       navigate(`/runs/${encodeURIComponent(accepted.run_id)}`);
     } catch (error) {
       setServerError(error instanceof Error ? error : new Error(String(error)));
-      window.setTimeout(() => serverErrorRef.current?.focus(), 0);
     } finally {
       setSubmitting(false);
     }

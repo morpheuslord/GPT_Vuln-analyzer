@@ -42,7 +42,7 @@ A source is stale when it is older than `intel_max_age_days` (setting `GVA_INTEL
 | `cwe` | `https://cwe.mitre.org/data/xml/cwec_latest.xml.zip` | CWE names |
 | `capec` | `https://capec.mitre.org/data/xml/capec_latest.xml` | CAPEC patterns and their CWE links |
 | `attack` | `https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack.json` | ATT&CK Enterprise techniques |
-| `ctid` | `https://raw.githubusercontent.com/center-for-threat-informed-defense/mappings-explorer/main/mappings/nvd/attack-16.1/nvd-json/nvd-attack-16.1-mappings.json` | CTID CVE to ATT&CK mappings |
+| `ctid` | `https://raw.githubusercontent.com/center-for-threat-informed-defense/mappings-explorer/c533ebed8f31549b1016c8f7de55e3051b70c7f5/mappings/kev/attack-16.1/kev-07.28.2025/enterprise/kev-07.28.2025_attack-16.1-enterprise.json` | CTID CVE to ATT&CK mappings for the CVEs in CISA KEV, pinned to one upstream commit |
 | `exploitdb` | `https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv` | Public exploit references (ids only, never exploit code) |
 | `osv` | `https://osv-vulnerabilities.storage.googleapis.com/<ecosystem>/all.zip` | Fixed versions for PyPI, npm, Go, Maven, crates.io, RubyGems, NuGet and Packagist |
 | `rules` | `https://github.com/<owner>/<repo>` (the list is `rules/sources.toml`) | Detection rules for `gva ingest` (SigmaHQ, OWASP CRS and others), pinned by commit |

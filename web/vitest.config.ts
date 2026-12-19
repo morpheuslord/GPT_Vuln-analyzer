@@ -15,5 +15,7 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
     css: false,
     restoreMocks: true,
+    // Room for a few 5 s waits (see src/test/setup.ts) before vitest calls the test hung.
+    testTimeout: 20000,
   },
 });

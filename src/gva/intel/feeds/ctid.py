@@ -14,9 +14,12 @@ from gva.intel.feeds.kev import CVE_RE
 class CtidLoader(FeedLoader):
     source: ClassVar[FeedSource] = FeedSource(
         name="ctid",
+        # CTID's CVE to ATT&CK mappings (the CVEs in CISA KEV), pinned to one upstream commit:
+        # the project reorganises its folders, and a moving branch path broke once already.
         url=(
             "https://raw.githubusercontent.com/center-for-threat-informed-defense/mappings-explorer/"
-            "main/mappings/nvd/attack-16.1/nvd-json/nvd-attack-16.1-mappings.json"
+            "c533ebed8f31549b1016c8f7de55e3051b70c7f5/"
+            "mappings/kev/attack-16.1/kev-07.28.2025/enterprise/kev-07.28.2025_attack-16.1-enterprise.json"
         ),
         max_bytes=50_000_000,
         max_expanded_bytes=50_000_000,
