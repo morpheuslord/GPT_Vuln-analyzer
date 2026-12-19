@@ -7,13 +7,13 @@ and a hostile value never breaks out of its SQL literal.
 
 from __future__ import annotations
 
-import io
+import importlib.util
 import tempfile
-import zipfile
 from pathlib import Path
 from typing import get_args
 from urllib.parse import urlparse
 
+import httpx
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -27,7 +27,16 @@ from gva.rules.compiler import RuleCompiler
 from gva.rules.fields import FieldCatalog
 from gva.rules.loaders.base import LoaderRegistry
 from gva.rules.model import LoadResult, LogSource, Provenance, RuleFormat, RuleSkipped, RuleSpec, Stage
-from gva.rules.sources import RuleSourceEntry, SourceFetcher, SourceFolder, SourceIndex
+from gva.rules.sources import COMMIT_SHA, ArchiveRefused, RuleSourceEntry, SourceFetcher, SourceFolder, SourceIndex
+
+# The hostile inputs and the SQL literal check live in fuzz/hostile.py so the fuzz harnesses and these tests share them.
+_spec = importlib.util.spec_from_file_location("gva_fuzz_hostile", Path(__file__).parents[2] / "fuzz" / "hostile.py")
+assert _spec is not None and _spec.loader is not None
+hostile = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(hostile)
+HOSTILE_NAMES = hostile.HOSTILE_NAMES
+HOSTILE_VALUES = hostile.HOSTILE_VALUES
+has_stray_semicolon = hostile.has_stray_semicolon
 
 PROPS = settings(max_examples=200, deadline=None)
 REGISTRY = LoaderRegistry()
@@ -64,18 +73,6 @@ format = "sigma"
 """
 MODIFIERS = ["", "|contains", "|startswith", "|endswith", "|re", "|all"]
 FIELDS = ["src", "path", "ua", "message", "user"]
-# Values that try to break out of a literal or hide one: quote doubling, a statement break, NUL, a long regex.
-HOSTILE_VALUES = ["'; DROP TABLE events; --", "a'b", "\x00", "%_\\", "'''", "x" * 5000, "(" * 200]
-HOSTILE_NAMES = [
-    "rules/ok.yml",
-    "../escape.yml",
-    "rules/../../escape.yml",
-    "/escape.yml",
-    "rules\\escape.yml",
-    "rules/" + "a" * 300 + ".yml",
-    "other/skipped.yml",
-    "rules/",
-]
 HTTP_SCHEME_FLAGS = st.lists(st.booleans(), min_size=4, max_size=4)
 HTTPS_SCHEME_FLAGS = st.lists(st.booleans(), min_size=5, max_size=5)
 
@@ -83,26 +80,6 @@ HTTPS_SCHEME_FLAGS = st.lists(st.booleans(), min_size=5, max_size=5)
 def with_casing(scheme: str, flags: list[bool]) -> str:
     """``scheme`` with each letter upper-cased where the matching flag is set."""
     return "".join(char.upper() if flag else char for char, flag in zip(scheme, flags, strict=True))
-
-
-def has_stray_semicolon(sql: str) -> bool:
-    """True when a ``;`` sits outside a quoted literal or identifier, or a quote is left open."""
-    quote = ""
-    index = 0
-    while index < len(sql):
-        char = sql[index]
-        if quote:
-            if char == quote:
-                if sql[index + 1 : index + 2] == quote:
-                    index += 2
-                    continue
-                quote = ""
-        elif char in "'\"":
-            quote = char
-        elif char == ";":
-            return True
-        index += 1
-    return quote != ""
 
 
 def rule_spec(detection: dict[str, object], logsource: LogSource | None = None) -> RuleSpec:
@@ -115,14 +92,6 @@ def rule_spec(detection: dict[str, object], logsource: LogSource | None = None) 
         detection=detection,
         provenance=PROVENANCE,
     )
-
-
-def zip_of(names: list[str]) -> bytes:
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
-        for name in names:
-            archive.writestr(zipfile.ZipInfo(name.replace("\x00", "") or "x"), b"title: fuzz\n")
-    return buffer.getvalue()
 
 
 # -- rule loaders ---------------------------------------------------------------------------
@@ -174,7 +143,10 @@ def test_index_parse_returns_index_or_config_error(text: str) -> None:
         index = SourceIndex.parse(text, "fuzz-sources.toml")
     except ConfigError:
         return
-    assert all(urlparse(entry.repo).scheme == "https" for entry in index.sources)
+    for entry in index.sources:
+        assert urlparse(entry.repo).scheme == "https" and entry.repo.startswith("https://github.com/")
+        assert COMMIT_SHA.fullmatch(entry.ref)
+        assert all(".." not in folder.path.split("/") and not folder.path.startswith("/") for folder in entry.folders)
 
 
 def test_index_parses_the_valid_template() -> None:
@@ -208,32 +180,69 @@ def test_https_scheme_variants_accepted(flags: list[bool]) -> None:
 # -- archive extraction ---------------------------------------------------------------------
 
 
-@PROPS
-@given(names=st.lists(st.one_of(st.sampled_from(HOSTILE_NAMES), st.text(max_size=120)), max_size=8))
-def test_extract_never_writes_outside_destination(names: list[str]) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        dest = root / "dest"
-        fetcher = SourceFetcher(RulesLog(root / "rules.log"))
-        try:
-            fetcher.extract(zip_of(names), ENTRY, dest)
-        except ConfigError:
-            pass
-        assert not (root / "escape.yml").exists()
-        assert not (root / "skipped.yml").exists()
-        if dest.exists():
-            for written in dest.rglob("*"):
-                assert written.resolve().is_relative_to(dest.resolve())
+def fetcher_in(root: Path) -> SourceFetcher:
+    return SourceFetcher(httpx.AsyncClient(), RulesLog(root / "rules.log"), root / "rules")
 
 
-@pytest.mark.parametrize("names", [[], ["rules/ok.yml"], HOSTILE_NAMES], ids=["empty", "good", "hostile"])
-def test_extract_keeps_structure_for_plain_and_hostile_archives(tmp_path: Path, names: list[str]) -> None:
-    fetcher = SourceFetcher(RulesLog(tmp_path / "rules.log"))
+def extract_hostile(root: Path, archive: bytes) -> None:
+    """Extract into ``root/dest``; a refusal is the documented outcome, anything written outside is not."""
+    dest = root / "dest"
     try:
-        fetcher.extract(zip_of(names), ENTRY, tmp_path / "dest")
-    except ConfigError:
+        fetcher_in(root).extract(archive, ENTRY, dest)
+    except ArchiveRefused:
         pass
-    assert not (tmp_path / "escape.yml").exists()
+    assert not (root / "escape.yml").exists()
+    assert not (root / "skipped.yml").exists()
+    if dest.exists():
+        for written in dest.rglob("*"):
+            assert written.resolve().is_relative_to(dest.resolve())
+
+
+MEMBER = st.tuples(
+    st.one_of(st.sampled_from(HOSTILE_NAMES), st.text(max_size=120)).map(lambda name: name.replace("\x00", "") or "x"),
+    st.sampled_from(hostile.KINDS),
+    st.binary(max_size=200),
+)
+
+
+@PROPS
+@given(members=st.lists(MEMBER, max_size=8), prefixed=st.booleans())
+def test_extract_never_writes_outside_destination(members: list[tuple[str, str, bytes]], prefixed: bool) -> None:
+    if prefixed:
+        members = [(f"{hostile.PREFIX}/{name}", kind, body) for name, kind, body in members]
+    with tempfile.TemporaryDirectory() as tmp:
+        extract_hostile(Path(tmp), hostile.tar_gz(members))
+
+
+@pytest.mark.parametrize("name", HOSTILE_NAMES)
+@pytest.mark.parametrize("kind", hostile.KINDS)
+def test_extract_handles_each_hostile_name_and_member_kind(tmp_path: Path, name: str, kind: str) -> None:
+    extract_hostile(tmp_path, hostile.tar_gz([(f"{hostile.PREFIX}/{name}", kind, b"title: fuzz\n")]))
+
+
+@pytest.mark.parametrize("name", ["rules/\x9b2J.yml", "rules/\x7f.yml", "rules/a\\b.yml"])
+def test_extract_refuses_odd_characters_in_a_kept_folder(tmp_path: Path, name: str) -> None:
+    archive = hostile.tar_gz([(f"{hostile.PREFIX}/{name}", "file", b"title: x\n")])
+    with pytest.raises(ArchiveRefused, match="unsafe path"):
+        fetcher_in(tmp_path).extract(archive, ENTRY, tmp_path / "dest")
+
+
+def test_extract_refuses_links_devices_and_a_lying_size(tmp_path: Path) -> None:
+    for kind in ("symlink", "hardlink", "chardev", "fifo"):
+        with pytest.raises(ArchiveRefused):
+            fetcher_in(tmp_path).extract(
+                hostile.tar_gz([(f"{hostile.PREFIX}/rules/x.yml", kind, b"")]), ENTRY, tmp_path / kind
+            )
+    lying = hostile.tar_gz([(f"{hostile.PREFIX}/rules/x.yml", "file", b"short")], declared_size=1 << 40)
+    with pytest.raises(ArchiveRefused):
+        fetcher_in(tmp_path).extract(lying, ENTRY, tmp_path / "lying")
+
+
+@PROPS
+@given(junk=st.binary(max_size=2000))
+def test_extract_survives_random_bytes(junk: bytes) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        extract_hostile(Path(tmp), junk)
 
 
 # -- rule compiler --------------------------------------------------------------------------

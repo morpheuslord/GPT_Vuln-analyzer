@@ -10,6 +10,8 @@ import tempfile
 from pathlib import Path
 
 import atheris
+from hostile import HOSTILE_VALUES as HOSTILE
+from hostile import has_stray_semicolon
 
 with atheris.instrument_imports():
     import duckdb
@@ -39,28 +41,6 @@ LOGSOURCES = [
     LogSource(product="gva", category="dns"),
     LogSource(product="gva", category="app"),
 ]
-# Values that try to break out of a literal or hide one: quote doubling, a statement break, NUL and a long regex.
-HOSTILE = ["'; DROP TABLE events; --", "a'b", "\x00", "%_\\", "'" * 3, "x" * 5000, "(" * 200]
-
-
-def has_stray_semicolon(sql: str) -> bool:
-    """True when a ``;`` sits outside a quoted literal or identifier, or a quote is left open."""
-    quote = ""
-    index = 0
-    while index < len(sql):
-        char = sql[index]
-        if quote:
-            if char == quote:
-                if sql[index + 1 : index + 2] == quote:  # a doubled quote is an escaped quote
-                    index += 2
-                    continue
-                quote = ""
-        elif char in "'\"":
-            quote = char
-        elif char == ";":
-            return True
-        index += 1
-    return quote != ""
 
 
 def TestOneInput(data: bytes) -> None:

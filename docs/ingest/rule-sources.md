@@ -21,10 +21,16 @@ ships inside the package as an offline fallback. `gva rules update` downloads th
 copy from `sources_url` (`[settings.rules]`), validates it and logs the result. If it cannot be
 reached, GVA uses the bundled copy and says so.
 
+Installs live under `<data>/rules/sources/<id>/<commit>/`. Every `ref` must be a full 40-character
+commit sha, for sources you add as well. The remote list may only move the `ref` and `folders` of a
+source the bundled list already has; repository, licence, credit and whether a source is on by default
+always come from the bundled copy, and each attempt to change them is logged. A source only the remote
+list offers is shown but stays off until you run `gva rules source enable <id>`.
+
 An entry looks like this:
 
 ```toml
-[[source]]
+[[sources]]
 id = "sigmahq"
 name = "SigmaHQ"
 repo = "https://github.com/SigmaHQ/sigma"
@@ -35,7 +41,7 @@ credit = "SigmaHQ and contributors"
 homepage = "https://sigmahq.io"
 enabled_by_default = true
 
-  [[source.folder]]
+  [[sources.folders]]
   path = "rules/cloud/aws"
   format = "sigma"
   fieldmap = "sigma"

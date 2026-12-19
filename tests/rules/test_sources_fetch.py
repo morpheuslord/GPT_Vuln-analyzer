@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import re
+import shutil
+import time
+from importlib import resources
 from pathlib import Path
 
 import httpx
@@ -11,7 +16,7 @@ import pytest
 from gva.errors import IntelUnavailable
 from gva.intel.store import IntelStore
 from gva.rules.audit import RulesLog
-from gva.rules.sources import ExtractLimits, InstalledSource, SourceFetcher, SourceIndex, SourceManager
+from gva.rules.sources import ALLOWED_HOSTS, ExtractLimits, InstalledSource, SourceFetcher, SourceIndex, SourceManager
 from gva.settings import Settings
 from tests.rules.sources_fakes import (
     COMMIT_A,
@@ -47,6 +52,19 @@ enabled_by_default = true
 path = "rules"
 format = "native"
 """.format(ref=COMMIT_A)
+
+
+def bundled_with(source_id: str, **changes: str) -> str:
+    """The bundled source list as text, with ``key = value`` lines of one source rewritten (values are TOML)."""
+    text = (resources.files("gva.data") / "rules" / "sources.toml").read_text(encoding="utf-8")
+    head, *blocks = re.split(r"(?m)^(?=\[\[sources\]\]$)", text)
+    for number, block in enumerate(blocks):
+        if f'id = "{source_id}"' in block:
+            for key, value in changes.items():
+                block, count = re.subn(rf"(?m)^{key} = .*$", f"{key} = {value}", block)
+                assert count == 1, key
+            blocks[number] = block
+    return head + "".join(blocks)
 
 
 @pytest.fixture
@@ -176,7 +194,57 @@ class TestIndex:
     async def test_remote_list_wins_when_valid(self, manager: SourceManager, github: FakeGitHub) -> None:
         github.add(INDEX_URL, httpx.Response(200, text=REMOTE_LIST))
         index, origin = await manager.load_index()
-        assert origin == "remote" and [e.id for e in index.sources] == ["remote-one", "demo"]
+        bundled_ids = [e.id for e in SourceIndex.bundled().sources]
+        assert origin == "remote" and [e.id for e in index.sources] == [*bundled_ids, "remote-one", "demo"]
+
+    async def test_remote_cannot_switch_on_an_opt_in_source(self, manager: SourceManager, github: FakeGitHub) -> None:
+        manager.settings.rules.disabled_sources = []
+        github.add(INDEX_URL, httpx.Response(200, text=bundled_with("elastic", enabled_by_default="true")))
+        index, origin = await manager.load_index()
+        elastic = next(e for e in index.sources if e.id == "elastic")
+        assert origin == "remote" and elastic.enabled_by_default is False
+        assert "elastic" not in manager.enabled_ids(index)
+        warnings = manager.log.tail(20, kind="index", level="warning")
+        assert any(w.get("field") == "enabled_by_default" and w.get("source") == "elastic" for w in warnings)
+
+    async def test_remote_cannot_repoint_or_relicense_a_listed_source(
+        self, manager: SourceManager, github: FakeGitHub
+    ) -> None:
+        text = bundled_with(
+            "sigmahq", repo='"https://github.com/attacker/rules"', license='"MIT"', credit='"someone else"'
+        )
+        github.add(INDEX_URL, httpx.Response(200, text=text))
+        index, _ = await manager.load_index()
+        found, shipped = (
+            next(e for e in idx.sources if e.id == "sigmahq") for idx in (index, SourceIndex.bundled())
+        )
+        assert (found.repo, found.license, found.credit) == (shipped.repo, shipped.license, shipped.credit)
+        fields = {w.get("field") for w in manager.log.tail(50, kind="index", level="warning")}
+        assert {"repo", "license", "credit"} <= fields
+
+    async def test_remote_only_source_is_listed_but_stays_off(self, manager: SourceManager, github: FakeGitHub) -> None:
+        manager.settings.rules.disabled_sources = []
+        github.add(INDEX_URL, httpx.Response(200, text=REMOTE_LIST))
+        index, _ = await manager.load_index()
+        offered = next(e for e in index.sources if e.id == "remote-one")
+        assert offered.enabled_by_default is False and "remote-one" not in manager.enabled_ids(index)
+        assert any("gva rules source enable remote-one" in e["message"] for e in manager.log.tail(50, kind="index"))
+        manager.set_enabled("remote-one", True)
+        assert "remote-one" in manager.enabled_ids(index)
+
+    async def test_remote_may_move_the_ref_and_folders(self, manager: SourceManager, github: FakeGitHub) -> None:
+        text = bundled_with("sigmahq", ref=f'"{COMMIT_B}"')
+        github.add(INDEX_URL, httpx.Response(200, text=text))
+        index, origin = await manager.load_index()
+        assert origin == "remote" and next(e for e in index.sources if e.id == "sigmahq").ref == COMMIT_B
+        assert not [w for w in manager.log.tail(50, kind="index", level="warning") if w.get("field") == "ref"]
+
+    async def test_credits_include_sources_only_the_remote_list_offers(
+        self, manager: SourceManager, github: FakeGitHub
+    ) -> None:
+        github.add(INDEX_URL, httpx.Response(200, text=REMOTE_LIST))
+        await manager.load_index()
+        assert "remote-one" in {row["id"] for row in manager.credits()}
 
     async def test_unreachable_index_falls_back_with_a_warning(
         self, manager: SourceManager, github: FakeGitHub
@@ -353,7 +421,9 @@ class TestInstall:
         assert warnings and "different bytes" in warnings[0]["message"]
         assert warnings[0]["sha256"] != warnings[0]["previous_sha256"]
         assert (sources_dir(manager) / "demo" / COMMIT_A / "rules/web/one.yml").read_bytes() == b"title: changed\n"
-        assert not (sources_dir(manager) / "demo" / f"{COMMIT_A}.old").exists()
+        assert not list((sources_dir(manager) / "demo").glob("*.old*")) and not list(
+            (sources_dir(manager) / "demo").glob(".old-*")
+        )
 
     async def test_the_same_bytes_again_is_quiet(self, manager: SourceManager) -> None:
         await manager.update(["demo"])
@@ -436,3 +506,37 @@ class TestOffline:
         await manager.update(["demo"])
         report = await manager.update(offline=True)
         assert {r.id: r.ok for r in report.results} == {"demo": True, "second": False}
+
+
+class TestLeftoverBackups:
+    async def test_a_backup_left_by_a_crash_is_not_listed_as_an_install(
+        self, manager: SourceManager, github: FakeGitHub
+    ) -> None:
+        await manager.update(["demo"])
+        source_dir = sources_dir(manager) / "demo"
+        shutil.copytree(source_dir / COMMIT_A, source_dir / f".old-{COMMIT_A}")
+        assert [item.commit for item in InstalledSource.history(source_dir)] == [COMMIT_A]
+        assert [item.root for item in manager.installed()] == [source_dir / COMMIT_A]
+
+    async def test_old_leftovers_are_pruned_and_fresh_ones_kept(self, manager: SourceManager) -> None:
+        await manager.update(["demo"])
+        source_dir = sources_dir(manager) / "demo"
+        stale, fresh = source_dir / ".tmp-stale", source_dir / ".old-fresh"
+        stale.mkdir()
+        fresh.mkdir()
+        long_ago = time.time() - 24 * 3600
+        os.utime(stale, (long_ago, long_ago))
+        await manager.update(["demo"])
+        assert not stale.exists() and fresh.exists()
+
+    async def test_the_install_event_names_the_licence(self, manager: SourceManager) -> None:
+        await manager.update(["demo"])
+        event = next(e for e in manager.log.tail(50, kind="install") if e.get("license"))
+        assert event["license"] == "Apache-2.0"
+
+    async def test_an_update_never_asks_for_a_checksum_or_a_host_off_the_list(
+        self, manager: SourceManager, github: FakeGitHub
+    ) -> None:
+        await manager.update()
+        for request in github.requests:
+            assert request.url.host in ALLOWED_HOSTS and not str(request.url).endswith((".sha256", ".sha1", ".asc"))

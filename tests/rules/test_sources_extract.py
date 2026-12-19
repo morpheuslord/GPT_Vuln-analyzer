@@ -30,7 +30,9 @@ def dest(tmp_path: Path) -> Path:
 
 
 def fetcher(log: RulesLog, tmp_path: Path, **limits: int) -> SourceFetcher:
-    return SourceFetcher(httpx.AsyncClient(), log, tmp_path / "rules", ExtractLimits(**limits))
+    # Extraction never calls out; a mock transport keeps the client from holding a real connection pool.
+    client = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(404)))
+    return SourceFetcher(client, log, tmp_path / "rules", ExtractLimits(**limits))
 
 
 def files_under(root: Path) -> set[str]:
@@ -116,6 +118,8 @@ class TestHostileArchivesAreRefused:
             "demo-rules-abc/rules/web/a\\b.yml",
             "C:/Windows/evil.yml",
             "demo-rules-abc/rules/web/ctl\x07.yml",
+            "demo-rules-abc/rules/web/del\x7f.yml",
+            "demo-rules-abc/rules/web/csi\x9b2J.yml",
         ],
     )
     def test_extract_refuses_unsafe_paths(self, log: RulesLog, tmp_path: Path, dest: Path, name: str) -> None:
@@ -131,6 +135,27 @@ class TestHostileArchivesAreRefused:
         archive = ArchiveBuilder().file("docs/../../evil.txt").build()
         with pytest.raises(ArchiveRefused):
             fetcher(log, tmp_path).extract(archive, make_entry(), dest)
+
+    def test_odd_names_outside_the_mapped_folders_are_skipped_not_fatal(
+        self, log: RulesLog, tmp_path: Path, dest: Path
+    ) -> None:
+        archive = (
+            ArchiveBuilder()
+            .file("rules/web/one.yml")
+            .file("docs/a\\b.md")
+            .file("docs/esc\x9b.md")
+            .file("docs/del\x7f.md")
+            .build()
+        )
+        kept, _ = fetcher(log, tmp_path).extract(archive, make_entry(), dest)
+        assert kept == 1 and files_under(dest) == {"rules/web/one.yml"}
+
+    def test_names_differing_only_in_case_are_skipped_with_a_reason(
+        self, log: RulesLog, tmp_path: Path, dest: Path
+    ) -> None:
+        archive = ArchiveBuilder().file("rules/web/Rule.yml").file("rules/web/rule.yml").build()
+        kept, rejected = fetcher(log, tmp_path).extract(archive, make_entry(), dest)
+        assert kept == 1 and "letter case" in rejected[0].reason
 
     def test_extract_refuses_symlink(self, log: RulesLog, tmp_path: Path, dest: Path) -> None:
         archive = ArchiveBuilder().link("rules/web/secret.yml", "/etc/passwd").build()

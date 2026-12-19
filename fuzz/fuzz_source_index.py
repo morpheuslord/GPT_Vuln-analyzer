@@ -5,13 +5,12 @@ repository URLs, ids and folder paths.
 """
 
 import sys
-from urllib.parse import urlparse
 
 import atheris
 
 with atheris.instrument_imports():
     from gva.errors import ConfigError
-    from gva.rules.sources import SourceIndex
+    from gva.rules.sources import COMMIT_SHA, SourceIndex
 
 REPOS = [
     "https://github.com/owner/repo",
@@ -62,9 +61,14 @@ def TestOneInput(data: bytes) -> None:
     except ConfigError:
         return
     for entry in index.sources:
-        # Every repository a parsed index accepts must be fetched over https, whatever the casing.
-        if urlparse(entry.repo).scheme != "https":
-            raise RuntimeError(f"index accepted a non-https repository: {entry.repo!r}")
+        # What a parsed index accepts must be fetched over https from GitHub, at a pinned commit, from plain folders.
+        if not entry.repo.startswith("https://github.com/"):
+            raise RuntimeError(f"index accepted a repository off GitHub or off https: {entry.repo!r}")
+        if not COMMIT_SHA.fullmatch(entry.ref):
+            raise RuntimeError(f"index accepted a ref that is not a commit: {entry.ref!r}")
+        for folder in entry.folders:
+            if ".." in folder.path.split("/") or folder.path.startswith("/") or "\\" in folder.path:
+                raise RuntimeError(f"index accepted a folder path that can climb out: {folder.path!r}")
 
 
 if __name__ == "__main__":
