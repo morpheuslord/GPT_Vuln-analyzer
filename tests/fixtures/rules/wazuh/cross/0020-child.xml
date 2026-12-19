@@ -1,0 +1,7 @@
+<group name="syslog,">
+  <rule id="7001" level="8">
+    <if_sid>7000</if_sid>
+    <match>policy violation</match>
+    <description>app-guard: policy violation.</description>
+  </rule>
+</group>

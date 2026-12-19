@@ -1,0 +1,6 @@
+<group name="syslog,">
+  <rule id="7000" level="0">
+    <match>app-guard:</match>
+    <description>app-guard messages grouped.</description>
+  </rule>
+</group>

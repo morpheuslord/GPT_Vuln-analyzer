@@ -38,19 +38,25 @@ class RuleLoader(ABC):
         """Read ``path`` (inside ``root``) with the shared limits, then parse it."""
         where = self.relative(path, root)
         result = LoadResult()
+        text = self.read_rule_text(path, where, result)
+        if text is None:
+            return result
+        return self.parse(text, where, provenance.model_copy(update={"path": where}))
+
+    def read_rule_text(self, path: Path, where: str, result: LoadResult) -> str | None:
+        """The text of one rule file, or None (with the reason added to ``result``) when it may not be read."""
         if path.is_symlink():
             result.skip(where, "parse", "symbolic links are not followed")
-            return result
+            return None
         try:
             size = path.stat().st_size
             if size > self.MAX_BYTES:
                 result.skip(where, "parse", f"rule file larger than {self.MAX_BYTES} bytes")
-                return result
-            text = path.read_text(encoding="utf-8", errors="replace")
+                return None
+            return path.read_text(encoding="utf-8", errors="replace")
         except OSError as exc:
             result.skip(where, "parse", f"cannot read the file ({type(exc).__name__})")
-            return result
-        return self.parse(text, where, provenance.model_copy(update={"path": where}))
+            return None
 
     @staticmethod
     def relative(path: Path, root: Path) -> str:
