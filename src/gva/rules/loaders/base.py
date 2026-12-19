@@ -141,7 +141,8 @@ class LoaderRegistry:
             result.skip(root.name or str(root), "parse", "rule folder does not exist")
             return result
         count = 0
-        # Files are grouped per loader so a format can resolve links between its files.
+        # Only a format that links its files together (Wazuh's if_sid) needs them all in memory at once;
+        # every other format is parsed file by file, so a big folder never sits in memory as text.
         batches: dict[RuleFormat, list[tuple[str, str]]] = {}
         for path in self._files(root):
             rel = LoaderRegistry._rel(path, root)
@@ -149,7 +150,7 @@ class LoaderRegistry:
                 continue
             if fmt is not None:
                 loader: RuleLoader | None = self.for_format(fmt)
-                if loader is not None and path.suffix.lower() not in loader.suffixes:
+                if path.suffix.lower() not in loader.suffixes:
                     continue
             else:
                 head = "" if path.is_symlink() else self._head(path)
@@ -162,7 +163,11 @@ class LoaderRegistry:
                 result.skip(root.name, "parse", f"read only the first {max_files} rule files")
                 break
             text = loader.read_rule_text(path, rel, result)
-            if text is not None:
+            if text is None:
+                continue
+            if type(loader).parse_files is RuleLoader.parse_files:
+                result.extend(loader.parse_files([(rel, text)], provenance))
+            else:
                 batches.setdefault(loader.format, []).append((rel, text))
         for loader_format, files in batches.items():
             result.extend(self.for_format(loader_format).parse_files(files, provenance))

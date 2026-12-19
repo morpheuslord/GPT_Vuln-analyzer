@@ -25,6 +25,7 @@ import tarfile
 import tempfile
 import time
 import tomllib
+import unicodedata
 import zlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
@@ -71,6 +72,10 @@ MANIFEST = "manifest.json"
 MAX_INDEX_BYTES = 1_000_000
 MAX_PATH_DEPTH = 16
 KEEP_INSTALLS = 2
+# Temp and backup folders younger than this may belong to a run still going, so pruning leaves them alone.
+LEFTOVER_MINUTES = 30
+# What a remote source list may change on a source the bundled list already knows.
+REMOTE_MAY_CHANGE = frozenset({"ref", "folders"})
 LOGGED_REJECTS = 200
 
 
@@ -451,7 +456,7 @@ class SourceFetcher(FeedLoader):
         started = time.monotonic()
         temp = Path(tempfile.mkdtemp(prefix=".tmp-", dir=source_dir))
         try:
-            kept, rejected = self.extract(archive, entry, temp)
+            kept, rejected = await asyncio.to_thread(self.extract, archive, entry, temp)
             if kept == 0:
                 self.log.event("extract", f"{entry.id}: the archive held no files in the mapped folders", level="error")
                 raise ArchiveRefused(f"{entry.id}: no rule files found in the mapped folders at {commit[:12]}")
@@ -472,7 +477,7 @@ class SourceFetcher(FeedLoader):
         except BaseException:
             shutil.rmtree(temp, ignore_errors=True)
             raise
-        self._prune(source_dir, entry.id)
+        await asyncio.to_thread(self._prune, source_dir, entry.id)
         self.log.event(
             "install",
             f"{entry.id}: installed {kept} files at {commit[:12]}",
@@ -482,6 +487,7 @@ class SourceFetcher(FeedLoader):
             sha256=sha256,
             files=kept,
             rejected=len(rejected),
+            license=entry.license,
             path=str(final),
             duration_ms=self._ms(started),
         )
@@ -491,8 +497,9 @@ class SourceFetcher(FeedLoader):
         """Unpack the mapped folders and licence files of a GitHub tar.gz into ``dest``.
 
         The archive is read as a stream and never trusted: a path that is absolute, climbs out with
-        ``..`` or holds a backslash refuses the whole archive; so does a link or device inside the
-        kept folders, too many files, too many bytes, or an expansion past the stream cap. A single
+        ``..`` refuses the whole archive; so does a backslash or control character in a name inside the
+        kept folders (names elsewhere in the repository are never written, so they are just skipped), a
+        link or device inside the kept folders, too many files, too many bytes, or an expansion past the stream cap. A single
         file over the size limit is skipped and listed. Returns the number of files kept and the skips.
         """
         started = time.monotonic()
@@ -500,6 +507,7 @@ class SourceFetcher(FeedLoader):
         kept = 0
         kept_bytes = 0
         rejected: list[SkipReason] = []
+        folded: dict[str, str] = {}
         try:
             raw = gzip.GzipFile(fileobj=io.BytesIO(archive))
             with tarfile.open(fileobj=_CappedReader(raw, limits.stream_bytes), mode="r|") as tar:
@@ -508,6 +516,8 @@ class SourceFetcher(FeedLoader):
                     repo_path = "/".join(parts[1:])
                     if not self._is_kept(entry, parts):
                         continue
+                    if self._has_odd_characters(member.name):
+                        raise ArchiveRefused(f"unsafe path in archive: {member.name[:120]!r}")
                     if member.isdir():
                         continue
                     if not member.isreg():
@@ -516,6 +526,11 @@ class SourceFetcher(FeedLoader):
                         raise ArchiveRefused(f"{repo_path}: declares {member.size} bytes")
                     if member.size > limits.file_bytes or len(parts) > MAX_PATH_DEPTH:
                         reason = "larger than one rule file may be" if member.size > limits.file_bytes else "too deep"
+                        rejected.append(SkipReason(where=repo_path[:300], stage="extract", reason=reason))
+                        continue
+                    # A name that differs only in letter case would overwrite its twin on a case-folding disk.
+                    if folded.setdefault(repo_path.casefold(), repo_path) != repo_path:
+                        reason = f"differs only in letter case from {folded[repo_path.casefold()][:120]}"
                         rejected.append(SkipReason(where=repo_path[:300], stage="extract", reason=reason))
                         continue
                     kept += 1
@@ -552,12 +567,17 @@ class SourceFetcher(FeedLoader):
     @staticmethod
     def _safe_parts(name: str) -> list[str]:
         """The path parts of a member name, refusing anything that could land outside the destination."""
-        if name.startswith("/") or "\\" in name or re.match(r"^[A-Za-z]:", name) or any(ord(c) < 32 for c in name):
+        if name.startswith("/") or re.match(r"^[A-Za-z]:", name):
             raise ArchiveRefused(f"unsafe path in archive: {name[:120]!r}")
         parts = [part for part in name.split("/") if part not in ("", ".")]
         if ".." in parts:
             raise ArchiveRefused(f"unsafe path in archive: {name[:120]!r}")
         return parts
+
+    @staticmethod
+    def _has_odd_characters(name: str) -> bool:
+        """A backslash, or any control character: C0, DEL and C1 (which includes the terminal escape U+009B)."""
+        return "\\" in name or any(unicodedata.category(char) == "Cc" for char in name)
 
     @staticmethod
     def _is_kept(entry: RuleSourceEntry, parts: list[str]) -> bool:
@@ -625,7 +645,8 @@ class SourceFetcher(FeedLoader):
     @staticmethod
     def _swap(temp: Path, final: Path) -> None:
         """Put ``temp`` in place of ``final`` so a reader sees the old folder or the new one, never half of either."""
-        backup = final.with_name(final.name + ".old")
+        # A leading dot keeps a backup left by a crash from being listed as an install of the same commit.
+        backup = final.with_name(".old-" + final.name)
         shutil.rmtree(backup, ignore_errors=True)
         if final.exists():
             os.replace(final, backup)
@@ -639,8 +660,12 @@ class SourceFetcher(FeedLoader):
 
     def _prune(self, source_dir: Path, source_id: str) -> None:
         """Keep the newest two installs of a source; remove older ones and leftovers of failed runs."""
-        for leftover in source_dir.glob(".tmp-*"):
-            shutil.rmtree(leftover, ignore_errors=True)
+        cutoff = time.time() - LEFTOVER_MINUTES * 60
+        for leftover in [*source_dir.glob(".tmp-*"), *source_dir.glob(".old-*")]:
+            # A younger folder may be the live work of another ``gva rules update`` running now.
+            with suppress(OSError):
+                if leftover.stat().st_mtime < cutoff:
+                    shutil.rmtree(leftover, ignore_errors=True)
         for old in InstalledSource.history(source_dir)[KEEP_INSTALLS:]:
             shutil.rmtree(old.root, ignore_errors=True)
             message = f"{source_id}: removed old install {old.commit[:12]}"
@@ -658,6 +683,8 @@ class SourceManager:
         self.log = log
         self.client = client
         self.rules_dir = settings.rules.dir(settings)
+        # The list the last ``load_index`` produced, so credits and add-source see the same sources ``update`` used.
+        self._last_index: SourceIndex | None = None
 
     @property
     def state_path(self) -> Path:
@@ -695,7 +722,8 @@ class SourceManager:
             except (ConfigError, UnicodeDecodeError) as exc:
                 message = f"the remote source list is not usable, using the bundled one: {exc}"
                 self.log.event("index", message, level="error", url=url)
-        base = remote or SourceIndex.bundled()
+        bundled = SourceIndex.bundled()
+        base = self._trust_remote(bundled, remote) if remote else bundled
         known = {entry.id for entry in base.sources}
         extra: list[RuleSourceEntry] = []
         for entry in self._user_entries():
@@ -708,7 +736,36 @@ class SourceManager:
         origin: Literal["remote", "bundled"] = "remote" if remote else "bundled"
         index = SourceIndex(version=1, sources=[*base.sources, *extra])
         self.log.event("index", f"source list from {origin}: {len(index.sources)} sources", count=len(index.sources))
+        self._last_index = index
         return index, origin
+
+    def _trust_remote(self, bundled: SourceIndex, remote: SourceIndex) -> SourceIndex:
+        """The bundled list with what a remote list may change laid over it.
+
+        The remote list can move a known source to a new ``ref`` and change its ``folders``. Everything
+        else (repository, licence, credit, whether it is on by default) stays as shipped, so a push to
+        the list cannot switch on Elastic or Wazuh, repoint a source or add one that downloads by itself.
+        A source only the remote list knows is shown but stays off until the user enables it.
+        """
+        shipped = {entry.id: entry for entry in bundled.sources}
+        merged: list[RuleSourceEntry] = []
+        for entry in bundled.sources:
+            offered = next((item for item in remote.sources if item.id == entry.id), None)
+            if offered is None:
+                merged.append(entry)
+                continue
+            for field in sorted(RuleSourceEntry.model_fields.keys() - REMOTE_MAY_CHANGE):
+                if getattr(offered, field) != getattr(entry, field):
+                    message = f"the remote source list tried to change '{field}' of '{entry.id}' and was not allowed to"
+                    self.log.event("index", message, level="warning", source=entry.id, field=field)
+            merged.append(entry.model_copy(update={name: getattr(offered, name) for name in REMOTE_MAY_CHANGE}))
+        for offered in remote.sources:
+            if offered.id in shipped:
+                continue
+            message = f"new source available, run `gva rules source enable {offered.id}`"
+            self.log.event("index", message, source=offered.id, url=offered.repo)
+            merged.append(offered.model_copy(update={"enabled_by_default": False}))
+        return SourceIndex(version=1, sources=merged)
 
     def _user_entries(self) -> list[RuleSourceEntry]:
         """Sources from settings and from ``gva rules add-source``; bad ones are logged and left out."""
@@ -727,7 +784,8 @@ class SourceManager:
 
     def add_user_source(self, entry: RuleSourceEntry) -> None:
         stored = self._stored_user_sources()
-        if any(item.id == entry.id for item in stored) or entry.id in {e.id for e in SourceIndex.bundled().sources}:
+        listed = (self._last_index or SourceIndex.bundled()).sources
+        if any(item.id == entry.id for item in stored) or entry.id in {item.id for item in listed}:
             raise ConfigError(f"a source called '{entry.id}' already exists")
         self._save_user_sources([*stored, entry])
         self.log.event("index", f"added your source '{entry.id}' ({entry.repo})", source=entry.id, url=entry.repo)
@@ -824,7 +882,9 @@ class SourceManager:
     def credits(self) -> list[dict[str, str]]:
         """Who wrote the rules: every known source with its licence, plus the commit when it is installed."""
         installed = {item.entry.id: item for item in self.installed()}
-        entries = [*SourceIndex.bundled().sources, *self._user_entries()]
+        listed = (self._last_index or SourceIndex.bundled()).sources
+        known = {entry.id for entry in listed}
+        entries = [*listed, *(entry for entry in self._user_entries() if entry.id not in known)]
         rows: list[dict[str, str]] = []
         for entry in entries:
             here = installed.get(entry.id)
