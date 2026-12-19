@@ -56,6 +56,7 @@ export interface DetFinding {
   cwe?: string | null;
   cves?: string[];
   remediation?: string;
+  attribution?: string;
 }
 
 export interface Confidence {

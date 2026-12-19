@@ -53,6 +53,11 @@ export function MeasuredColumn({ finding, highlighted, onCite }: ColumnProps) {
               <bdi className="whitespace-pre-line">{det.remediation}</bdi>
             </Row>
           ) : null}
+          {det.attribution ? (
+            <Row label="Credit">
+              <bdi>{det.attribution}</bdi>
+            </Row>
+          ) : null}
           {det.cwe || det.cves?.length ? (
             <Row label="Weakness and CVEs">
               <span className="flex flex-wrap gap-x-3 gap-y-1">

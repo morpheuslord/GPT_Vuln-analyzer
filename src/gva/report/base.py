@@ -69,6 +69,12 @@ class ReportWriter(ABC):
         }
 
     @staticmethod
+    def attribution(finding: Any) -> str:
+        """"Rule: <title> by <author>, <source> (<licence>)" for a rule GVA did not write, else an empty string."""
+        det = getattr(finding, "det_finding", None)
+        return det.attribution if det is not None else ""
+
+    @staticmethod
     def errors(result: RunResult) -> dict[str, str]:
         """Run errors and ledger errors in one dict (run errors win on a clash)."""
         return {**result.ledger.errors, **result.errors}

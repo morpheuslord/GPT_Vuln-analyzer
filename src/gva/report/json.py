@@ -1,6 +1,7 @@
 """JSON report: ``{"schema": "gva.report/1", "run", "findings", "hypotheses", "diff", "errors", "coverage"}``.
 
 ``coverage`` lists what each tool analysed (empty when ``[settings.coverage].in_reports`` is off).
+A finding from a rule GVA did not write carries its credit in ``det_finding.attribution``.
 
 Owned by Foundation Task 11.
 """

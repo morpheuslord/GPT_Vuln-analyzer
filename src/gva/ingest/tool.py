@@ -33,6 +33,7 @@ from gva.ingest.planner import KeyPlanner
 from gva.ingest.reader import ByteBudget, DecodedObject, ObjectReader, ReadLimits
 from gva.ingest.redact import SecretMasker
 from gva.ingest.sources import SKIP_KEY_DATE, SKIP_OWN_DATA, LogSource, ObjectRef, source_for
+from gva.rules.engine import RuleSourceStats
 from gva.scope import SafetyTier
 from gva.settings import LLMMode
 
@@ -194,6 +195,8 @@ class IngestObservation(BaseModel):
     next_cursor: str | None = None
     store_path: str | None = None
     rules_loaded: int = 0
+    # What each rule source did: rules loaded, applicable, run and matched, with the source's age.
+    rule_sources: list[RuleSourceStats] = Field(default_factory=list)
     skipped_checks: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     bombs: list[str] = Field(default_factory=list)
@@ -233,10 +236,6 @@ class _Run:
         self.forced: list[str] = [self.registry.spec(name).name for name in dict.fromkeys(inputs.formats)]
         triage = ctx.settings.triage
         self.triage = triage
-        # Bad triage settings fail before anything is listed or read.
-        from gva.ingest.triage import build_rules
-
-        self.triage_rules = build_rules(triage.disabled_rules, triage.rules) if triage.enabled else []
         self.format_overrides = {glob: self.registry.spec(name).name for glob, name in triage.format_overrides.items()}
         for name in triage.disabled_formats:
             self.registry.spec(name)
@@ -262,7 +261,8 @@ class _Run:
         self.frozen = False
         self.automapper: Automapper | None = None
         self.failed_structures: set[str] = set()
-        self.sigma: Any = None
+        self.catalogue: Any = None
+        self.rules_log: Any = None
         self.spans: dict[str, str] = {}
         # Objects of an unknown format handed to the automapper; created on the first one.
         self.automap_task: ProgressTask | None = None
@@ -320,9 +320,12 @@ class IngestTool(Tool[IngestInput]):
     async def collect(self, inputs: IngestInput, ctx: RunContext) -> RawObservation:
         run = _Run(inputs, ctx, self)
         if not run.preview:
-            from gva.ingest.detectors import SigmaDetector
+            from gva.rules.audit import RulesLog
+            from gva.rules.catalogue import RuleCatalogue
 
-            run.sigma = SigmaDetector(inputs.sigma_dirs)  # bad rule dirs fail before any read
+            run.rules_log = RulesLog.default(ctx.settings)
+            # Bad rule folders and bad rule options fail before any read. ``sigma_dirs`` holds every extra rule folder.
+            run.catalogue = RuleCatalogue.build(ctx.settings, run.rules_log, extra_dirs=inputs.sigma_dirs)
         if inputs.static_keys and not inputs.uri.lower().startswith("s3://"):
             raise ConfigError("static keys are only for s3:// sources")
         static_keys = self._static_keys(ctx) if inputs.static_keys else None
@@ -776,7 +779,6 @@ class IngestTool(Tool[IngestInput]):
 
     # What each detector is called in a progress line.
     DETECTOR_NAMES: ClassVar[dict[str, str]] = {
-        "SigmaDetector": "sigma rules",
         "ErrorBurstDetector": "error bursts",
         "LoggingGapDetector": "logging gaps",
     }
@@ -787,24 +789,31 @@ class IngestTool(Tool[IngestInput]):
 
         from gva.ingest.detectors import ErrorBurstDetector, FirstSeenDetector, LoggingGapDetector
         from gva.ingest.store import BaselineStore, EventStore
-        from gva.ingest.triage import FAMILIES, TriageDetector, core_enabled, core_options
+        from gva.ingest.triage import core_enabled, core_options
+        from gva.rules.engine import RuleEngine
 
         hits: list[DetectorHit] = []
-        off, given = run.triage.disabled_rules, run.triage.rules
+        catalogue = run.catalogue
+        off, given = catalogue.disabled, catalogue.overrides
+        settings = run.ctx.settings
         with EventStore(path, read_only=True) as store:
             inputs = self._detector_inputs(run, store)
             detectors: list[Any] = []
-            if core_enabled("sigma", off, given):
-                detectors.append(run.sigma)
             if core_enabled("GVA-ING-001", off, given):
                 detectors.append(ErrorBurstDetector(**core_options("GVA-ING-001", given)))
             if core_enabled("GVA-ING-002", off, given):
                 detectors.append(LoggingGapDetector(**core_options("GVA-ING-002", given)))
-            triage = TriageDetector(run.triage_rules, run.triage.max_rows)
-            families = triage.families()
+            engine = RuleEngine(
+                catalogue,
+                catalogue.compiler,
+                run.rules_log,
+                min(settings.rules.max_rows, run.triage.max_rows),
+                settings.rules.time_budget_s,
+                settings.rules.query_timeout_s,
+            )
             first_seen_on = core_enabled("GVA-ING-003", off, given)
-            # The stateful first-seen check runs last, against the baseline.
-            total = len(detectors) + len(families) + 1
+            # The rule engine reports one line per source; the stateful first-seen check runs last, against the baseline.
+            total = len(detectors) + len(engine.stats) + 1
             async with run.ctx.progress.task("detections", total, "detectors") as counter:
                 for detector in detectors:
                     found = detector.run(store)
@@ -814,16 +823,17 @@ class IngestTool(Tool[IngestInput]):
                     records, note = inputs[name]
                     run.obs.detectors.append(DetectorRun(name=name, hits=len(found), records=records, note=note))
                     await counter.advance(item=name, message=f"{len(hits)} hits so far")
-                for family in families:
-                    found = triage.run_family(store, family)
+                if settings.rules.enabled:
+                    found = engine.run(store)
                     hits.extend(found)
-                    records, rules, _ = triage.stats.get(family, (0, 0, 0))
-                    note = f"{rules} rules over {records:,} records"
-                    run.obs.detectors.append(
-                        DetectorRun(name=FAMILIES[family], hits=len(found), records=records, note=note)
-                    )
-                    await counter.advance(item=FAMILIES[family], message=f"{len(hits)} hits so far")
-                run.obs.warnings.extend(w[:400] for w in triage.warnings[:20])
+                    run.obs.warnings.extend(w[:400] for w in engine.warnings[:20])
+                    for stats in engine.stats.values():
+                        name = f"rules: {stats.source_id}"
+                        run.obs.rule_sources.append(stats)
+                        run.obs.detectors.append(
+                            DetectorRun(name=name, hits=stats.hits, records=stats.records, note=stats.note())
+                        )
+                        await counter.advance(item=f"{name} ({stats.applicable} applicable)", message=f"{len(hits)} hits so far")
                 records, note = inputs["first seen"]
                 first = DetectorRun(name="first seen", records=records, note=note)
                 baseline_path = run.ingest_dir / "baseline.duckdb"
@@ -849,9 +859,9 @@ class IngestTool(Tool[IngestInput]):
                         first.note = "skipped: the baseline could not be opened"
                 run.obs.detectors.append(first)
                 await counter.advance(item="first seen", message=f"{len(hits)} hits")
-            run.obs.rules_loaded = run.sigma.rules_loaded
+            run.obs.rules_loaded = sum(entry.compiled is not None for entry in catalogue.entries)
             run.obs.skipped_checks.extend(
-                f"sigma {rule}: {reason}"[:300] for rule, reason in list(run.sigma.skipped.items())[:100]
+                f"rule {skip.rule_id or skip.where}: {skip.reason}"[:300] for skip in catalogue.skipped[:100]
             )
             subjects = sorted({hit.subject for hit in hits})
             rollups: list[PrincipalRollup] = store.rollups(subjects) if subjects else []
@@ -875,21 +885,13 @@ class IngestTool(Tool[IngestInput]):
 
     def _detector_inputs(self, run: _Run, store: EventStore) -> dict[str, tuple[int, str]]:
         """How many stored records each detector can look at, with a short note on what it reads."""
-        covered = sorted({fmt for rule in run.sigma.rules for fmt in rule.formats})
-        marks = ", ".join("?" * len(covered)) or "NULL"
         row = store.query(
-            "SELECT count(*) FILTER (WHERE principal IS NOT NULL AND error_code IS NOT NULL) AS errors, "  # noqa: S608
+            "SELECT count(*) FILTER (WHERE principal IS NOT NULL AND error_code IS NOT NULL) AS errors, "
             "count(*) FILTER (WHERE operation IS NOT NULL) AS operations, "
-            "count(*) FILTER (WHERE principal IS NOT NULL OR region IS NOT NULL) AS identities, "
-            f"count(*) FILTER (WHERE format IN ({marks})) AS sigma FROM events",
-            covered,
+            "count(*) FILTER (WHERE principal IS NOT NULL OR region IS NOT NULL) AS identities FROM events"
         )[0]
-        sigma, errors = int(row["sigma"] or 0), int(row["errors"] or 0)
-        operations, identities = int(row["operations"] or 0), int(row["identities"] or 0)
-        rules = run.sigma.rules_loaded
-        formats = ", ".join(covered) or "no format"
+        errors, operations, identities = int(row["errors"] or 0), int(row["operations"] or 0), int(row["identities"] or 0)
         return {
-            "sigma rules": (sigma, f"{rules} rules, for {formats} records; {sigma:,} such records"),
             "error bursts": (errors, f"{errors:,} records with a principal and an error code"),
             "logging gaps": (operations, f"{operations:,} records name an API call"),
             "first seen": (identities, f"{identities:,} records name a principal or region"),
@@ -1037,6 +1039,7 @@ class IngestTool(Tool[IngestInput]):
             subject=hit.subject,
             fact_refs=refs or ["source"],
             rule_confidence=EXACT_CONFIDENCE if hit.exact else STATEFUL_CONFIDENCE,
+            attribution=hit.attribution(),
         )
 
     # -- what the model sees ------------------------------------------------------------------

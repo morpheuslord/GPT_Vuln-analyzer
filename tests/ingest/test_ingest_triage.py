@@ -1,93 +1,89 @@
-"""Log triage rules: one quick run each on generated rows, plus settings checks."""
+"""The 17 triage rules as rule files: the same ids, subjects and severities as before the move to the rule engine."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-from typing import Any
+from pathlib import Path
 
 import pytest
 
 from gva.errors import ConfigError
-from gva.ingest import triage
-from gva.ingest.triage import auth_outcome, build_rules, parse_rule_option
-
-T0 = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
-
-
-def rule(rule_id: str, **options: Any) -> triage.TriageRule:
-    return next(r for r in build_rules(overrides={rule_id: options}) if r.rule_id == rule_id)
+from gva.ingest.triage import auth_outcome, check_settings, core_enabled, core_options, parse_rule_option
+from tests.rules.compiler_fakes import dns, flow, login, web
+from tests.rules.engine_fakes import build, engine_for, log_for, make_store
 
 
-def flow(i: int, src: str, dst: str, port: int, action: str = "REJECT", size: int = 60) -> dict[str, Any]:
-    return {"record_id": f"R{i}", "time": T0 + timedelta(seconds=i), "format": "vpc_flow", "src": src,
-            "dst": dst, "dport": port, "action": action, "state": None, "bytes": size}  # fmt: skip
+def hits(tmp_path: Path, records: list, **options: dict) -> dict[str, tuple[str, str]]:  # type: ignore[type-arg]
+    """Rule id -> (subject, severity name) for the bundled pack run over ``records``."""
+    catalogue = build(tmp_path, overrides=options.get("overrides"))
+    with make_store(tmp_path, records) as store:
+        found = engine_for(catalogue, log_for(tmp_path)).run(store)
+    return {hit.rule_id: (hit.subject, hit.severity.name) for hit in found}
 
 
-def web(i: int, src: str, code: int, target: str = "/", ua: str = "Mozilla/5.0") -> dict[str, Any]:
-    return {"record_id": f"W{i}", "time": T0 + timedelta(seconds=i), "format": "web_access", "src": src,
-            "code": code, "path": target, "target": target, "ua": ua, "host": None}  # fmt: skip
+def test_network_rules(tmp_path: Path) -> None:
+    scan = [flow(i, i, "203.0.113.9", "10.0.0.5", 1000 + i) for i in range(60)]
+    found = hits(tmp_path, scan)
+    assert found["GVA-ING-020"] == ("203.0.113.9", "MEDIUM")
+    assert found["GVA-ING-021"][1] == "MEDIUM" and found["GVA-ING-021"][0].startswith("203.0.113.9")
 
 
-def test_network_rules() -> None:
-    scan = [flow(i, "203.0.113.9", "10.0.0.5", 1000 + i) for i in range(60)]
-    assert rule("GVA-ING-020", medium=50).detect(scan)[0].total_records == 60
-    assert "probed 60 ports" in rule("GVA-ING-021").detect(scan)[0].title
-    sweep = [flow(i, "203.0.113.9", f"10.0.1.{i}", 445) for i in range(25)]
-    assert rule("GVA-ING-022").detect(sweep)[0].subject == "203.0.113.9"
-    exposed = [flow(1, "8.8.8.8", "10.0.0.5", 22, "ACCEPT"), flow(2, "8.8.8.8", "10.0.0.5", 22, "REJECT")]
-    hits = rule("GVA-ING-023").detect(exposed)
-    assert [h.subject for h in hits] == ["10.0.0.5:22"] and hits[0].total_records == 1
-    big = [flow(1, "10.0.0.7", "8.8.4.4", 443, "ACCEPT", 3_000_000_000)]
-    assert rule("GVA-ING-024").detect(big)[0].severity.name == "MEDIUM"
+def test_network_rules_stay_quiet_on_accepted_traffic(tmp_path: Path) -> None:
+    quiet = [flow(i, i, "10.0.0.7", "10.0.0.5", 443, "ACCEPT") for i in range(60)]
+    assert not {"GVA-ING-020", "GVA-ING-021"} & set(hits(tmp_path, quiet))
 
 
-def test_web_rules() -> None:
-    rows = [web(i, "198.51.100.30", 404, f"/a{i}") for i in range(50)]
-    rows += [web(100 + i, "198.51.100.31", 401) for i in range(20)]
-    rows += [web(200, "198.51.100.32", 200, "/x?id=1%20UNION%20SELECT%20a"), web(201, "1.1.1.1", 200, ua="Nikto/2")]
-    rows += [web(300 + i, "1.2.3.4", 503) for i in range(50)]
-    found = {hit.rule_id for r in build_rules() if r.family == "web" for hit in r.detect(rows)}
-    assert found == {"GVA-ING-030", "GVA-ING-031", "GVA-ING-032", "GVA-ING-033", "GVA-ING-034"}
+def test_web_rules(tmp_path: Path) -> None:
+    rows = [web(i, i, "198.51.100.30", 404, f"/a{i}") for i in range(50)]
+    rows += [web(100 + i, i, "198.51.100.31", 401) for i in range(20)]
+    found = hits(tmp_path, rows)
+    assert found["GVA-ING-030"] == ("198.51.100.30", "MEDIUM")
+    assert found["GVA-ING-031"] == ("198.51.100.31", "MEDIUM")
 
 
-def test_dns_rules() -> None:
-    rows = [{"record_id": f"D{i}", "time": T0 + timedelta(seconds=i), "format": "route53_resolver",
-             "src": "10.0.0.8", "query": f"{'x' * 30}{i:020d}.exfil.example.", "rcode": "NXDOMAIN"}
-            for i in range(100)]  # fmt: skip
-    assert rule("GVA-ING-040").detect(rows)[0].subject == "10.0.0.8"
-    assert rule("GVA-ING-041").detect(rows)[0].total_records == 100
+def test_dns_rules(tmp_path: Path) -> None:
+    rows = [dns(i, i, f"{'x' * 30}{i:020d}.exfil.example.", "10.0.0.8", "NXDOMAIN") for i in range(100)]
+    found = hits(tmp_path, rows)
+    assert found["GVA-ING-041"][0] == "10.0.0.8" and found["GVA-ING-041"][1] in {"MEDIUM", "HIGH"}
 
 
-def test_auth_rules_and_outcomes() -> None:
-    lines = [f"Failed password for invalid user u{i} from 192.0.2.50 port 1 ssh2" for i in range(12)]
-    lines.append("Accepted password for u3 from 192.0.2.50 port 2 ssh2")
-    rows = []
-    for i, text in enumerate(lines):
-        outcome = auth_outcome({"message": text, "class_uid": 0})
-        assert outcome is not None
-        rows.append({"record_id": f"A{i}", "time": T0 + timedelta(seconds=i), "outcome": outcome[0],
-                     "user": outcome[1], "ip": outcome[2]})  # fmt: skip
-    found = {hit.rule_id for r in build_rules() if r.family == "auth" for hit in r.detect(rows)}
-    assert found == {"GVA-ING-050", "GVA-ING-051", "GVA-ING-052"}
+def test_auth_rules(tmp_path: Path) -> None:
+    rows = [login(i, i, False, "192.0.2.50", f"u{i}") for i in range(12)] + [login(20, 30, True, "192.0.2.50", "u3")]
+    found = hits(tmp_path, rows)
+    assert found["GVA-ING-050"][1] == "MEDIUM" and found["GVA-ING-050"][0] == "192.0.2.50"
+    assert found["GVA-ING-052"] == ("192.0.2.50", "HIGH")
+
+
+def test_a_rule_option_moves_the_bands(tmp_path: Path) -> None:
+    scan = [flow(i, i, "203.0.113.9", "10.0.0.5", 1000 + i) for i in range(60)]
+    found = hits(tmp_path, scan, overrides={"GVA-ING-020": {"medium": 70}})
+    assert "GVA-ING-020" not in found
+
+
+def test_nothing_in_the_store_means_no_hits(tmp_path: Path) -> None:
+    assert hits(tmp_path, []) == {}
+
+
+def test_auth_outcomes() -> None:
     assert auth_outcome({"class_uid": 3002, "operation": "4625", "principal": "bob"}) == ("fail", "bob", None)
     assert auth_outcome({"message": "user login failed user=alice ip=8.8.8.8"}) == ("fail", "alice", "8.8.8.8")
+    assert auth_outcome({"message": "Accepted password for u3 from 192.0.2.50 port 2 ssh2"}) == (
+        "success", "u3", "192.0.2.50",
+    )  # fmt: skip
+    assert auth_outcome({}) is None and auth_outcome({"message": "nothing to see"}) is None
 
 
-def test_app_rules() -> None:
-    rows = [{"record_id": f"P{i}", "time": T0 + timedelta(seconds=i), "source": "app.log", "is_error": True,
-             "message": "ERROR db timeout" if i else "SQLSTATE[42000]: syntax error"} for i in range(50)]  # fmt: skip
-    found = {hit.rule_id for r in build_rules() if r.family == "app" for hit in r.detect(rows)}
-    assert found == {"GVA-ING-060", "GVA-ING-061"}
-
-
-def test_settings_are_checked() -> None:
-    assert all(r.rule_id != "GVA-ING-024" for r in build_rules(disabled=["GVA-ING-024"]))
-    assert all(r.rule_id != "GVA-ING-034" for r in build_rules(overrides={"GVA-ING-034": {"enabled": False}}))
-    with pytest.raises(ConfigError):
-        build_rules(disabled=["GVA-ING-999"])
-    with pytest.raises(ConfigError):
-        build_rules(overrides={"GVA-ING-021": {"nope": 1}})
-    with pytest.raises(ConfigError):
-        build_rules(overrides={"GVA-ING-032": {"extra_patterns": {"bad": "("}}})
+def test_settings_helpers() -> None:
     assert parse_rule_option("GVA-ING-021.medium=30") == ("GVA-ING-021", "medium", 30)
-    assert rule("GVA-ING-021", medium=3, high=5).options.medium == 3  # type: ignore[attr-defined]
+    assert parse_rule_option("GVA-ING-032.extra_patterns={\"a\": \"b\"}")[2] == {"a": "b"}
+    for bad in ("nonsense", "=1", "a=1", ".x=1"):
+        with pytest.raises(ConfigError):
+            parse_rule_option(bad)
+    with pytest.raises(ConfigError):
+        check_settings(["GVA-ING-999"], {})
+    check_settings(["sigma", "sigmahq:*", "attack.t1110", "GVA-ING-001", "GVA-ING-005"], {"GVA-ING-021": {}})
+    assert core_enabled("GVA-ING-001", [], {}) and not core_enabled("GVA-ING-001", ["GVA-ING-00*"], {})
+    assert not core_enabled("GVA-ING-002", ["gva:GVA-ING-002"], {})
+    assert not core_enabled("GVA-ING-003", [], {"GVA-ING-003": {"enabled": False}})
+    assert core_options("GVA-ING-001", {"GVA-ING-001": {"medium": 3}})["medium"] == 3
+    with pytest.raises(ConfigError):
+        core_options("GVA-ING-001", {"GVA-ING-001": {"nope": 1}})

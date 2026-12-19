@@ -192,6 +192,9 @@ class LedgerView(Horizontal):
         out.append("\n")
         out.append(f"rule confidence {det.rule_confidence:.2f}\n\n", style=palette.muted)
         out.append_text(Safe.text(det.description or finding.summary))
+        if det.attribution:
+            out.append("\n")
+            out.append_text(Safe.text(det.attribution, 400, style=palette.muted, oneline=True))
         facts = self._facts()
         if finding.fact_refs:
             out.append("\n\nFacts\n", style="bold")

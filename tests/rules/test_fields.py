@@ -8,7 +8,6 @@ import pytest
 from pydantic import ValidationError
 
 from gva.errors import ConfigError
-from gva.ingest.detectors import SigmaDetector
 from gva.ingest.formats import BUILTIN_SPECS
 from gva.rules.fields import VIRTUAL_FIELDS, FieldCatalog, FieldMap, FieldRef, LogSourceEntry
 from gva.rules.model import LogSource, RuleSkipped
@@ -44,15 +43,30 @@ def test_every_virtual_field_a_map_uses_exists(catalog: FieldCatalog) -> None:
             assert ref.kind != "virtual" or ref.path in VIRTUAL_FIELDS
 
 
+# What the old Sigma detector knew: log source -> formats, and its GCP field renames.
+OLD_LOGSOURCES = {
+    ("aws", "cloudtrail"): ["cloudtrail"],
+    ("azure", "activitylogs"): ["azure_activity"],
+    ("azure", "signinlogs"): ["entra_signin"],
+    ("gcp", "gcp.audit"): ["gcp_audit"],
+}
+OLD_GCP_FIELDS = {
+    "gcp.audit.method_name": "protoPayload.methodName",
+    "gcp.audit.service_name": "protoPayload.serviceName",
+    "gcp.audit.principal_email": "protoPayload.authenticationInfo.principalEmail",
+    "gcp.audit.caller_ip": "protoPayload.requestMetadata.callerIp",
+}
+
+
 def test_the_four_existing_logsources_still_resolve(catalog: FieldCatalog) -> None:
-    for (product, service), formats in SigmaDetector.LOGSOURCES.items():
+    for (product, service), formats in OLD_LOGSOURCES.items():
         entry = catalog.resolve(LogSource(product=product, service=service))
         assert entry is not None and entry.formats == formats
         assert entry.unmapped == "raw"
 
 
 def test_existing_gcp_field_names_resolve_the_same(catalog: FieldCatalog) -> None:
-    for name, target in SigmaDetector.GCP_FIELDS.items():
+    for name, target in OLD_GCP_FIELDS.items():
         path = ".".join(f'"{part}"' for part in target.split("."))
         assert catalog.sql("sigma", name) == f"json_extract_string(raw, '$.{path}')"
     assert catalog.sql("sigma", "data.protoPayload.request.name") == 'json_extract_string(raw, \'$."protoPayload"."request"."name"\')'

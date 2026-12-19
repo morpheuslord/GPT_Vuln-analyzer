@@ -695,7 +695,14 @@ class SourceManager:
             except (ConfigError, UnicodeDecodeError) as exc:
                 message = f"the remote source list is not usable, using the bundled one: {exc}"
                 self.log.event("index", message, level="error", url=url)
-        base = remote or SourceIndex.bundled()
+        origin: Literal["remote", "bundled"] = "remote" if remote else "bundled"
+        index = self.with_user_sources(remote or SourceIndex.bundled())
+        self.log.event("index", f"source list from {origin}: {len(index.sources)} sources", count=len(index.sources))
+        return index, origin
+
+    def with_user_sources(self, base: SourceIndex | None = None) -> SourceIndex:
+        """``base`` (the bundled list by default) plus the user's own sources. Needs no network."""
+        base = base or SourceIndex.bundled()
         known = {entry.id for entry in base.sources}
         extra: list[RuleSourceEntry] = []
         for entry in self._user_entries():
@@ -705,10 +712,7 @@ class SourceManager:
                 continue
             known.add(entry.id)
             extra.append(entry)
-        origin: Literal["remote", "bundled"] = "remote" if remote else "bundled"
-        index = SourceIndex(version=1, sources=[*base.sources, *extra])
-        self.log.event("index", f"source list from {origin}: {len(index.sources)} sources", count=len(index.sources))
-        return index, origin
+        return SourceIndex(version=1, sources=[*base.sources, *extra])
 
     def _user_entries(self) -> list[RuleSourceEntry]:
         """Sources from settings and from ``gva rules add-source``; bad ones are logged and left out."""
