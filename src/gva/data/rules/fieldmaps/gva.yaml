@@ -1,0 +1,42 @@
+# The GVA log taxonomy: product gva, categories network, web, dns, auth and app. Each category reads
+# the matching triage family query, so "col:" names are columns of that query.
+name: gva
+fields:
+    # Every category.
+    format: col:format
+    # network
+    src: col:src
+    dst: col:dst
+    dport: col:dport
+    action: col:action
+    state: col:state
+    bytes: col:bytes
+    denied: virtual:denied
+    accepted: virtual:accepted
+    dst_is_public: virtual:dst_is_public
+    src_is_public: virtual:src_is_public
+    src_is_private: virtual:src_is_private
+    # web (src, as above)
+    code: col:code
+    path: col:path
+    target: virtual:web_target
+    ua: col:ua
+    host: col:host
+    method: col:method
+    # dns (src, as above)
+    query: col:query
+    rcode: col:rcode
+    base_domain: virtual:dns_base_domain
+    label_entropy: virtual:dns_label_entropy
+    longest_label: virtual:dns_longest_label
+    label_count: virtual:dns_label_count
+    # auth
+    outcome: virtual:auth_outcome
+    user: virtual:auth_user
+    ip: virtual:auth_ip
+    # auth and app
+    message: col:message
+    # app
+    source: virtual:app_source
+    is_error: virtual:app_is_error
+    severity_id: virtual:app_severity

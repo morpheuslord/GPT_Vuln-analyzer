@@ -1,0 +1,61 @@
+# Sigma log source (product / service / category) -> GVA formats and the field map to read them through.
+# A key left out matches anything; the most specific entry wins, the first listed wins a tie.
+#   formats      formats that can hold it (empty: any); the gva families select by OCSF class instead
+#   classes      only records of these OCSF classes;  operations: only records with these event ids
+#   family       read one of the five triage family queries (network, web, dns, auth, app)
+#   unmapped     "raw" or "eventdata": fields the map does not list are read from the raw record
+#   subject      default subject fields (through the map) when a rule names none
+logsources:
+    # Cloud audit logs: rule fields are the raw field names of each format.
+    - {product: aws, service: cloudtrail, formats: [cloudtrail], fieldmap: sigma, unmapped: raw}
+    - {product: azure, service: activitylogs, formats: [azure_activity], fieldmap: sigma, unmapped: raw}
+    - {product: azure, service: signinlogs, formats: [entra_signin], fieldmap: sigma, unmapped: raw}
+    - {product: gcp, service: gcp.audit, formats: [gcp_audit], fieldmap: sigma, unmapped: raw}
+
+    # Web requests.
+    - {category: webserver, formats: [web_access, alb, elb_classic, cloudfront, aws_waf, zeek_tsv, zeek_json, suricata_eve], fieldmap: sigma, classes: [4002]}
+    - {category: proxy, formats: [web_access, alb, elb_classic, cloudfront, aws_waf, zeek_tsv, zeek_json, suricata_eve], fieldmap: sigma, classes: [4002]}
+    - {category: dns, formats: [route53_resolver, zeek_tsv, zeek_json, suricata_eve], fieldmap: sigma, classes: [4003]}
+    - {category: firewall, formats: [vpc_flow, gcp_vpc_flow, azure_nsg_flow, azure_vnet_flow, firewall_kv, zeek_tsv, zeek_json, suricata_eve], fieldmap: sigma, classes: [4001]}
+    - {category: network_connection, product: zeek, formats: [zeek_tsv, zeek_json], fieldmap: sigma, classes: [4001]}
+    - {product: zeek, formats: [zeek_tsv, zeek_json], fieldmap: sigma}
+
+    # Linux log lines.
+    - {product: linux, service: auth, formats: [syslog, json_app], fieldmap: sigma}
+    - {product: linux, service: sshd, formats: [syslog, json_app], fieldmap: sigma}
+    - {product: linux, service: syslog, formats: [syslog, json_app], fieldmap: sigma}
+    - {product: linux, service: sudo, formats: [syslog, json_app], fieldmap: sigma}
+    - {product: linux, service: cron, formats: [syslog, json_app], fieldmap: sigma}
+
+    # Windows event logs: Sigma names under EventData are read from raw EventData.<name>.
+    - {product: windows, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata}
+    - {product: windows, category: process_creation, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["1", "4688"]}
+    - {product: windows, category: process_termination, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["5", "4689"]}
+    - {product: windows, category: driver_load, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["6"]}
+    - {product: windows, category: image_load, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["7"]}
+    - {product: windows, category: create_remote_thread, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["8"]}
+    - {product: windows, category: raw_access_thread, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["9"]}
+    - {product: windows, category: process_access, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["10"]}
+    - {product: windows, category: file_event, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["11"]}
+    - {product: windows, category: registry_add, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["12"]}
+    - {product: windows, category: registry_delete, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["12"]}
+    - {product: windows, category: registry_set, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["13"]}
+    - {product: windows, category: registry_event, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["12", "13", "14"]}
+    - {product: windows, category: create_stream_hash, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["15"]}
+    - {product: windows, category: pipe_created, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["17", "18"]}
+    - {product: windows, category: wmi_event, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["19", "20", "21"]}
+    - {product: windows, category: dns_query, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["22"]}
+    - {product: windows, category: file_delete, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["23", "26"]}
+    - {product: windows, category: file_change, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["2"]}
+    - {product: windows, category: network_connection, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["3", "5156"]}
+    - {product: windows, category: ps_module, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["4103"]}
+    - {product: windows, category: ps_script, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["4104"]}
+    - {product: windows, category: ps_classic_start, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["400"]}
+    - {product: windows, category: ps_classic_provider_start, formats: [windows_json, windows_evtx], fieldmap: sigma, unmapped: eventdata, operations: ["600"]}
+
+    # The GVA log taxonomy (rules in the GVA pack). Formats listed are the ones that produce each family.
+    - {product: gva, category: network, family: network, formats: [vpc_flow, gcp_vpc_flow, azure_nsg_flow, azure_vnet_flow, zeek_tsv, zeek_json, suricata_eve, firewall_kv], fieldmap: gva, subject: [src]}
+    - {product: gva, category: web, family: web, formats: [alb, elb_classic, cloudfront, aws_waf, zeek_tsv, zeek_json, suricata_eve, web_access, web_error], fieldmap: gva, subject: [src]}
+    - {product: gva, category: dns, family: dns, formats: [route53_resolver, zeek_tsv, zeek_json, suricata_eve], fieldmap: gva, subject: [src]}
+    - {product: gva, category: auth, family: auth, formats: [cloudtrail, entra_signin, syslog, windows_json, windows_evtx, json_app], fieldmap: gva, subject: [ip]}
+    - {product: gva, category: app, family: app, fieldmap: gva, subject: [source]}

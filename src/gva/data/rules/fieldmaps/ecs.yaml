@@ -1,0 +1,43 @@
+# Elastic Common Schema names (used by Elastic detection rules) -> where GVA reads them. Only fields
+# GVA keeps are listed; a rule using any other ECS field is skipped with "unmapped field".
+name: ecs
+fields:
+    source.ip: virtual:src_address
+    source.port: ocsf:src_endpoint.port
+    destination.ip: ocsf:dst_endpoint.ip
+    destination.port: ocsf:dst_endpoint.port
+    network.transport: ocsf:connection_info.protocol_name
+    event.action: ocsf:api.operation
+    event.outcome: virtual:event_outcome
+    event.provider: ocsf:api.service.name
+    event.code: col:operation
+    user.name: col:principal
+    url.original: virtual:url_original
+    url.path: ocsf:http_request.url.path
+    url.query: virtual:uri_query
+    url.domain: ocsf:http_request.url.hostname
+    http.request.method: ocsf:http_request.http_method
+    http.request.referrer: ocsf:http_request.referrer
+    http.response.status_code: ocsf:http_response.code
+    user_agent.original: ocsf:http_request.user_agent
+    dns.question.name: ocsf:query.hostname
+    dns.question.type: ocsf:query.type
+    dns.response_code: ocsf:rcode
+    process.name: virtual:process_name
+    process.executable: virtual:win_image
+    process.command_line: raw:EventData.CommandLine
+    process.parent.executable: virtual:win_parent_image
+    host.name: ocsf:dst_endpoint.hostname
+    cloud.provider: ocsf:cloud.provider
+    cloud.region: ocsf:cloud.region
+    cloud.account.id: ocsf:cloud.account.uid
+    aws.cloudtrail.user_identity.arn: ocsf:actor.user.uid
+    aws.cloudtrail.user_identity.type: ocsf:actor.user.type
+    aws.cloudtrail.user_identity.access_key_id: ocsf:actor.session.uid
+    aws.cloudtrail.error_code: ocsf:api.response.error
+    aws.cloudtrail.error_message: ocsf:api.response.error_message
+    aws.cloudtrail.request_parameters: raw:requestParameters
+    aws.cloudtrail.response_elements: raw:responseElements
+    aws.cloudtrail.event_type: raw:eventType
+    message: ocsf:message
+    event.original: col:line

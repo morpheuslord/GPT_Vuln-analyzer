@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from types import TracebackType
@@ -212,6 +212,26 @@ class EventStore:
         """Close this (writing) connection and reopen the file read-only."""
         self.close()
         return EventStore(self.path, read_only=True)
+
+    def register_function(
+        self, name: str, function: Callable[..., Any], params: list[str], returns: str, special_nulls: bool = False
+    ) -> None:
+        """Make a Python function callable from SQL on this connection (type names such as ``"VARCHAR"``)."""
+        if self._conn is None:
+            raise ConfigError("the event store is closed")
+        duckdb = _duckdb()
+        types = getattr(duckdb, "sqltypes", None) or duckdb.typing
+        try:
+            self._conn.remove_function(name)
+        except duckdb.Error:
+            pass  # not registered yet
+        self._conn.create_function(
+            name,
+            function,
+            [getattr(types, kind) for kind in params],
+            getattr(types, returns),
+            null_handling="special" if special_nulls else "default",
+        )
 
     def count(self) -> int:
         return int(self.query("SELECT count(*) AS n FROM events")[0]["n"])

@@ -16,6 +16,7 @@ import importlib.resources
 import re
 from abc import ABC, abstractmethod
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, ClassVar, Literal
@@ -132,7 +133,12 @@ def _build_backend_class() -> type:
 
         # Field and value rendering ---------------------------------------------------
 
+        # The rule compiler sets this to read fields through a field map; None keeps the plain raw JSON path.
+        field_resolver: Callable[[str], str] | None = None
+
         def escape_and_quote_field(self, field_name: str) -> str:
+            if self.field_resolver is not None:
+                return self.field_resolver(field_name)
             parts = field_name.split(".")
             if not field_name or any(not self._FIELD_PART.match(part) for part in parts):
                 raise SigmaValueError(f"field name {field_name[:80]!r} has characters GVA does not accept")
