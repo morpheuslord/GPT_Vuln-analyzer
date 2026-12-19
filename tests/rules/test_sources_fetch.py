@@ -397,6 +397,42 @@ class TestInstall:
         assert not report.results[0].ok and "no rule files" in report.results[0].message
         assert manager.installed() == [] and list(sources_dir(manager).glob("demo/*")) == []
 
+    async def test_a_licence_only_archive_is_refused_and_the_working_install_stays(
+        self, manager: SourceManager, github: FakeGitHub
+    ) -> None:
+        assert (await manager.update(["demo"])).all_ok
+        empty = ArchiveBuilder().file("LICENSE", LICENSE_TEXT).file("NOTICE").directory("rules/web").build()
+        github.add(archive_url(COMMIT_B), httpx.Response(200, content=empty))
+        manager.settings.rules.sources = [{**ENTRY_DATA, "ref": COMMIT_B}]
+        report = await manager.update(["demo"])
+        assert not report.results[0].ok and "no rule files" in report.results[0].message
+        assert [item.commit for item in manager.installed()] == [COMMIT_A]
+        assert sorted(p.name for p in (sources_dir(manager) / "demo").iterdir()) == [COMMIT_A]
+        assert manager.installed()[0].files_kept > 0 and manager._index(manager.installed()[0])[0] > 0
+        assert any(
+            "no files in the mapped folders" in e["message"]
+            for e in manager.log.tail(50, kind="extract", level="error")
+        )
+
+    async def test_a_first_install_of_only_a_licence_is_refused(
+        self, manager: SourceManager, github: FakeGitHub
+    ) -> None:
+        github.add(archive_url(COMMIT_A), httpx.Response(200, content=ArchiveBuilder().file("LICENSE").build()))
+        report = await manager.update(["demo"])
+        assert not report.results[0].ok and manager.installed() == []
+
+    async def test_an_update_that_loads_no_rules_warns_next_to_the_working_copy(
+        self, manager: SourceManager, github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        assert (await manager.update(["demo"])).all_ok
+        github.add(archive_url(COMMIT_B), httpx.Response(200, content=good_archive(b"title: other\n")))
+        manager.settings.rules.sources = [{**ENTRY_DATA, "ref": COMMIT_B}]
+        real = manager._index
+        monkeypatch.setattr(manager, "_index", lambda item: (0, 5) if item.commit == COMMIT_B else real(item))
+        result = (await manager.update(["demo"])).results[0]
+        assert result.ok and "WARNING" in result.message
+        assert any("loads no rules" in e["message"] for e in manager.log.tail(50, kind="install", level="warning"))
+
     async def test_a_hostile_update_keeps_the_previous_install(
         self, manager: SourceManager, github: FakeGitHub
     ) -> None:

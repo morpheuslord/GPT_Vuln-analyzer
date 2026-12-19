@@ -87,6 +87,22 @@ def test_precedence_same_id_in_two_local_folders_keeps_the_first(tmp_path: Path)
     assert any("duplicate" in skip.reason for skip in catalogue.skipped)
 
 
+def test_duplicate_ids_in_two_very_deep_paths_never_crash_the_build(tmp_path: Path) -> None:
+    deep = Path(*["d" * 200] * 8)
+    first = write_rules(tmp_path / "one" / deep, rule("dup", title="first"))
+    second = write_rules(tmp_path / "two" / deep, rule("dup", title="second\x1b[0m"))
+    catalogue = build(tmp_path, folders=[first, second])
+    assert entry(catalogue, "local:dup").spec.title == "first"
+    (skip,) = [s for s in catalogue.skipped if "duplicate" in s.reason]
+    assert len(skip.reason) == 500 and len(skip.where) <= 300 and skip.rule_id == "local:dup"
+
+
+def test_a_rule_that_fails_to_compile_with_a_huge_reason_is_listed_not_raised(tmp_path: Path) -> None:
+    folder = write_rules(tmp_path / "mine", rule("big", title="t" * 5000, description="\x00" * 9000))
+    catalogue = build(tmp_path, folders=[folder])
+    assert all(len(s.reason) <= 500 and len(s.where) <= 300 for s in catalogue.skipped)
+
+
 def test_precedence_replacing_a_rule_that_is_not_loaded_only_warns(tmp_path: Path) -> None:
     folder = write_rules(tmp_path / "mine", rule("lonely", replaces="sigmahq:not-installed"))
     catalogue = build(tmp_path, folders=[folder])
