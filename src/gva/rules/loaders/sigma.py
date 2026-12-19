@@ -152,7 +152,7 @@ class SigmaLoader(RuleLoader):
                     entry["id"] = swapped.get(str(entry["id"]).strip(), swap(entry["id"]))
             correlation = document.get("correlation")
             names = correlation.get("rules") if isinstance(correlation, dict) else None
-            if isinstance(names, list):
+            if isinstance(correlation, dict) and isinstance(names, list):
                 correlation["rules"] = [swapped.get(name, name) if isinstance(name, str) else name for name in names]
         return original
 
@@ -216,15 +216,18 @@ class SigmaLoader(RuleLoader):
         sources = [getattr(ref, "rule", None) for ref in rule.rules or []]
         if not sources or any(source is None or not hasattr(source, "detection") for source in sources):
             raise RuleSkipped("parse", "the correlation points at rules that are missing or not plain rules")
-        first = sources[0].logsource
-        if any(self._triple(source.logsource) != self._triple(first) for source in sources):
+        plain: list[Any] = list(sources)  # every entry was just checked to be a rule
+        first = plain[0].logsource
+        if any(self._triple(source.logsource) != self._triple(first) for source in plain):
             raise RuleSkipped("parse", "the referenced rules use different log sources")
         detection: dict[str, Any] = {}
         branches: list[str] = []
-        for ref, source in zip(rule.rules, sources, strict=True):
+        for ref, source in zip(rule.rules, plain, strict=True):
             key = re.sub(r"\W", "_", ref.reference)
             if key == "condition":
                 key = "ref_condition"  # "condition" is the one name a selection must not take
+            if key in branches:
+                continue  # the same rule named twice is one branch
             branches.append(key)
             self._merge(detection, key, source.detection.to_dict())
         if kind is CorrelationType.TEMPORAL:

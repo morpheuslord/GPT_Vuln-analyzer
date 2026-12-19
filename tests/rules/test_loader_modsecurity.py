@@ -311,7 +311,6 @@ class TestRegexSupport:
             r"a\+\+",
             r"x{2,3}",
             r"(?s).",
-            r"(?-i)x",
             r"[[:alpha:]]+",
             r"(?i:union\s+select)",
         ],
@@ -324,7 +323,19 @@ class TestRegexSupport:
         assert selection(one("ARGS", "@rx " + "a" * 4_000))["cs-uri-query|re"] == "a" * 4_000
 
     @pytest.mark.parametrize(
-        "pattern", ["a{1,2000}", "a{1001}", "a**", "a+*", "a*{2}", "a{2}{3}", "(", "(?<n>a)", "[b-a]"]
+        "pattern",
+        [
+            "a{1,2000}",
+            "a{1001}",
+            "a**",
+            "a+*",
+            "a*{2}",
+            "a{2}{3}",
+            "(",
+            "(?<n>a)",
+            "[b-a]",
+            "(?-i)x",
+        ],  # RE2 takes (?-i)x but Python's re, which pySigma uses, does not
     )
     def test_repeat_counts_nested_quantifiers_and_broken_regexes_are_skipped(self, pattern):
         assert "RE2" in skip_reason(rule(operator=f"@rx {pattern}"))

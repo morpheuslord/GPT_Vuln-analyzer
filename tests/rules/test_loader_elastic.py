@@ -279,13 +279,21 @@ class TestIndexTable:
             ("winlogbeat-*", "windows/*/*"),
             ("logs-network_traffic.dns-*", "*/*/dns"),
             ("logs-network_traffic.http-*", "*/*/webserver"),
-            ("logs-network_traffic.*", "*/*/network_connection"),
+            ("logs-network_traffic.*", "*/*/firewall"),
+            ("packetbeat-*", "*/*/firewall"),
             ("logs-endpoint.events.process-*", "*/*/process_creation"),
         ],
     )
     def test_index_patterns_pick_a_logsource(self, index, label):
         (rule,) = load(toml_rule(index=f'["{index}"]')).rules
         assert rule.logsource.label() == label and rule.fieldmap == "ecs"
+
+    @pytest.mark.parametrize("index", ["logs-network_traffic.flow-*", "packetbeat-*"])
+    def test_network_indices_land_on_a_logsource_the_catalogue_knows(self, index):
+        from gva.rules.fields import FieldCatalog
+
+        (rule,) = load(toml_rule(index=f'["{index}"]')).rules
+        assert FieldCatalog.load().resolve(rule.logsource) is not None
 
     def test_generic_index_uses_the_event_dataset(self):
         text = toml_rule(query="event.dataset:okta.system and user.name:x", index='["filebeat-*"]')

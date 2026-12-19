@@ -189,7 +189,7 @@ class TestCorrelation:
     def test_timespan_over_the_cap_is_skipped(self):
         text = corr("event_count", "{gte: 2}").replace("timespan: 5m", "timespan: 4w")
         result = load(text)
-        assert result.rules == [] and result.skipped
+        assert all(r.correlation is None for r in result.rules) and result.skipped
 
     def test_temporal_over_selections(self):
         text = """
@@ -226,11 +226,12 @@ level: medium
 
     def test_unsupported_type_is_skipped(self):
         result = load(corr("value_avg", "{gte: 5, field: bytes}"))
-        assert result.rules == [] and "not supported" in result.skipped[0].reason
+        # The base rule survives a skipped correlation (see test_base_rule_of_a_skipped_correlation_is_not_lost).
+        assert all(r.correlation is None for r in result.rules) and "not supported" in result.skipped[0].reason
 
     def test_unsupported_operator_is_skipped(self):
         result = load(corr("event_count", "{lt: 5}"))
-        assert result.rules == [] and result.skipped
+        assert all(r.correlation is None for r in result.rules) and result.skipped
 
     def test_reference_to_a_missing_rule_is_skipped(self):
         text = corr("event_count", "{gte: 2}").replace("rules: [base]", "rules: [nothing_like_it]")
@@ -247,7 +248,7 @@ level: medium
 
     def test_correlation_referencing_itself_does_not_hang(self):
         text = corr("event_count", "{gte: 2}").replace("rules: [base]", "rules: [22222222-2222-2222-2222-222222222222]")
-        assert load(text).rules == []
+        assert all(r.correlation is None for r in load(text).rules)
 
 
 class TestReviewFixes:
@@ -307,7 +308,8 @@ class TestReviewFixes:
     def test_fractional_thresholds_are_skipped(self, threshold):
         result = load(corr("value_sum", "{gte: " + threshold + ", field: bytes}"))
         assert all(r.correlation is None for r in result.rules)
-        assert any("whole number" in s.reason for s in result.skipped)
+        # pySigma refuses .inf and .nan itself, before the loader's own whole-number check.
+        assert any("whole number" in s.reason or "SigmaCorrelationRuleError" in s.reason for s in result.skipped)
 
     def test_whole_float_threshold_is_fine(self):
         (rule,) = load(corr("value_sum", "{gte: 10.0, field: bytes}")).rules
@@ -319,11 +321,20 @@ class TestReviewFixes:
         assert [r.local_id for r in load(text, "f.yml").rules] == ["a1", "f.yml#0"]
 
     def test_a_base_rule_called_condition_does_not_overwrite_the_condition(self):
+        second = (
+            "---\ntitle: Other\nname: other\nid: 33333333-3333-3333-3333-333333333333\n"
+            "logsource: {product: aws, service: cloudtrail}\n"
+            "detection:\n  selection: {eventName: Bar}\n  condition: selection\n"
+        )
         text = corr("temporal_ordered", "{gte: 1}").replace("name: base", "name: condition")
-        text = text.replace("rules: [base]", "rules: [condition, condition]")
-        result = load(text)
-        for rule in result.rules:
-            assert isinstance(rule.detection["condition"], list)
+        text = text.replace("rules: [base]", "rules: [condition, other]") + second
+        (rule,) = [r for r in load(text).rules if r.correlation is not None]
+        assert rule.detection["condition"] == ["ref_condition", "other"]
+
+    def test_the_same_base_rule_named_twice_is_one_step(self):
+        text = corr("event_count", "{gte: 2}").replace("rules: [base]", "rules: [base, base]")
+        (rule,) = load(text).rules
+        assert rule.detection["condition"] == ["base__selection"]
 
 
 class TestEveryLoadedRuleCompiles:

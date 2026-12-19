@@ -273,6 +273,7 @@ class KqlSigmaBuilder:
     def _leaf(self, leaf: KqlLeaf, negated: bool) -> str:
         if len(self.selections) >= self.MAX_LEAVES:
             raise RuleSkipped("parse", f"more than {self.MAX_LEAVES} field tests in one query")
+        value: Any
         if leaf.op == "exists":
             key, value = f"{leaf.field}|exists", True
         else:
@@ -320,8 +321,8 @@ class ElasticTomlLoader(RuleLoader):
         ("winlogbeat-*", LogSource(product="windows")),
         ("logs-network_traffic.dns*", LogSource(category="dns")),
         ("logs-network_traffic.http*", LogSource(category="webserver")),
-        ("logs-network_traffic.*", LogSource(category="network_connection")),
-        ("packetbeat-*", LogSource(category="network_connection")),
+        ("logs-network_traffic.*", LogSource(category="firewall")),
+        ("packetbeat-*", LogSource(category="firewall")),
         ("logs-endpoint.events.process*", LogSource(category="process_creation")),
         ("logs-endpoint.events.network*", LogSource(category="network_connection")),
         ("logs-endpoint.events.file*", LogSource(category="file_event")),

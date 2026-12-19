@@ -149,9 +149,10 @@ class LoaderRegistry:
             if not self._wanted(rel, include, exclude):
                 continue
             if fmt is not None:
-                loader: RuleLoader | None = self.for_format(fmt)
-                if path.suffix.lower() not in loader.suffixes:
+                chosen = self.for_format(fmt)
+                if path.suffix.lower() not in chosen.suffixes:
                     continue
+                loader: RuleLoader | None = chosen
             else:
                 head = "" if path.is_symlink() else self._head(path)
                 loader = self.for_path(path, head)
@@ -180,10 +181,9 @@ class LoaderRegistry:
     def _files(root: Path) -> list[Path]:
         """Every file under ``root`` in a stable order; symlinked folders are never entered."""
         found: list[Path] = []
-        for folder, dirs, files in os.walk(root, followlinks=False):
-            dirs.sort()
-            found.extend(Path(folder) / name for name in sorted(files))
-        return found
+        for folder, _dirs, files in os.walk(root, followlinks=False):
+            found.extend(Path(folder) / name for name in files)
+        return sorted(found, key=lambda path: path.relative_to(root).as_posix())
 
     @staticmethod
     def _rel(path: Path, root: Path) -> str:
