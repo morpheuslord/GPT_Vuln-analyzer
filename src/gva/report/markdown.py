@@ -110,8 +110,9 @@ class MarkdownWriter(ReportWriter):
                 lines.append(f"  - Deterministic: {self.escape(det.rule_id)}: {self.escape(det.title)}")
                 if det.description:
                     lines.append(f"    {self.escape(det.description)}")
-                if det.attribution:
-                    lines.append(f"  - {self.escape(det.attribution)}")
+                credit = self.attribution(f)
+                if credit:
+                    lines.append(f"  - {self.escape(credit)}")
             else:
                 lines.append("  - Deterministic: no rule fired")
             confidence = f.confidence.llm_verbalized

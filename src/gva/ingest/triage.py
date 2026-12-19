@@ -20,15 +20,7 @@ from typing import Any
 
 from gva.errors import ConfigError
 
-__all__ = ["FAMILIES", "check_settings", "core_enabled", "core_options", "parse_rule_option"]
-
-FAMILIES: dict[str, str] = {
-    "network": "network and flow rules",
-    "web": "web request rules",
-    "dns": "DNS rules",
-    "auth": "sign-in rules",
-    "app": "application log rules",
-}
+__all__ = ["check_settings", "core_enabled", "core_options", "parse_rule_option"]
 
 # -- shared helpers --------------------------------------------------------------------------
 
@@ -128,7 +120,7 @@ def auth_outcome(row: dict[str, Any]) -> tuple[str, str | None, str | None] | No
 
 # -- application logs (any record with a message) --------------------------------------------
 
-_ERROR_TEXT = re.compile(r"\b(?:ERROR|FATAL|CRITICAL|CRIT|PANIC|SEVERE|EMERG)\b|Traceback \(most recent call last\)"
+ERROR_TEXT = re.compile(r"\b(?:ERROR|FATAL|CRITICAL|CRIT|PANIC|SEVERE|EMERG)\b|Traceback \(most recent call last\)"
                          r"|\bpanic: |Exception(?:: | in thread)|\[(?:error|crit|alert|emerg)\]")  # fmt: skip
 
 
@@ -137,7 +129,6 @@ CORE_RULES: dict[str, tuple[str, dict[str, Any]]] = {
     "GVA-ING-001": ("Burst of access-denied API errors", {"window_s": 300, "medium": 10, "high": 50}),
     "GVA-ING-002": ("Audit logging turned off", {"restart_window_s": 3600}),
     "GVA-ING-003": ("First activity from a principal (with 004 and 005: first seen)", {}),
-    "sigma": ("Bundled and user Sigma rules", {}),
 }
 
 
@@ -205,7 +196,7 @@ def core_enabled(rule_id: str, disabled: Iterable[str], overrides: dict[str, dic
 
 # -- the family queries ----------------------------------------------------------------------
 
-_NETWORK_SQL = """
+NETWORK_SQL = """
 SELECT record_id, time, format,
        json_extract_string(ocsf, '$.src_endpoint.ip') AS src,
        json_extract_string(ocsf, '$.dst_endpoint.ip') AS dst,
@@ -216,7 +207,7 @@ SELECT record_id, time, format,
 FROM events WHERE class_uid = 4001 AND time IS NOT NULL ORDER BY time, record_id LIMIT ?
 """
 
-_WEB_SQL = """
+WEB_SQL = """
 SELECT record_id, time, format,
        coalesce(src_ip, json_extract_string(ocsf, '$.src_endpoint.ip')) AS src,
        TRY_CAST(json_extract_string(ocsf, '$.http_response.code') AS INTEGER) AS code,
@@ -235,7 +226,7 @@ FROM events WHERE format = 'web_error' AND time IS NOT NULL
 ORDER BY time, record_id LIMIT ?
 """
 
-_DNS_SQL = """
+DNS_SQL = """
 SELECT record_id, time, format,
        coalesce(src_ip, json_extract_string(ocsf, '$.src_endpoint.ip')) AS src,
        json_extract_string(ocsf, '$.query.hostname') AS query,
@@ -243,7 +234,7 @@ SELECT record_id, time, format,
 FROM events WHERE class_uid = 4003 AND time IS NOT NULL ORDER BY time, record_id LIMIT ?
 """
 
-_AUTH_SQL = """
+AUTH_SQL = """
 SELECT record_id, time, format, class_uid, principal, src_ip, operation, error_code,
        json_extract_string(ocsf, '$.status') AS status,
        TRY_CAST(json_extract_string(ocsf, '$.status_id') AS INTEGER) AS status_id,
@@ -255,7 +246,7 @@ WHERE time IS NOT NULL AND (class_uid = 3002 OR (
 ORDER BY time, record_id LIMIT ?
 """
 
-_APP_SQL = """
+APP_SQL = """
 SELECT record_id, time, format, object_uri,
        TRY_CAST(json_extract_string(ocsf, '$.severity_id') AS INTEGER) AS severity_id,
        coalesce(json_extract_string(ocsf, '$.message'), line) AS message,
@@ -265,6 +256,6 @@ ORDER BY time NULLS LAST, record_id LIMIT ?
 """
 
 
-def _short(uri: str | None) -> str:
+def short_uri(uri: str | None) -> str:
     text = uri or "(unknown)"
     return text.rsplit("/", 1)[-1][:200] or text[:200]

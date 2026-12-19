@@ -200,3 +200,14 @@ def test_concurrent_writers_never_interleave_lines(tmp_path: Path) -> None:
 def test_default_log_lives_under_the_rules_data_folder() -> None:
     settings = Settings()
     assert RulesLog.default(settings).path == settings.rules.dir(settings) / "rules.log"
+
+
+def test_detail_writes_nothing_unless_verbose(tmp_path: Path) -> None:
+    quiet = RulesLog(tmp_path / "quiet.log")
+    quiet.detail("skip", "rule a: cannot run", rule="a")
+    assert not (tmp_path / "quiet.log").exists()
+    loud = RulesLog(tmp_path / "loud.log")
+    loud.attach(lambda text: None, verbose=True)
+    loud.detail("skip", "rule a: cannot run", rule="a")
+    (entry,) = read_lines(tmp_path / "loud.log")
+    assert entry["kind"] == "skip" and entry["level"] == "debug" and entry["rule"] == "a"
