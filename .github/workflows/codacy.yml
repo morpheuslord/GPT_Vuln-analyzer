@@ -45,10 +45,18 @@ jobs:
           # Report everything; the build is not failed on findings.
           max-allowed-issues: 2147483647
           upload: false
-      - name: Check there is something to upload
+      # The CLI can write several runs even for one tool, and code scanning takes one run per
+      # category, so the runs are merged: rules by id, results with ruleIndex dropped (it points
+      # into a run's own rule list, which no longer holds once the lists are merged).
+      - name: Merge the runs into one
         id: found
         run: |
           if [ -s results.sarif ] && [ "$(jq '.runs | length' results.sarif)" -gt 0 ]; then
+            jq '.runs as $all | .runs = [$all[0]
+                  | .tool.driver.rules = ([$all[].tool.driver.rules[]?] | unique_by(.id))
+                  | .results = [$all[].results[]? | del(.ruleIndex)]]' results.sarif > merged.sarif
+            mv merged.sarif results.sarif
+            echo "runs=$(jq '.runs | length' results.sarif) results=$(jq '.runs[0].results | length' results.sarif)"
             echo "upload=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Upload ${{ matrix.tool }} results

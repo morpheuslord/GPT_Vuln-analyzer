@@ -206,7 +206,7 @@ class RuleCompiler:
         where = self._render(plan)
         escalated = self._level_case(self._escalations(plan))
         return (
-            f"WITH base AS ({plan.relation}) "  # noqa: S608
+            f"WITH base AS ({plan.relation}) "  # noqa: S608  # nosec B608
             f"SELECT record_id, time, subject, escalated_level FROM ("
             f"SELECT record_id, time, {self._subject(plan, [])} AS subject, {escalated} AS escalated_level, "
             f"row_number() OVER (PARTITION BY {self._subject(plan, [])} ORDER BY time NULLS LAST, record_id) AS nth "
@@ -247,7 +247,7 @@ class RuleCompiler:
         where = self._render(plan)
         severity, floor = self._band_case(plan, "b.peak")
         return (
-            f"WITH base AS ({plan.relation}), "  # noqa: S608
+            f"WITH base AS ({plan.relation}), "  # noqa: S608  # nosec B608
             f"cand AS (SELECT record_id, time, {subject} AS subj{value}{esc_columns} "
             f"FROM base WHERE time IS NOT NULL AND ({where}){self._filters(plan)}), "
             f"hit AS (SELECT * FROM cand WHERE TRUE{extra} ORDER BY time, record_id LIMIT {self.MAX_CORRELATION_ROWS}), "  # noqa: E501
@@ -282,14 +282,14 @@ class RuleCompiler:
         esc_columns = "".join(f", COALESCE({test}, FALSE) AS e{i}" for i, (_, test) in enumerate(escalations))
         carried = "".join(f", e{i}" for i in range(len(escalations)))
         chain = [
-            f"c1 AS (SELECT subj, time AS t1, time AS tp, seq AS sp, [record_id] AS ids{carried} "  # noqa: S608
+            f"c1 AS (SELECT subj, time AS t1, time AS tp, seq AS sp, [record_id] AS ids{carried} "  # noqa: S608  # nosec B608
             f"FROM hit WHERE {flags[steps[0]]})"
         ]
         for position, name in enumerate(steps[1:], start=2):
             merged = "".join(f", (c.e{i} OR h.e{i}) AS e{i}" for i in range(len(escalations)))
             # ASOF takes, per chain, the nearest later record of this step in one sorted pass.
             chain.append(
-                f"c{position} AS (SELECT c.subj, c.t1, h.time AS tp, h.seq AS sp, "  # noqa: S608
+                f"c{position} AS (SELECT c.subj, c.t1, h.time AS tp, h.seq AS sp, "  # noqa: S608  # nosec B608
                 f"list_append(c.ids, h.record_id) AS ids{merged} "
                 f"FROM c{position - 1} c ASOF JOIN (SELECT * FROM hit WHERE {flags[name]}) h "
                 f"ON c.subj = h.subj AND c.sp < h.seq WHERE h.time <= c.t1 + {window})"
@@ -298,7 +298,7 @@ class RuleCompiler:
         esc_agg = self._level_case([(level, f"bool_or(e{i})") for i, (level, _) in enumerate(escalations)])
         severity, floor = self._band_case(plan, "g.peak")
         return (
-            f"WITH base AS ({plan.relation}), "  # noqa: S608
+            f"WITH base AS ({plan.relation}), "  # noqa: S608  # nosec B608
             f"pool AS (SELECT * FROM (SELECT record_id, time, {subject} AS subj{flag_columns}{esc_columns} "
             f"FROM base WHERE time IS NOT NULL{self._filters(plan)}) WHERE {any_flag} "
             f"ORDER BY time, record_id LIMIT {self.MAX_CORRELATION_ROWS}), "

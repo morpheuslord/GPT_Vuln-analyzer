@@ -276,7 +276,7 @@ class SigmaLoader(RuleLoader):
         return source.product, source.service, source.category
 
     def _rename(self, token: str, key: str) -> str:
-        if token == "them":  # noqa: S105 - a Sigma condition word, not a secret
+        if token == "them":  # noqa: S105  # nosec B105 - a Sigma condition word, not a secret
             return f"{key}__*"
         if token in self.CONDITION_WORDS or token.isdigit():
             return token

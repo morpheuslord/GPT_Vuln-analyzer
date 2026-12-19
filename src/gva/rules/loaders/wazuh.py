@@ -40,7 +40,8 @@ from gva.rules.model import (
 )
 
 if TYPE_CHECKING:
-    from xml.etree.ElementTree import Element
+    # Only a type for annotations; every document is parsed with defusedxml.
+    from xml.etree.ElementTree import Element  # nosec B405
 
 __all__ = ["OsPattern", "WazuhXmlLoader"]
 

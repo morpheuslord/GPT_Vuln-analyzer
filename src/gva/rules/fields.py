@@ -91,23 +91,23 @@ def relation_sql(family: str, rows: int = FAMILY_ROWS) -> str:
         return sql.replace("LIMIT ?", f"LIMIT {int(rows)}").strip()
 
     if family == "network":
-        return f"SELECT * FROM ({cut(NETWORK_SQL)}) AS fam"  # noqa: S608
+        return f"SELECT * FROM ({cut(NETWORK_SQL)}) AS fam"  # noqa: S608  # nosec B608
     if family == "web":
         # The family query has no request method column; the join adds it from the OCSF view.
         return (
-            f"SELECT fam.*, json_extract_string(e.ocsf, '$.http_request.http_method') AS method "  # noqa: S608
+            f"SELECT fam.*, json_extract_string(e.ocsf, '$.http_request.http_method') AS method "  # noqa: S608  # nosec B608
             f"FROM ({cut(WEB_SQL)}) AS fam LEFT JOIN events e USING (record_id)"
         )
     if family == "dns":
-        return f"SELECT * FROM ({cut(DNS_SQL)}) AS fam"  # noqa: S608
+        return f"SELECT * FROM ({cut(DNS_SQL)}) AS fam"  # noqa: S608  # nosec B608
     if family == "auth":
         # Only records that read as a sign-in stay (the same test the triage rules used).
         return (
-            f"SELECT * FROM ({cut(AUTH_SQL)}) AS fam WHERE gva_auth_outcome(class_uid, principal, src_ip, "  # noqa: S608
+            f"SELECT * FROM ({cut(AUTH_SQL)}) AS fam WHERE gva_auth_outcome(class_uid, principal, src_ip, "  # noqa: S608  # nosec B608
             f"operation, status, status_id, format, error_code, message) IS NOT NULL"
         )
     if family == "app":
-        return f"SELECT * FROM ({cut(APP_SQL)}) AS fam"  # noqa: S608
+        return f"SELECT * FROM ({cut(APP_SQL)}) AS fam"  # noqa: S608  # nosec B608
     return "SELECT * FROM events"
 
 
