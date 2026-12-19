@@ -4,13 +4,11 @@ Welcome to the GPT_Vuln-Analyzer project! We value the contributions of all our 
 
 ### 1. Clear and Concise Code
 
-
 - Write code that is easy to understand and maintain.
 - Use meaningful variable and function names to enhance code clarity.
 - Document your code using appropriate comments when necessary.
 
 ### 2. Types in Code
-
 
 - Define types for variables, parameters, and return values as much as possible.
 - Use type annotations to enhance code readability and maintainability.
@@ -18,20 +16,17 @@ Welcome to the GPT_Vuln-Analyzer project! We value the contributions of all our 
 
 ### 3. Constructive Feedback
 
-
 - Provide feedback in a constructive and helpful manner.
 - Focus on the code and its functionality rather than personal attributes or characteristics.
 - Offer suggestions for improvement and engage in open discussions.
 
 ### 4. Collaboration and Cooperation
 
-
 - Foster a collaborative and supportive environment where contributors can learn from each other.
 - Encourage teamwork and cooperation among community members.
 - Support and mentor new contributors to help them grow and develop their skills.
 
 ### 5. Handling Disagreements
-
 
 - In the event of disagreements, remain calm and respectful.
 - Seek common ground and find solutions through open and constructive communication.

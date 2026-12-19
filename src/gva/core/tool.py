@@ -17,7 +17,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path, PurePath
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -33,6 +33,9 @@ if TYPE_CHECKING:
     from gva.llm.quarantine import Quarantine
 
 InputT = TypeVar("InputT", bound=BaseModel)
+
+# What Tool.recheck answers when the tool has no deterministic way to check a claim.
+CANNOT_RECHECK: Final = None
 
 
 class ToolSpec(BaseModel):
@@ -106,7 +109,8 @@ class Tool(ABC, Generic[InputT]):
 
     def recheck(self, claim: Claim, report: DeterministicReport, raw: RawObservation) -> VerificationStatus | None:
         """Check an LLM-added claim deterministically. ``None`` means this tool cannot check it."""
-        del claim, report, raw  # the default cannot check anything (None); tools that can use all three
+        del claim, report, raw  # the default cannot check anything; tools that can use all three
+        return CANNOT_RECHECK
 
     def parse_inputs(self, inputs: dict[str, Any] | BaseModel) -> InputT:
         """Validate raw inputs against ``spec.input_model``; a bad dict raises ``ConfigError``."""

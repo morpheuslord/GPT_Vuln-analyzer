@@ -4,7 +4,6 @@ Hey there! 👋 Thank you for your interest in contributing to the GPT_Vuln-Anal
 
 ### Testing and Reporting Errors
 
-
 - One of the most valuable ways you can contribute is by testing the code thoroughly.
 - Identify any bugs, errors, or unexpected behaviour you encounter during your testing.
 - When reporting an issue, please provide clear and detailed steps to reproduce the problem.
@@ -12,14 +11,12 @@ Hey there! 👋 Thank you for your interest in contributing to the GPT_Vuln-Anal
 
 ### Proposing Improvements
 
-
 - We encourage you to suggest improvements that can enhance the functionality, performance, or usability of the GPT_Vuln-Analyzer project.
 - When proposing an improvement, please clearly explain the significance or importance of the suggested change.
 - Focus on the "why" rather than the "what." Could you explain how the improvement will benefit users and make the project better as a whole?
 - Feel free to share your ideas informally, as if you were explaining them to a friend.
 
 ### Keeping the Existing Codebase Intact
-
 
 - As you contribute, please ensure that your changes do not break any existing functionality.
 - Avoid introducing new issues or regressions into the codebase.
