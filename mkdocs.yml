@@ -150,4 +150,6 @@ nav:
       - Harness: evaluation-harness.md
   - API reference: api-reference.md
   - Contributing: contributing.md
-  - End-to-end tests: development/e2e.md
+  - Development:
+      - End-to-end tests: development/e2e.md
+      - OpenSSF practices: development/openssf.md
