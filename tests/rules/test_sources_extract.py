@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import io
 import stat
+import time
 from pathlib import Path
 
 import httpx
@@ -205,11 +206,33 @@ class TestHostileArchivesAreRefused:
             fetcher(log, tmp_path).extract(archive, make_entry(), dest)
         assert not files_under(dest)
 
+    @pytest.mark.parametrize("claimed", [1 << 33, 1 << 40, (1 << 63) - 1])
+    def test_a_huge_declared_size_in_an_unmapped_folder_is_refused_fast(
+        self, log: RulesLog, tmp_path: Path, dest: Path, claimed: int
+    ) -> None:
+        # Found by fuzzing: a skipped member is still read past, which took hours for a terabyte claim.
+        archive = ArchiveBuilder().lying_header("docs/huge.md", claimed)
+        started = time.monotonic()
+        with pytest.raises(ArchiveRefused, match="more than the stream may hold"):
+            fetcher(log, tmp_path).extract(archive, make_entry(), dest)
+        assert time.monotonic() - started < 5
+
     def test_extract_refuses_gzip_bomb(self, log: RulesLog, tmp_path: Path, dest: Path) -> None:
-        # Tiny to download, huge to expand: one file of zeros well past the stream cap, in an unmapped folder.
-        archive = ArchiveBuilder().file("data/zeros.bin", b"\0" * 3_000_000).build()
+        # Tiny to download, huge to expand: many files of zeros, each fine alone, well past the stream cap.
+        builder = ArchiveBuilder()
+        for number in range(30):
+            builder.file(f"data/zeros{number}.bin", b"\0" * 100_000)
+        archive = builder.build()
         assert len(archive) < 10_000
         with pytest.raises(ArchiveRefused, match="expands to more than"):
+            fetcher(log, tmp_path, stream_bytes=500_000).extract(archive, make_entry(), dest)
+        assert errors(log)
+
+    def test_one_member_declaring_more_than_the_stream_cap_is_refused(
+        self, log: RulesLog, tmp_path: Path, dest: Path
+    ) -> None:
+        archive = ArchiveBuilder().file("data/zeros.bin", b"\0" * 3_000_000).build()
+        with pytest.raises(ArchiveRefused, match="more than the stream may hold"):
             fetcher(log, tmp_path, stream_bytes=500_000).extract(archive, make_entry(), dest)
         assert errors(log)
 

@@ -29,7 +29,7 @@ HOSTILE_NAMES = [
 ]
 
 PREFIX = "repo-abc"
-KINDS = ("file", "dir", "symlink", "hardlink", "chardev", "fifo")
+KINDS = ["file", "dir", "symlink", "hardlink", "chardev", "fifo"]
 _TYPES = {
     "file": tarfile.REGTYPE,
     "dir": tarfile.DIRTYPE,

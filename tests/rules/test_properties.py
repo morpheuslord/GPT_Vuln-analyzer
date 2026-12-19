@@ -283,6 +283,32 @@ def test_compiled_sql_binds_on_an_empty_events_table(reader: EventStore, value: 
     reader._conn.execute("EXPLAIN " + compiled.sql)
 
 
+@pytest.mark.parametrize("category", ["network", "web", "auth", "dns", "app"])
+@pytest.mark.parametrize("field", FIELDS)
+def test_a_field_missing_from_the_log_source_is_skipped_not_unbound(
+    reader: EventStore, category: str, field: str
+) -> None:
+    # Found by fuzzing: "query" is a DNS column, so on any other log source the SQL did not bind.
+    spec = rule_spec(
+        {"selection": {field + "|contains": "x"}, "condition": "selection"}, LogSource(product="gva", category=category)
+    )
+    try:
+        compiled = COMPILER.compile(spec)
+    except RuleSkipped:
+        return
+    reader._conn.execute("EXPLAIN " + compiled.sql)
+
+
+@pytest.mark.parametrize("modifier", ["", "|contains", "|startswith", "|endswith", "|re"])
+def test_a_text_match_on_a_numeric_column_binds(reader: EventStore, modifier: str) -> None:
+    # Found by fuzzing: ilike_escape() has no INTEGER overload, so a port matched as text did not bind.
+    spec = rule_spec(
+        {"selection": {"dport" + modifier: "44"}, "condition": "selection"},
+        LogSource(product="gva", category="network"),
+    )
+    reader._conn.execute("EXPLAIN " + COMPILER.compile(spec).sql)
+
+
 def test_unmapped_field_is_skipped_not_compiled() -> None:
     spec = rule_spec({"selection": {"no_such_field_at_all": "x"}, "condition": "selection"})
     with pytest.raises(RuleSkipped):
