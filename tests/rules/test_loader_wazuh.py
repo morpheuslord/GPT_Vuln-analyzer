@@ -9,7 +9,7 @@ import pytest
 
 from gva.core.evidence import Severity
 from gva.rules.loaders.base import LoaderRegistry
-from gva.rules.loaders.wazuh import OsPattern, WazuhXmlLoader
+from gva.rules.loaders.wazuh import OsPattern, WazuhXmlLoader, _Unsupported
 from gva.rules.model import CorrelationType, LoadResult, Provenance, RuleFormat, RuleSpec
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "rules" / "wazuh"
@@ -358,10 +358,34 @@ def test_same_tags_set_group_by(loader: WazuhXmlLoader, prov: Provenance, extra:
     assert rule.correlation is not None and rule.correlation.group_by == group_by
 
 
-def test_frequency_rule_with_own_conditions(loader: WazuhXmlLoader, prov: Provenance) -> None:
-    rule = by_local_id(parse(loader, prov, freq("<match>again</match>")))["2"]
-    assert "message|contains" in rule.detection["r2_0"]
-    assert " and " in rule.detection["condition"]
+def test_frequency_rule_with_own_conditions_and_a_matched_parent_is_skipped(
+    loader: WazuhXmlLoader, prov: Provenance
+) -> None:
+    # The parent describes the counted events, the own <match> the triggering one; one selection cannot hold both.
+    result = parse(loader, prov, freq("<match>again</match>"))
+    assert "2" not in by_local_id(result)
+    assert "separate trigger" in reasons(result)["wazuh:2"]
+
+
+def test_frequency_rule_with_an_if_sid_and_a_matched_parent_is_skipped(
+    loader: WazuhXmlLoader, prov: Provenance
+) -> None:
+    xml = rule_xml(
+        '<rule id="1" level="4"><match>fail</match></rule>',
+        '<rule id="2" level="4"><match>other</match></rule>',
+        '<rule id="3" level="10" frequency="5" timeframe="60">'
+        "<if_sid>2</if_sid><if_matched_sid>1</if_matched_sid></rule>",
+    )
+    assert "separate trigger" in reasons(parse(loader, prov, xml))["wazuh:3"]
+
+
+def test_frequency_rule_without_a_matched_parent_counts_its_own_matches(
+    loader: WazuhXmlLoader, prov: Provenance
+) -> None:
+    xml = rule_xml('<rule id="2" level="10" frequency="5" timeframe="60"><match>again</match><same_user/></rule>')
+    rule = by_local_id(parse(loader, prov, xml))["2"]
+    assert rule.detection["r2_0"] == {"message|contains": ["again"]}
+    assert rule.correlation is not None and rule.correlation.group_by == ["user"]
 
 
 def test_frequency_over_if_matched_group(loader: WazuhXmlLoader, prov: Provenance) -> None:
@@ -643,3 +667,77 @@ def test_sniff(loader: WazuhXmlLoader) -> None:
 
 def test_format_and_suffixes(loader: WazuhXmlLoader) -> None:
     assert loader.format is RuleFormat.WAZUH_XML and loader.suffixes == (".xml",)
+
+
+# ---- review fixes: RE2 safety, anchors, ids, IPs, chain depth ------------------------------------
+
+
+@pytest.mark.parametrize("pattern", ["\\w++", "a**", "\\d+*", "\\s*+"])
+def test_osregex_double_quantifiers_are_refused(pattern: str) -> None:
+    with pytest.raises(_Unsupported, match="two quantifiers"):
+        OsPattern.alternatives(pattern, "osregex")
+
+
+@pytest.mark.parametrize("pattern", ["a{1,2000}", "a{1001}", "a++", "a?+", "a**", "(?>a)", "a{2}{2}", "\\Gx"])
+def test_pcre2_patterns_re2_rejects_are_refused(loader: WazuhXmlLoader, prov: Provenance, pattern: str) -> None:
+    body = f'<regex type="pcre2">{pattern}</regex>'
+    assert "RE2" in skip_reason(loader, prov, body)
+
+
+def test_pcre2_escaped_plus_before_a_quantifier_still_loads(loader: WazuhXmlLoader, prov: Provenance) -> None:
+    rule = only_rule(loader, prov, '<regex type="pcre2">\\++x\\\\\\\\1</regex>')
+    assert rule.detection["r100_0"]["message|re"] == ["\\++x\\\\\\\\1"]
+
+
+def test_osregex_expansion_cannot_grow_past_the_limit(loader: WazuhXmlLoader, prov: Provenance) -> None:
+    body = "<regex>" + "\\p" * 200 + "</regex>"  # each \p expands to a 31 character class
+    assert "RE2" in skip_reason(loader, prov, body)
+
+
+def test_escaped_backslash_before_a_dollar_still_anchors() -> None:
+    assert OsPattern.alternatives("a\\\\$", "osregex") == [("endswith", "a\\\\")]
+    assert OsPattern.alternatives("a\\$", "osregex") == [("contains", "a$")]
+
+
+def test_literal_text_next_to_a_regex_piece_has_no_escaped_spaces() -> None:
+    kind, value = OsPattern.alternatives("a b\\w+", "osregex")[0]
+    assert kind == "re" and value == "a b[A-Za-z0-9@_-]+"
+
+
+def test_skips_for_duplicate_and_unreadable_rules_use_the_namespaced_id(
+    loader: WazuhXmlLoader, prov: Provenance
+) -> None:
+    one = rule_xml('<rule id="1" level="4"><match>a</match></rule>')
+    two = rule_xml('<rule id="1" level="9"><match>b</match></rule>', '<rule id="7" level="x"><match>c</match></rule>')
+    result = loader.parse_files([("a.xml", one), ("b.xml", two)], prov)
+    assert {s.rule_id for s in result.skipped} == {"wazuh:1", "wazuh:7"}
+
+
+@pytest.mark.parametrize("value", ["1.2.3.4/99", "foo/bar", "10.0.0.0/", "/8"])
+def test_bad_cidr_is_refused_at_load(loader: WazuhXmlLoader, prov: Provenance, value: str) -> None:
+    assert "IP range" in skip_reason(loader, prov, f"<srcip>{value}</srcip>")
+
+
+def test_ip_wildcards_are_matched_as_written(loader: WazuhXmlLoader, prov: Provenance) -> None:
+    rule = only_rule(loader, prov, "<srcip>1.2.3.*</srcip>")
+    assert rule.detection["r100_0"] == {"src_ip": ["1.2.3.\\*"]}
+
+
+def test_a_rule_that_ran_too_deep_from_one_entry_loads_from_a_shallower_one(
+    loader: WazuhXmlLoader, prov: Provenance
+) -> None:
+    rules = ['<rule id="1" level="0"><match>seed</match></rule>']
+    for i in range(2, 31):
+        rules.append(f'<rule id="{i}" level="4"><if_sid>{i - 1}</if_sid><match>m{i}</match></rule>')
+    rules.reverse()  # the deepest rule goes first, so its failed walk happens before the shallow ones are asked for
+    loaded = by_local_id(parse(loader, prov, rule_xml(*rules)))
+    assert "2" in loaded and "20" in loaded and "30" not in loaded
+
+
+@pytest.mark.parametrize("name", ["sshd_rules.xml", "web_rules.xml"])
+def test_every_fixture_rule_compiles(loader: WazuhXmlLoader, prov: Provenance, name: str) -> None:
+    from tests.rules.loader_check import assert_compiles
+
+    result = loader.load_file(FIXTURES / name, FIXTURES, prov)
+    assert result.rules
+    assert assert_compiles(result.rules) >= 1

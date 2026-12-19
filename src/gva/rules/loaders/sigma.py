@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import uuid
 from typing import Any, ClassVar
 
 import yaml
@@ -38,13 +39,15 @@ class SigmaLoader(RuleLoader):
         "event_count": CorrelationType.EVENT_COUNT,
         "value_count": CorrelationType.VALUE_COUNT,
         "value_sum": CorrelationType.VALUE_SUM,
-        "temporal": CorrelationType.TEMPORAL,
         "temporal_ordered": CorrelationType.TEMPORAL,
     }
     # Sigma comparison operators turned into "lowest value that triggers"; GT needs one more than its count.
     OPERATOR_OFFSET: ClassVar[dict[str, int]] = {"GTE": 0, "GT": 1}
     CONDITION_WORDS: ClassVar[frozenset[str]] = frozenset({"and", "or", "not", "of", "all"})
     TOKEN: ClassVar[re.Pattern[str]] = re.compile(r"[\w*]+")
+    MAX_ID = 160
+    # Ids that are not UUIDs are swapped for a UUID derived from them before pySigma sees the rule.
+    ID_SPACE: ClassVar[uuid.UUID] = uuid.UUID("6f1f3c52-3d0e-5a3e-9a43-67a7b1d0c0de")
 
     def parse(self, text: str, where: str, provenance: Provenance) -> LoadResult:
         from sigma.collection import SigmaCollection
@@ -54,8 +57,10 @@ class SigmaLoader(RuleLoader):
 
         result = LoadResult()
         try:
-            YamlGuard.check(text, where)
-            collection = SigmaCollection.from_yaml(text, collect_errors=True)
+            documents = self._documents(text, where)
+            # pySigma insists on UUID ids; real-world rules use all sorts, so it only ever sees UUIDs.
+            original_ids = self._uuid_ids(documents)
+            collection = SigmaCollection.from_dicts(documents, collect_errors=True)
         except ConfigError as exc:
             result.skip(where, "parse", str(exc))
             return result
@@ -68,30 +73,80 @@ class SigmaLoader(RuleLoader):
             detail = str(errors[0])[:160] if errors else "no rules in it"
             result.skip(where, "parse", f"not a Sigma rule file: {detail}")
             return result
-        # A base rule a correlation points at only feeds that correlation unless it asks to be generated too.
-        folded = {
-            id(ref.rule)
-            for rule in collection.rules
-            if isinstance(rule, SigmaCorrelationRule) and not rule.generate
-            for ref in rule.rules or []
-            if getattr(ref, "rule", None) is not None
-        }
-        for position, rule in enumerate(collection.rules):
-            local_id = str(rule.id) if getattr(rule, "id", None) else f"{where[-120:]}#{position}"
+        # Read every rule first; a base rule is only folded away by a correlation that was actually accepted.
+        loaded: list[tuple[Any, str, str, RuleSpec]] = []
+        unnamed = 0
+        for rule in collection.rules:
+            if getattr(rule, "id", None):
+                local_id = original_ids.get(str(rule.id), str(rule.id))
+            else:
+                local_id = f"{where[-120:]}#{unnamed}"
+                unnamed += 1
             full_id = RuleSpec.full_id(provenance.source_id, local_id)
             try:
                 if not isinstance(rule, SigmaRule | SigmaCorrelationRule):
                     raise RuleSkipped("parse", "filter rules are not supported")
                 if rule.errors:
                     raise RuleSkipped("parse", f"invalid rule: {str(rule.errors[0])[:160]}")
-                if id(rule) in folded:
-                    continue
-                result.rules.append(self._spec(rule, local_id, full_id, provenance))
+                loaded.append((rule, local_id, full_id, self._spec(rule, local_id, full_id, provenance)))
             except RuleSkipped as skipped:
                 result.skip(where, skipped.stage, skipped.reason, rule_id=full_id)
             except (SigmaError, ValidationError, ValueError, TypeError, KeyError, AttributeError) as exc:
                 result.skip(where, "parse", f"cannot read the rule: {type(exc).__name__}: {str(exc)[:160]}", full_id)
+        # A base rule a correlation points at only feeds that correlation unless it asks to be generated too.
+        folded = {
+            id(ref.rule)
+            for rule, _, _, spec in loaded
+            if isinstance(rule, SigmaCorrelationRule) and not rule.generate and spec.correlation is not None
+            for ref in rule.rules or []
+            if getattr(ref, "rule", None) is not None
+        }
+        result.rules.extend(spec for rule, _, _, spec in loaded if id(rule) not in folded)
         return result
+
+    def _documents(self, text: str, where: str) -> list[dict[str, Any]]:
+        """The YAML documents of a file, read without aliases; documents that are not mappings are dropped."""
+        YamlGuard.check(text, where)
+        documents = list(yaml.safe_load_all(text))
+        return [document for document in documents if isinstance(document, dict)]
+
+    def _uuid_ids(self, documents: list[dict[str, Any]]) -> dict[str, str]:
+        """Give every non-UUID ``id`` (and ``related`` / correlation reference to one) a derived UUID.
+
+        Returns derived UUID -> the id as written, so the rule keeps the id its author gave it.
+        """
+        original: dict[str, str] = {}
+        swapped: dict[str, str] = {}
+
+        def swap(value: Any) -> Any:
+            if not isinstance(value, str | int) or isinstance(value, bool):
+                return value
+            text = str(value).strip()
+            if not text or len(text) > self.MAX_ID or not text.isprintable():
+                return value
+            try:
+                return str(uuid.UUID(text))
+            except ValueError:
+                pass
+            derived = str(uuid.uuid5(self.ID_SPACE, text))
+            original[derived] = text
+            swapped[text] = derived
+            return derived
+
+        for document in documents:
+            if "id" in document:
+                document["id"] = swap(document["id"])
+        # References come second, so a rule defined further down the file is already in ``swapped``.
+        for document in documents:
+            related = document.get("related")
+            for entry in related if isinstance(related, list) else []:
+                if isinstance(entry, dict) and "id" in entry:
+                    entry["id"] = swapped.get(str(entry["id"]).strip(), swap(entry["id"]))
+            correlation = document.get("correlation")
+            names = correlation.get("rules") if isinstance(correlation, dict) else None
+            if isinstance(names, list):
+                correlation["rules"] = [swapped.get(name, name) if isinstance(name, str) else name for name in names]
+        return original
 
     def _spec(self, rule: Any, local_id: str, full_id: str, provenance: Provenance) -> RuleSpec:
         from sigma.correlations import SigmaCorrelationRule
@@ -122,9 +177,14 @@ class SigmaLoader(RuleLoader):
 
     def _correlation(self, rule: Any, level: Severity) -> tuple[Any, dict[str, Any], Correlation]:
         """Merge the referenced rules into one detection and describe the counting around it."""
-        kind = self.TYPES.get(str(rule.type).lower())
+        name = str(rule.type).lower()
+        kind = self.TYPES.get(name)
+        if name == "temporal":
+            raise RuleSkipped("parse", "unordered temporal correlations are not supported yet")
         if kind is None:
-            raise RuleSkipped("parse", f"correlation type {str(rule.type).lower()} is not supported")
+            raise RuleSkipped("parse", f"correlation type {name} is not supported")
+        if rule.aliases and len(rule.aliases):
+            raise RuleSkipped("parse", "correlation field aliases are not supported")
         condition = rule.condition
         if not hasattr(condition, "op"):
             raise RuleSkipped("parse", "extended correlation conditions are not supported")
@@ -133,6 +193,8 @@ class SigmaLoader(RuleLoader):
             raise RuleSkipped("parse", f"correlation operator {condition.op.name.lower()} is not supported")
         if isinstance(condition.fieldref, list):
             raise RuleSkipped("parse", "a correlation over several fields is not supported")
+        if kind is not CorrelationType.TEMPORAL and not float(condition.count).is_integer():
+            raise RuleSkipped("parse", "a correlation threshold that is not a whole number is not supported")
         sources = [getattr(ref, "rule", None) for ref in rule.rules or []]
         if not sources or any(source is None or not hasattr(source, "detection") for source in sources):
             raise RuleSkipped("parse", "the correlation points at rules that are missing or not plain rules")
@@ -143,6 +205,8 @@ class SigmaLoader(RuleLoader):
         branches: list[str] = []
         for ref, source in zip(rule.rules, sources, strict=True):
             key = re.sub(r"\W", "_", ref.reference)
+            if key == "condition":
+                key = "ref_condition"  # "condition" is the one name a selection must not take
             branches.append(key)
             self._merge(detection, key, source.detection.to_dict())
         if kind is CorrelationType.TEMPORAL:
