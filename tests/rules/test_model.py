@@ -121,6 +121,21 @@ def test_override_bands_and_window_change_the_correlation_only() -> None:
     assert original.correlation is not None and original.correlation.bands == {"medium": 50, "high": 100}
 
 
+def test_override_level_renames_the_top_band_of_a_correlation() -> None:
+    original = make_spec(correlation=counting())
+    changed = original.with_override(RuleOverride(level="critical"))
+    assert changed.correlation is not None and changed.correlation.bands == {"medium": 50, "critical": 100}
+    assert changed.correlation.severity_for(120) is Severity.CRITICAL
+    # A lower band that already has the new name is replaced by the renamed top band.
+    merged = make_spec(correlation=counting({"medium": 5, "high": 20, "critical": 90})).with_override(
+        RuleOverride(level="medium")
+    )
+    assert merged.correlation is not None and merged.correlation.bands == {"high": 20, "medium": 90}
+    # Explicit bands win over the level.
+    both = original.with_override(RuleOverride(level="critical", bands={"high": 10}))
+    assert both.correlation is not None and both.correlation.bands == {"high": 10}
+
+
 def test_override_group_by_on_plain_rule_sets_subject_fields() -> None:
     changed = make_spec().with_override(RuleOverride(group_by=["principal"]))
     assert changed.subject_fields == ["principal"]

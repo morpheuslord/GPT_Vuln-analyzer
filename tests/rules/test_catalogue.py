@@ -222,6 +222,21 @@ def test_installed_source_rules_load_with_folder_defaults(tmp_path: Path) -> Non
     assert catalogue.source_stats["demo"].fetched_at == installed.fetched_at
 
 
+def test_folder_logsource_reaches_a_sigma_rule_that_has_none(tmp_path: Path) -> None:
+    bare = (
+        "title: No source\nid: 33333333-3333-3333-3333-333333333333\nlevel: low\n"
+        "detection:\n    s:\n        sc-status: 404\n    condition: s\n"
+    )
+    config = source_settings()
+    install_source(
+        config,
+        {"rules/web/a.yml": bare},
+        folders=[{"path": "rules/web", "format": "sigma", "fieldmap": "sigma", "logsource": {"category": "webserver"}}],
+    )
+    found = entry(build(tmp_path, config), "demo:33333333-3333-3333-3333-333333333333")
+    assert found.spec.logsource.category == "webserver"
+
+
 def test_folder_logsource_fills_in_only_for_rules_without_one() -> None:
     bare = make_spec(logsource=LogSource())
     given = make_spec(logsource=LogSource(product="aws", service="cloudtrail"))
