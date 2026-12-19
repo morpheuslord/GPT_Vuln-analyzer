@@ -1,0 +1,35 @@
+version: 2
+
+# Weekly update PRs. Each ecosystem's updates are grouped into one PR so the review load stays small.
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      python-dependencies:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: "/web"
+    schedule:
+      interval: weekly
+    groups:
+      web-dependencies:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: "/integrations/n8n"
+    schedule:
+      interval: weekly
+    groups:
+      n8n-dependencies:
+        patterns: ["*"]
