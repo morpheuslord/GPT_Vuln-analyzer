@@ -69,6 +69,10 @@ dev = [
     "mkdocs-material>=9.5",
     "mkdocstrings[python]>=0.27",
 ]
+fuzz = [
+    "atheris>=2.3",
+    "hypothesis>=6.120",
+]
 
 [project.scripts]
 gva = "gva.interfaces.cli.app:main"
@@ -93,6 +97,7 @@ ingest = "gva.ingest.tool:IngestTool"
 [project.entry-points."gva.cli"]
 intel = "gva.interfaces.cli.intel:app"
 ingest = "gva.interfaces.cli.ingest:app"
+rules = "gva.interfaces.cli.rules:app"
 run = "gva.interfaces.cli.run:register"
 serve = "gva.interfaces.cli.serve:register"
 tui = "gva.interfaces.cli.tui:register"

@@ -45,8 +45,14 @@ class DetectorHit(BaseModel):
     """One detection: a rule matched records for one subject."""
 
     rule_id: str
-    rule_source: Literal["sigma", "gva"]
+    # "gva", "sigma", or the id of the rule source the rule came from (e.g. "sigmahq").
+    rule_source: str
     rule_version: str = "1"
+    # Credit for rules GVA did not write: shown wherever the match is shown (DRL-1.1 asks for it).
+    rule_author: str = ""
+    rule_license: str = ""
+    rule_pack: str = ""
+    rule_format: str = ""
     title: str
     description: str = ""
     severity: Severity

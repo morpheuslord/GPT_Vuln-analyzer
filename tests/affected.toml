@@ -29,7 +29,7 @@ tests = ["tests/intel"]
 
 [[map]]
 src = "src/gva/data/**"
-tests = ["tests/intel", "tests/tools", "tests/ingest"]
+tests = ["tests/intel", "tests/tools", "tests/ingest", "tests/rules"]
 
 [[map]]
 src = "src/gva/store/**"
@@ -171,3 +171,19 @@ tests = ["tests/evals"]
 [[map]]
 src = "tests/fixtures/corpora/**"
 tests = ["tests/evals"]
+
+[[map]]
+src = "src/gva/rules/**"
+tests = ["tests/rules", "tests/ingest"]
+
+[[map]]
+src = "rules/**"
+tests = ["tests/rules"]
+
+[[map]]
+src = "fuzz/**"
+tests = ["tests/rules", "tests/ingest"]
+
+[[map]]
+src = "scripts/rules_bump.py"
+tests = ["tests/rules"]
