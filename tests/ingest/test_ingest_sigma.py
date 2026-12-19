@@ -17,7 +17,7 @@ from gva.ingest.redact import SecretMasker
 from gva.ingest.store import EventStore, StoredRecord
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "ingest" / "sigma"
-BUNDLED = Path(__file__).resolve().parents[2] / "src" / "gva" / "data" / "sigma"
+BUNDLED = Path(__file__).resolve().parents[2] / "src" / "gva" / "data" / "rules" / "gva" / "sigma"
 RULE_FILES = sorted(BUNDLED.rglob("*.yml"))
 
 

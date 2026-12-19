@@ -1,0 +1,33 @@
+gva: 1
+id: GVA-ING-021
+local_id: GVA-ING-021
+title: Port scan of one host
+description: One source reached many different ports on one destination inside the window.
+author: GVA
+level: high
+status: stable
+family: network
+logsource:
+    product: gva
+    category: network
+fieldmap: gva
+detection:
+    selection:
+        src|re: '.'
+        dst|re: '.'
+        dport|gte: 0
+    condition: selection
+correlation:
+    type: value_count
+    group_by: [src, dst]
+    field: dport
+    timespan_s: 300
+    bands:
+        medium: 20
+        high: 100
+tags:
+    - attack.discovery
+    - attack.t1046
+attack: [T1046]
+falsepositives:
+    - Authorised vulnerability scanners

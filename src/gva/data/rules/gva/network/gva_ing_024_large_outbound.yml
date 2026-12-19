@@ -1,0 +1,33 @@
+gva: 1
+id: GVA-ING-024
+local_id: GVA-ING-024
+title: Large transfer from an internal host to the internet
+description: Bytes sent from one private address to one public address, above a threshold.
+author: GVA
+level: high
+status: stable
+family: network
+logsource:
+    product: gva
+    category: network
+fieldmap: gva
+detection:
+    selection:
+        src_is_private: true
+        dst_is_public: true
+        bytes|gte: 1
+    condition: selection
+correlation:
+    type: value_sum
+    group_by: [src, dst]
+    field: bytes
+    timespan_s: 604800
+    bands:
+        medium: 1000000000
+        high: 10000000000
+tags:
+    - attack.exfiltration
+    - attack.t1048
+attack: [T1048]
+falsepositives:
+    - Backups, software updates and large uploads to cloud storage

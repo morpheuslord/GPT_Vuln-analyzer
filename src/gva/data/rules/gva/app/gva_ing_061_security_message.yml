@@ -1,0 +1,38 @@
+gva: 1
+id: GVA-ING-061
+local_id: GVA-ING-061
+title: Security-relevant log message
+description: >-
+    Lines that point at an attack or a weakness: SQL errors, bad tokens, deserialisation, sudo/su
+    failures, new accounts, crashes, WAF blocks, cleared logs.
+author: GVA
+level: medium
+status: stable
+family: app
+logsource:
+    product: gva
+    category: app
+fieldmap: gva
+detection:
+    sql_error:
+        message|re: 'You have an error in your SQL syntax|SQLSTATE\[|ORA-\d{5}|syntax error at or near|unterminated quoted string|SQLITE_ERROR'
+    invalid_token:
+        message|re: '(?i)\binvalid (?:jwt|token|signature|csrf)|jwt (?:expired|malformed)|signature verification failed|csrf token (?:mismatch|missing)'
+    deserialization:
+        message|re: '(?i)deserializ\w{0,10} (?:error|failed|exception)|InvalidClassException|ObjectInputStream|pickle\.loads|unserialize\(\)'
+    privilege:
+        message|re: '(?i)\bsudo\b[^\n]{0,80}\b(?:incorrect password|NOT in sudoers|authentication failure)|\bsu: (?:FAILED|pam_authenticate)'
+    account_change:
+        message|re: '(?i)\b(?:useradd|adduser|usermod|groupadd)\b[^\n]{0,80}\b(?:new user|add|changed)|new user: name='
+    crash:
+        message|re: '(?i)\bsegfault at\b|Out of memory: Killed process|OOMKilled|core dumped'
+    web_attack:
+        message|re: '(?i)ModSecurity: Access denied|naxsi|\bWAF\b[^\n]{0,40}\bblock'
+    log_cleared:
+        message|re: '(?i)audit log was cleared|event log (?:was )?cleared|journal(?:ctl)? --vacuum|\bEventID["'': ]{1,4}(?:1102|104)\b'
+    condition: 1 of them
+subject_fields: [source]
+tags: []
+attack: []
+falsepositives:
+    - Test environments and security training that produce these lines on purpose

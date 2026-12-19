@@ -348,7 +348,7 @@ class SigmaDetector(Detector):
                 raise ConfigError(f"Sigma rule directory {directory} does not exist")
         self._backend = self._make_backend()
         if include_bundled:
-            bundled = importlib.resources.files("gva.data.sigma")
+            bundled = importlib.resources.files("gva.data.rules") / "gva" / "sigma"
             for child in sorted(self._walk_resources(bundled), key=lambda item: item[0]):
                 self._load_text(child[1], f"bundled:{child[0]}")
         for directory in rule_dirs or []:

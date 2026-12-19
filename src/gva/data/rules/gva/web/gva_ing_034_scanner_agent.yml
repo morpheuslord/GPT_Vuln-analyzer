@@ -1,0 +1,51 @@
+gva: 1
+id: GVA-ING-034
+local_id: GVA-ING-034
+title: Known scanner user agent
+description: Requests whose user agent names a vulnerability scanner or brute-force tool.
+author: GVA
+level: medium
+status: stable
+family: web
+logsource:
+    product: gva
+    category: web
+fieldmap: gva
+detection:
+    selection:
+        ua|contains:
+            - sqlmap
+            - nikto
+            - nuclei
+            - nmap
+            - masscan
+            - zgrab
+            - gobuster
+            - dirbuster
+            - dirb
+            - ffuf
+            - wfuzz
+            - wpscan
+            - acunetix
+            - nessus
+            - openvas
+            - burpcollaborator
+            - netsparker
+            - whatweb
+            - feroxbuster
+            - httpx
+            - commix
+            - joomscan
+            - hydra
+            - zmeu
+            - morfeus
+            - jaeles
+            - arachni
+    condition: selection
+subject_fields: [src]
+tags:
+    - attack.reconnaissance
+    - attack.t1595.002
+attack: [T1595.002]
+falsepositives:
+    - Your own authorised scanning

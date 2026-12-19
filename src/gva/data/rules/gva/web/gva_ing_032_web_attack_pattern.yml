@@ -1,0 +1,39 @@
+gva: 1
+id: GVA-ING-032
+local_id: GVA-ING-032
+title: Attack pattern in requested URL
+description: >-
+    Request paths or queries carrying SQL injection, traversal, XSS, Log4Shell, command injection,
+    SSRF or sensitive-file probes.
+author: GVA
+level: medium
+status: stable
+family: web
+logsource:
+    product: gva
+    category: web
+fieldmap: gva
+detection:
+    sql_injection:
+        target|re: '(?i)union(?:\s|/\*[^*]{0,40}\*/){1,5}(?:all\s{1,5})?select|\bor\s{1,5}''?\d{1,6}''?\s{0,5}=\s{0,5}''?\d|sleep\(\s{0,5}\d|benchmark\(|information_schema|xp_cmdshell|''\s{0,3}--'
+    path_traversal:
+        target|re: '(?:\.\./|\.\.\\){2,}|/etc/(?:passwd|shadow)|\bwin\.ini\b|boot\.ini'
+    xss:
+        target|re: '(?i)<script|javascript:|\bon(?:error|load|mouseover)\s{0,5}=|<svg[^>]{0,40}on\w{1,20}='
+    log4shell:
+        target|re: '(?i)\$\{(?:jndi|\$\{[^}]{0,20}\}j)'
+    command_injection:
+        target|re: '(?:;|\|\|?|&&|`|\$\()\s{0,3}(?:cat|id|whoami|uname|wget|curl|bash|sh|nc|ncat|python\d?|perl)\b'
+    sensitive_file:
+        target|re: '(?i)/(?:\.env\b|\.git/|\.aws/|\.ssh/|\.htpasswd|wp-config\.php|phpinfo\.php|server-status|\.ds_store|id_rsa|config\.json\b|backup\.(?:zip|sql|tar))'
+    ssrf_metadata:
+        target|re: '169\.254\.169\.254|metadata\.google\.internal|100\.100\.100\.200'
+    condition: 1 of them
+subject_fields: [src]
+tags:
+    - attack.initial_access
+    - attack.t1190
+attack: [T1190]
+falsepositives:
+    - Security scanners run with permission
+    - Pages that discuss these attacks (documentation, bug trackers)
