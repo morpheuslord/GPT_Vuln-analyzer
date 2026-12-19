@@ -32,6 +32,7 @@ from gva.ingest.planner import KeyPlanner
 from gva.ingest.reader import parquet_text
 from gva.ingest.sources import SKIP_KEY_DATE, SKIP_OLDER
 from gva.ingest.tool import IngestInput, IngestObservation, IngestTool
+from gva.ingest.triage import FAMILIES
 from gva.scope import Scope, ScopeGuard
 from gva.settings import LLMMode, Settings
 
@@ -118,8 +119,12 @@ async def test_owner_case_dry_run_over_s3_vpc_flow_logs(s3: Any, settings: Setti
     assert set(obs.formats) == {"vpc_flow"} and obs.formats["vpc_flow"].objects == 10
     assert obs.records == 60 and obs.parse_errors == 0  # 5 flows + 1 NODATA line per object
     # Detectors really ran in the dry run, and nothing they could read was in these records.
-    assert [run.name for run in obs.detectors] == ["sigma rules", "error bursts", "logging gaps", "first seen"]
-    assert all(run.hits == 0 and run.records == 0 for run in obs.detectors)
+    names = ["sigma rules", "error bursts", "logging gaps", *FAMILIES.values(), "first seen"]
+    assert [run.name for run in obs.detectors] == names
+    # The API rules have nothing to read in flow records; the network triage rules read them all.
+    api = {"sigma rules", "error bursts", "logging gaps", "first seen"}
+    assert all(run.hits == 0 and run.records == 0 for run in obs.detectors if run.name in api)
+    assert next(run for run in obs.detectors if run.name == FAMILIES["network"]).records == 60
     assert report.findings == []
 
     v = values(coverage)
@@ -128,12 +133,12 @@ async def test_owner_case_dry_run_over_s3_vpc_flow_logs(s3: Any, settings: Setti
     assert f"not read: over the max-objects limit (10): {len(fresh) - 10}" in v["S3 objects not read"]
     assert v["formats"] == "vpc_flow (10 S3 objects, 60 records)"
     assert v["records stored"].startswith("0 (dry run")
-    assert "vpc_flow" in v["not covered by any detector"]
+    assert "not covered by any detector" not in v  # the network triage rules read flow records
     assert v["event time range"].endswith("UTC")
     assert coverage.stored is False and coverage.empty_reason is None
     assert coverage.summary.startswith(f"Read 10 of {obs.objects_listed} S3 objects (")
-    assert "vpc_flow records from" in coverage.summary and "4 detectors ran, 0 hits" in coverage.summary
-    assert "none reads vpc_flow records" in coverage.summary and coverage.summary.endswith("dry run, nothing stored")
+    assert "vpc_flow records from" in coverage.summary and "9 detectors ran, 0 hits" in coverage.summary
+    assert "none reads" not in coverage.summary and coverage.summary.endswith("dry run, nothing stored")
     assert len(coverage.sample) == 2 and all(line.startswith("vpc_flow: 2 ") for line in coverage.sample)
 
 
@@ -314,7 +319,7 @@ async def test_each_cloud_format_is_detected_with_coverage(
     assert v["formats"] == f"{fmt} (1 file, {records} {'record' if records == 1 else 'records'})"
     assert v["records parsed"] == str(records) and coverage.sample
     assert all(line.startswith(f"{fmt}: ") for line in coverage.sample)
-    assert coverage.stored is (not dry_run) and len(obs.detectors) == 4
+    assert coverage.stored is (not dry_run) and len(obs.detectors) == 9
 
 
 async def test_preview_dry_run_coverage(folder: Path, settings: Settings) -> None:

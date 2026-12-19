@@ -403,7 +403,7 @@ async def test_progress_counts_objects_bytes_records_and_detections(
     assert last(events, "records parsed").data["current"] == obs.records == 18
     assert last(events, "records stored").data["current"] == obs.formats["cloudtrail"].records
     detections = [e for e in events if e.kind == "progress" and e.data["task"] == "detections"]
-    assert detections[0].data["total"] == 4 and detections[-1].data["current"] == 4
+    assert detections[0].data["total"] == 9 and detections[-1].data["current"] == 9
     assert {e.data["item"] for e in detections if e.data["item"]} <= {
         "sigma rules",
         "error bursts",
@@ -451,7 +451,7 @@ async def test_dry_run_progress_stores_nothing(monkeypatch: pytest.MonkeyPatch, 
     stored = last(events, "records stored")
     assert stored.data["current"] == 0 and stored.message == "dry run: nothing stored"
     assert last(events, "records parsed").data["current"] == 9
-    assert last(events, "detections").data["current"] == 4
+    assert last(events, "detections").data["current"] == 9
     await collect(settings, ctx=ctx, dry_run=True, dry_run_detect=False)
     assert last(events, "detections")  # only the first run's detections
 

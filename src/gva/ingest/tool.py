@@ -806,6 +806,14 @@ class IngestTool(Tool[IngestInput]):
             # The stateful first-seen check runs last, against the baseline.
             total = len(detectors) + len(families) + 1
             async with run.ctx.progress.task("detections", total, "detectors") as counter:
+                for detector in detectors:
+                    found = detector.run(store)
+                    hits.extend(found)
+                    run.obs.warnings.extend(w[:400] for w in detector.warnings[:20])
+                    name = self.DETECTOR_NAMES.get(type(detector).__name__, type(detector).__name__)
+                    records, note = inputs[name]
+                    run.obs.detectors.append(DetectorRun(name=name, hits=len(found), records=records, note=note))
+                    await counter.advance(item=name, message=f"{len(hits)} hits so far")
                 for family in families:
                     found = triage.run_family(store, family)
                     hits.extend(found)
@@ -816,14 +824,6 @@ class IngestTool(Tool[IngestInput]):
                     )
                     await counter.advance(item=FAMILIES[family], message=f"{len(hits)} hits so far")
                 run.obs.warnings.extend(w[:400] for w in triage.warnings[:20])
-                for detector in detectors:
-                    found = detector.run(store)
-                    hits.extend(found)
-                    run.obs.warnings.extend(w[:400] for w in detector.warnings[:20])
-                    name = self.DETECTOR_NAMES.get(type(detector).__name__, type(detector).__name__)
-                    records, note = inputs[name]
-                    run.obs.detectors.append(DetectorRun(name=name, hits=len(found), records=records, note=note))
-                    await counter.advance(item=name, message=f"{len(hits)} hits so far")
                 records, note = inputs["first seen"]
                 first = DetectorRun(name="first seen", records=records, note=note)
                 baseline_path = run.ingest_dir / "baseline.duckdb"
