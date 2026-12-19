@@ -1,6 +1,5 @@
 gva: 1
 id: GVA-ING-020
-local_id: GVA-ING-020
 title: Burst of refused connections from one source
 description: Many rejected, denied or dropped flows from one source address inside the window.
 author: GVA

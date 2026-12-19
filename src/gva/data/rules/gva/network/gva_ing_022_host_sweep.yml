@@ -1,6 +1,5 @@
 gva: 1
 id: GVA-ING-022
-local_id: GVA-ING-022
 title: Host sweep on one port
 description: One source reached many different hosts on the same port inside the window.
 author: GVA

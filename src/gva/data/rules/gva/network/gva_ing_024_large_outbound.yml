@@ -1,6 +1,5 @@
 gva: 1
 id: GVA-ING-024
-local_id: GVA-ING-024
 title: Large transfer from an internal host to the internet
 description: Bytes sent from one private address to one public address, above a threshold.
 author: GVA

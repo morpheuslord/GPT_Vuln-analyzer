@@ -15,6 +15,7 @@ import pytest
 import yaml
 
 from gva.core.evidence import Severity
+from gva.rules.loaders.base import LoaderRegistry
 from gva.rules.model import Correlation, CorrelationType, Provenance, RuleFormat, RuleSpec
 
 PACK = Path(__file__).resolve().parents[2] / "src" / "gva" / "data" / "rules" / "gva"
@@ -24,12 +25,12 @@ SIGMA_FILES = sorted((PACK / "sigma").rglob("*.yml"))
 
 # The GVA log source taxonomy, per category (plan, Task 4).
 TAXONOMY: dict[str, set[str]] = {
-    "network": {"src", "dst", "dport", "action", "state", "bytes", "denied", "accepted",
+    "network": {"format", "src", "dst", "dport", "action", "state", "bytes", "denied", "accepted",
                "dst_is_public", "src_is_public", "src_is_private"},
-    "web": {"src", "code", "path", "target", "ua", "host", "method"},
-    "dns": {"src", "query", "rcode", "base_domain", "label_entropy", "longest_label", "label_count"},
+    "web": {"format", "src", "code", "path", "target", "ua", "host", "method"},
+    "dns": {"format", "src", "query", "rcode", "base_domain", "label_entropy", "longest_label", "label_count"},
     "auth": {"outcome", "user", "ip", "format", "message"},
-    "app": {"source", "message", "is_error", "severity_id"},
+    "app": {"format", "source", "message", "is_error", "severity_id"},
 }  # fmt: skip
 
 # Snapshot of what the old triage rules took as defaults: (family, title, level, window, bands).
@@ -71,6 +72,7 @@ def to_spec(path: Path) -> RuleSpec:
     """Build a RuleSpec the way the native loader will: drop ``gva`` and add provenance."""
     data = read(path)
     data.pop("gva")
+    data["local_id"] = data["id"]
     provenance = Provenance(
         source_id="gva", source_name="GVA rule pack", license="MIT", credit="GVA",
         path=path.relative_to(PACK).as_posix(), format=RuleFormat.NATIVE,
@@ -90,7 +92,7 @@ def used_fields(data: dict[str, Any]) -> set[str]:
     names.update(corr.get("group_by", []))
     names.update([corr["field"]] if corr.get("field") else [])
     names.update(data.get("subject_fields", []))
-    return names
+    return names - {None}
 
 
 @pytest.fixture(scope="module")
@@ -107,7 +109,7 @@ def test_every_file_is_native_and_ids_match(specs: dict[str, RuleSpec]) -> None:
     for path in NATIVE_FILES:
         data = read(path)
         assert data["gva"] == 1, path.name
-        assert data["id"] == data["local_id"], path.name
+        assert "local_id" not in data, path.name
         assert "provenance" not in data, path.name
         assert path.name.startswith(data["id"].lower().replace("-", "_")), path.name
     assert len({p.name for p in NATIVE_FILES}) == 17
@@ -188,7 +190,7 @@ def test_detection_conditions_name_real_selections() -> None:
 def test_admin_ports_and_pattern_names_are_kept(specs: dict[str, RuleSpec]) -> None:
     assert specs["GVA-ING-023"].detection["selection"]["dport"] == OLD_ADMIN_PORTS
     for rule_id, names in OLD_PATTERN_NAMES.items():
-        assert {k for k in specs[rule_id].detection if k != "condition"} == names
+        assert names <= {k for k in specs[rule_id].detection if k != "condition"}
 
 
 def test_scanner_agent_list_is_complete(specs: dict[str, RuleSpec]) -> None:
@@ -225,10 +227,45 @@ def test_regexes_compile_and_catch_their_examples(specs: dict[str, RuleSpec]) ->
 
 def test_levels_are_valid_and_bands_fit(specs: dict[str, RuleSpec]) -> None:
     for spec in specs.values():
-        assert spec.level >= Severity.MEDIUM
+        assert spec.level >= Severity.LOW
         if spec.correlation:
             assert spec.correlation.severity_for(1) is not None or min(spec.correlation.bands.values()) > 1
             assert max(Severity.parse(n) for n in spec.correlation.bands) == spec.level, spec.id
+
+
+def test_escalations_restore_the_old_severities(specs: dict[str, RuleSpec]) -> None:
+    web = specs["GVA-ING-032"]
+    assert [(e.selection, e.level) for e in web.escalations] == [("served", "high")]
+    assert "served" not in web.detection["condition"]
+    app = specs["GVA-ING-061"]
+    assert app.level is Severity.LOW
+    assert {e.selection: e.level for e in app.escalations} == {"sev_medium": "medium", "sev_high": "high"}
+    old = {"sql_error": "medium", "invalid_token": "low", "deserialization": "medium", "privilege": "high",
+           "account_change": "medium", "crash": "low", "web_attack": "medium", "log_cleared": "high"}  # fmt: skip
+    for name, level in old.items():
+        group = {"low": None, "medium": "sev_medium", "high": "sev_high"}[level]
+        if group:
+            assert app.detection[name]["message|re"] in app.detection[group]["message|re"], name
+
+
+def test_exposed_admin_port_keeps_the_gcp_no_action_case(specs: dict[str, RuleSpec]) -> None:
+    det = specs["GVA-ING-023"].detection
+    assert det["unlogged_action"] == {"action": None, "format": "gcp_vpc_flow"}
+    assert det["accepted_flow"] == {"accepted": True}
+
+
+def test_pack_loads_through_the_registry_with_no_skips() -> None:
+    provenance = Provenance(
+        source_id="gva", source_name="GVA rule pack", license="MIT", credit="GVA", format=RuleFormat.NATIVE
+    )
+    result = LoaderRegistry().load_dir(PACK, provenance)
+    assert result.skipped == []
+    ids = {spec.id for spec in result.rules}
+    assert set(OLD_DEFAULTS) <= ids
+    native = {spec.id for spec in result.rules if spec.provenance.format is RuleFormat.NATIVE}
+    assert native == set(OLD_DEFAULTS)
+    assert len(result.rules) == 17 + len(SIGMA_FILES)
+    assert len(ids) == len(result.rules)
 
 
 def test_hostile_changes_to_a_rule_are_refused(specs: dict[str, RuleSpec]) -> None:

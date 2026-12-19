@@ -1,6 +1,5 @@
 gva: 1
 id: GVA-ING-030
-local_id: GVA-ING-030
 title: Web content scanning
 description: Many 404 responses for one client inside the window; someone is guessing paths.
 author: GVA

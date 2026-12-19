@@ -1,6 +1,5 @@
 gva: 1
 id: GVA-ING-031
-local_id: GVA-ING-031
 title: Burst of 401/403 responses for one client
 description: Many unauthorised or forbidden responses for one client inside the window.
 author: GVA
