@@ -34,6 +34,17 @@ class RuleLoader(ABC):
         """Whether ``text`` looks like this format when the suffix alone cannot tell."""
         return False
 
+    def parse_files(self, files: list[tuple[str, str]], provenance: Provenance) -> LoadResult:
+        """Several files of one folder at once, as ``(where, text)`` pairs.
+
+        Each file is parsed on its own here; a format whose rules refer to rules in other files
+        (Wazuh's ``if_sid``) overrides this to resolve those links across the whole folder.
+        """
+        result = LoadResult()
+        for where, text in files:
+            result.extend(self.parse(text, where, provenance.model_copy(update={"path": where})))
+        return result
+
     def load_file(self, path: Path, root: Path, provenance: Provenance) -> LoadResult:
         """Read ``path`` (inside ``root``) with the shared limits, then parse it."""
         where = self.relative(path, root)
@@ -130,6 +141,8 @@ class LoaderRegistry:
             result.skip(root.name or str(root), "parse", "rule folder does not exist")
             return result
         count = 0
+        # Files are grouped per loader so a format can resolve links between its files.
+        batches: dict[RuleFormat, list[tuple[str, str]]] = {}
         for path in self._files(root):
             rel = LoaderRegistry._rel(path, root)
             if not self._wanted(rel, include, exclude):
@@ -148,7 +161,11 @@ class LoaderRegistry:
             if count > max_files:
                 result.skip(root.name, "parse", f"read only the first {max_files} rule files")
                 break
-            result.extend(loader.load_file(path, root, provenance))
+            text = loader.read_rule_text(path, rel, result)
+            if text is not None:
+                batches.setdefault(loader.format, []).append((rel, text))
+        for loader_format, files in batches.items():
+            result.extend(self.for_format(loader_format).parse_files(files, provenance))
         return result
 
     @staticmethod
@@ -168,7 +185,9 @@ class LoaderRegistry:
     def _wanted(rel: str, include: list[str], exclude: list[str]) -> bool:
         def hit(patterns: list[str]) -> bool:
             # "**/*.yml" should also match a file at the top of the folder.
-            return any(fnmatch.fnmatch(rel, p) or (p.startswith("**/") and fnmatch.fnmatch(rel, p[3:])) for p in patterns)
+            return any(
+                fnmatch.fnmatch(rel, p) or (p.startswith("**/") and fnmatch.fnmatch(rel, p[3:])) for p in patterns
+            )
 
         return hit(include) and not hit(exclude)
 

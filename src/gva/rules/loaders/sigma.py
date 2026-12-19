@@ -65,7 +65,8 @@ class SigmaLoader(RuleLoader):
         if not collection.rules:
             # Documents that are not mappings land in the collection's own errors, not in a rule.
             errors = list(getattr(collection, "errors", None) or [])
-            result.skip(where, "parse", f"not a Sigma rule file: {str(errors[0])[:160] if errors else 'no rules in it'}")
+            detail = str(errors[0])[:160] if errors else "no rules in it"
+            result.skip(where, "parse", f"not a Sigma rule file: {detail}")
             return result
         # A base rule a correlation points at only feeds that correlation unless it asks to be generated too.
         folded = {

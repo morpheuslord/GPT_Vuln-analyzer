@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from gva.core.evidence import Severity
+from gva.rules.loaders.base import LoaderRegistry
 from gva.rules.loaders.wazuh import OsPattern, WazuhXmlLoader
 from gva.rules.model import CorrelationType, LoadResult, Provenance, RuleFormat, RuleSpec
 
@@ -173,7 +174,7 @@ class TestAcrossFiles:
         assert "not in the loaded rule files" in result.skipped[0].reason
 
     def test_load_folder_resolves_parents_in_other_files(self, loader: WazuhXmlLoader, prov: Provenance) -> None:
-        result = loader.load_folder(FIXTURES / "cross", prov)
+        result = LoaderRegistry().load_dir(FIXTURES / "cross", prov, fmt=RuleFormat.WAZUH_XML)
         rule = by_local_id(result)["7001"]
         assert rule.provenance.path == "0020-child.xml"
         assert rule.detection["r7000_0"] == {"message|contains": ["app-guard:"]}
@@ -194,7 +195,7 @@ class TestAcrossFiles:
         assert "already defined in a.xml" in result.skipped[0].reason
 
     def test_load_folder_missing_directory(self, loader: WazuhXmlLoader, prov: Provenance, tmp_path: Path) -> None:
-        result = loader.load_folder(tmp_path / "nope", prov)
+        result = LoaderRegistry().load_dir(tmp_path / "nope", prov, fmt=RuleFormat.WAZUH_XML)
         assert not result.rules and "does not exist" in result.skipped[0].reason
 
     def test_load_folder_skips_symlinks_and_oversized_files(
@@ -206,7 +207,7 @@ class TestAcrossFiles:
         outside = tmp_path.parent / f"{tmp_path.name}-outside.xml"
         outside.write_text(good.replace('id="1"', 'id="2"'))
         os.symlink(outside, tmp_path / "link.xml")
-        result = loader.load_folder(tmp_path, prov)
+        result = LoaderRegistry().load_dir(tmp_path, prov, fmt=RuleFormat.WAZUH_XML)
         assert [r.local_id for r in result.rules] == ["1"]
         text = " ".join(s.reason for s in result.skipped)
         assert "larger than" in text and "symbolic" in text

@@ -6,7 +6,8 @@ the full line (``message``), ``program``, ``src_ip``, ``dst_ip``, ``user``, ``ur
 a reason, never loaded half-understood. Every rule is read through the ``wazuh`` field map.
 
 Parents (``<if_sid>``, ``<if_group>``) are merged into the child's conditions. They are resolved among
-every file handed to ``parse_files`` / ``load_folder``; ``parse`` sees one file, so a parent that lives
+every file handed to ``parse_files`` (``LoaderRegistry.load_dir`` hands it a whole folder);
+``parse`` sees one file, so a parent that lives
 in another file makes the child skip with a clear reason.
 
 Known gap: Wazuh matches case-sensitively, Sigma's ``contains`` and friends do not, so a rule may fire
@@ -17,7 +18,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 from defusedxml import DefusedXmlException
@@ -365,7 +365,6 @@ class WazuhXmlLoader(RuleLoader):
     )
     ID_PATTERN: ClassVar[re.Pattern[str]] = re.compile(r"^\d{1,9}$")
     NAME_PATTERN: ClassVar[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
-    MAX_FILES: ClassVar[int] = 20_000
 
     # ---- entry points -------------------------------------------------------------------------
 
@@ -375,26 +374,6 @@ class WazuhXmlLoader(RuleLoader):
 
     def sniff(self, text: str) -> bool:
         return "<rule" in text and "level=" in text
-
-    def load_folder(self, root: Path, provenance: Provenance) -> LoadResult:
-        """Every ``.xml`` file under ``root`` as one rule set, so ``if_sid`` can reach across files."""
-        result = LoadResult()
-        if not root.is_dir():
-            result.skip(root.name or str(root), "parse", "rule folder does not exist")
-            return result
-        files: list[tuple[str, str]] = []
-        for path in sorted(root.rglob("*.xml")):
-            if not (path.is_file() or path.is_symlink()):
-                continue
-            if len(files) >= self.MAX_FILES:
-                result.skip(root.name, "parse", f"read only the first {self.MAX_FILES} rule files")
-                break
-            where = self.relative(path, root)
-            text = self.read_rule_text(path, where, result)
-            if text is not None:
-                files.append((where, text))
-        result.extend(self.parse_files(files, provenance))
-        return result
 
     def parse_files(self, files: list[tuple[str, str]], provenance: Provenance) -> LoadResult:
         """Parse several files as one set and resolve ``if_sid`` / ``if_group`` among all of them."""
