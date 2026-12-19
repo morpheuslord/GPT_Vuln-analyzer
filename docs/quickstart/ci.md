@@ -53,7 +53,7 @@ See [GitLab CI](../integrations/gitlab.md) for the variables the template reads.
 ## Any other CI
 
 ```bash
-pip install "gpt-vuln-analyzer[all]"        # or: docker run ghcr.io/morpheuslord/gva ...
+pip install "gva-analyzer[all]"        # or: docker run ghcr.io/morpheuslord/gva ...
 gva run .gva/external-surface.yaml --scope .gva/scope.yaml --fail-on high -o sarif --out-dir gva-report
 ```
 

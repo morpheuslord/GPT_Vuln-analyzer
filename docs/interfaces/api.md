@@ -1,6 +1,6 @@
 # REST API
 
-`gva serve` starts a FastAPI server on `127.0.0.1:8000`. It needs the web extra: `pip install 'gpt-vuln-analyzer[web]'`.
+`gva serve` starts a FastAPI server on `127.0.0.1:8000`. It needs the web extra: `pip install 'gva-analyzer[web]'`.
 
 ```
 gva serve [--host 127.0.0.1] [--port 8000] [--cors-origin URL]... [--print-openapi FILE]

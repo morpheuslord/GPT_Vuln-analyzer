@@ -383,9 +383,10 @@ class ModSecurityLoader(RuleLoader):
             raise RuleSkipped("map", f"operator @{name} has no argument")
         if name == "rx":
             if lowercase:
-                argument = Re2Regex.case_insensitive(argument)
-                if argument is None:
+                merged = Re2Regex.case_insensitive(argument)
+                if merged is None:
                     raise RuleSkipped("map", "regex has flags that cannot be merged with case-insensitive")
+                argument = merged
             problem = Re2Regex.problem(argument)
             if problem:
                 raise RuleSkipped("map", f"regex is not RE2-compatible: {problem}")

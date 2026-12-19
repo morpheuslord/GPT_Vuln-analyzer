@@ -289,7 +289,7 @@ class FieldRef(BaseModel):
         kind, sep, path = str(text).partition(":")
         if not sep:
             raise ValueError(f"field reference {str(text)[:60]!r} must start with raw:, ocsf:, col: or virtual:")
-        return cls(kind=kind, path=path)  # type: ignore[arg-type]
+        return cls(kind=kind, path=path)
 
     @model_validator(mode="after")
     def _check(self) -> FieldRef:

@@ -180,4 +180,4 @@ def test_missing_sdk_install_hint(settings: Any, monkeypatch: pytest.MonkeyPatch
     monkeypatch.delitem(sys.modules, "gva.ingest.gcp", raising=False)
     with pytest.raises(ToolUnavailable) as excinfo:
         source_for("gs://bucket/x", settings)
-    assert "gpt-vuln-analyzer[gcp]" in (excinfo.value.install_hint or "")
+    assert "gva-analyzer[gcp]" in (excinfo.value.install_hint or "")

@@ -11,7 +11,7 @@
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/morpheuslord/GPT_Vuln-analyzer/badge)](https://scorecard.dev/viewer/?uri=github.com/morpheuslord/GPT_Vuln-analyzer)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18378/badge)](https://www.bestpractices.dev/projects/18378)
 [![CodeQL](https://github.com/morpheuslord/GPT_Vuln-analyzer/actions/workflows/codeql.yml/badge.svg)](https://github.com/morpheuslord/GPT_Vuln-analyzer/actions/workflows/codeql.yml)
-[![PyPI](https://img.shields.io/pypi/v/gpt-vuln-analyzer)](https://pypi.org/project/gpt-vuln-analyzer/)
+[![PyPI](https://img.shields.io/pypi/v/gva-analyzer)](https://pypi.org/project/gva-analyzer/)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 [![Docs](https://img.shields.io/badge/docs-mkdocs-informational)](https://morpheuslord.github.io/GPT_Vuln-analyzer/)
@@ -57,7 +57,7 @@ misconfigurations, API authorisation flaws, suspicious log activity.
 ## Install
 
 ```bash
-pip install "gpt-vuln-analyzer[all]"      # Python 3.11+
+pip install "gva-analyzer[all]"      # Python 3.11+
 gva --version
 ```
 
@@ -67,7 +67,7 @@ Or use the container, which includes nmap and testssl.sh:
 docker run --rm ghcr.io/morpheuslord/gva --version
 ```
 
-The PyPI name `gva` belongs to another project; this one is published as **`gpt-vuln-analyzer`**.
+The PyPI name `gva` belongs to another project; this one is published as **`gva-analyzer`**.
 
 ## Quick start
 
@@ -96,7 +96,7 @@ downloaded is executed.
 - **Formats:** Sigma, GVA JSON and YAML, Wazuh XML, Elastic TOML and ModSecurity (OWASP CRS).
 - **Sources:** the bundled GVA pack (MIT), upstream rule sets fetched on your machine (SigmaHQ, OWASP CRS, and
   opt-in Elastic and Wazuh), and your own folders. Upstream rules are pinned to a commit, fetched over HTTPS
-  only, and extracted safely. Every fetch step is written to the rules log.
+  from GitHub only, and extracted safely. Every fetch step is written to the rules log.
 - **Credit:** hits from upstream rules show their author, source and licence in every report format. See the
   [rule credits](https://morpheuslord.github.io/GPT_Vuln-analyzer/ingest/rule-credits/).
 

@@ -50,7 +50,7 @@ class Package:
 class NoticeBuilder:
     """Collects the installed packages and renders the notices file."""
 
-    SKIP = frozenset({"gpt-vuln-analyzer"})
+    SKIP = frozenset({"gva-analyzer"})
 
     def packages(self) -> list[Package]:
         found: dict[str, Package] = {}

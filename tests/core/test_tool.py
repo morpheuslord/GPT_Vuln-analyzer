@@ -169,9 +169,9 @@ def test_entry_point_using_real_metadata_is_safe() -> None:
 def test_missing_extra_gives_install_hint() -> None:
     with pytest.raises(ToolUnavailable) as err:
         NeedsExtraTool().check_available()
-    assert "pip install 'gpt-vuln-analyzer[pcap]'" in str(err.value)
+    assert "pip install 'gva-analyzer[pcap]'" in str(err.value)
     assert "definitely_missing_mod" in str(err.value)
-    assert err.value.install_hint == "pip install 'gpt-vuln-analyzer[pcap]'"
+    assert err.value.install_hint == "pip install 'gva-analyzer[pcap]'"
 
 
 def test_missing_module_without_extra_has_no_hint() -> None:

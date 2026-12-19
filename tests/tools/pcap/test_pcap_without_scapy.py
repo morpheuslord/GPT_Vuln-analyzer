@@ -37,7 +37,7 @@ def test_check_available_names_the_extra(monkeypatch: pytest.MonkeyPatch) -> Non
     hide_scapy(monkeypatch)
     with pytest.raises(ToolUnavailable) as exc:
         PcapTool().check_available()
-    assert exc.value.install_hint == "pip install 'gpt-vuln-analyzer[pcap]'"
+    assert exc.value.install_hint == "pip install 'gva-analyzer[pcap]'"
     assert "scapy" in str(exc.value)
 
 

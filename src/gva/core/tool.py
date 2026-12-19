@@ -139,9 +139,9 @@ class Tool(ABC, Generic[InputT]):
     def check_available(self) -> None:
         """Raise ``ToolUnavailable`` naming the missing module (with its pip extra) or binary.
 
-        The install hint reads ``pip install 'gpt-vuln-analyzer[<extra>]'``.
+        The install hint reads ``pip install 'gva-analyzer[<extra>]'``.
         """
-        hint = f"pip install 'gpt-vuln-analyzer[{self.spec.extra}]'" if self.spec.extra else None
+        hint = f"pip install 'gva-analyzer[{self.spec.extra}]'" if self.spec.extra else None
         for module in self.spec.required_modules:
             if not self._module_present(module):
                 suffix = f" Install it with: {hint}" if hint else ""

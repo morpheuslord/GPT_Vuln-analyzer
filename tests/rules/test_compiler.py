@@ -135,8 +135,10 @@ def test_fieldmap_on_the_rule_beats_the_log_source_map(rig) -> None:  # type: ig
 
 
 def test_wazuh_map_reads_the_line_and_unknown_fields_from_raw(rig) -> None:  # type: ignore[no-untyped-def]
-    rec = StoredRecord(record_id="Z1", object_uri="mem://s", format="syslog", class_uid=0, time=at(0), line="sshd: boom",
-                       raw=json.dumps({"srcgeoip": "NL"}))  # fmt: skip
+    rec = StoredRecord(
+        record_id="Z1", object_uri="mem://s", format="syslog", class_uid=0, time=at(0),
+        line="sshd: boom", raw=json.dumps({"srcgeoip": "NL"}),
+    )  # fmt: skip
     r = rig([rec])
     rule = spec({"s": {"message|contains": "boom", "srcgeoip": "NL"}, "condition": "s"},
                 LogSource(product="linux", service="syslog"), fieldmap="wazuh")  # fmt: skip
@@ -192,6 +194,27 @@ def test_hostile_field_names_never_reach_sql(compiler: RuleCompiler) -> None:
     for name in ("eventName'; DROP TABLE events; --", 'a"b', "a" * 300, "a..b", "a\x00b"):
         with pytest.raises(RuleSkipped):
             compiler.compile(spec({"s": {name: "x"}, "condition": "s"}, CLOUDTRAIL))
+
+
+@pytest.mark.parametrize(
+    "detection",
+    [
+        {"s": {"a": "x"}, "condition": "s and and"},
+        {"s": {"a": "x"}, "condition": ""},
+        {"s": {"a": "x"}, "condition": "nope"},
+        {"s": {"a|re": "("}, "condition": "s"},
+        {"s": {"a": "x"}, "condition": "(" * 3000 + "s" + ")" * 3000},
+        {"s": {"a|cidr": "zzz"}, "condition": "s"},
+        {"s": {"a|zzz": "x"}, "condition": "s"},
+        {"s": {"a": {"b": 1}}, "condition": "s"},
+        {"s": None, "condition": "s"},
+        {"s": {"a": 10**400}, "condition": "s"},
+        {"s": {"a": "x"}, "condition": "1 of nothing*"},
+    ],
+)
+def test_broken_detections_become_skips_not_crashes(compiler: RuleCompiler, detection: dict) -> None:  # type: ignore[type-arg]
+    with pytest.raises(RuleSkipped):
+        compiler.compile(spec(detection, CLOUDTRAIL))
 
 
 def test_hostile_values_stay_inside_their_literal(rig) -> None:  # type: ignore[no-untyped-def]

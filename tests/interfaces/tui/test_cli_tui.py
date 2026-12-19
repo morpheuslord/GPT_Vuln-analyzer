@@ -40,7 +40,7 @@ def test_missing_textual_gives_install_hint(monkeypatch):
     monkeypatch.setattr(cli_tui.importlib.util, "find_spec", lambda name: None)
     with pytest.raises(ToolUnavailable) as caught:
         TuiLauncher.require_textual()
-    assert "gpt-vuln-analyzer[tui]" in caught.value.install_hint
+    assert "gva-analyzer[tui]" in caught.value.install_hint
 
 
 def test_non_tty_refused_before_anything_starts(monkeypatch):

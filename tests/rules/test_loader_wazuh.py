@@ -75,8 +75,10 @@ class TestSshdFixture:
         assert rule.level is Severity.LOW
         assert rule.fieldmap == "wazuh"
         assert rule.logsource.service == "sshd"
-        assert rule.detection["condition"] == "r5710_0"
+        # The parent (rule 5700) only says "decoded as sshd", which becomes a program test.
+        assert rule.detection["condition"] == "(r5710_0) and (r5700_0)"
         assert rule.detection["r5710_0"] == {"message|contains": ["illegal user", "invalid user"]}
+        assert rule.detection["r5700_0"] == {"program": ["sshd"]}
         assert rule.attack == ["T1110.001", "T1021.004"]
         assert "attack.t1110.001" in rule.tags
         assert {"syslog", "sshd", "authentication_failed", "invalid_login"} <= set(rule.tags)
@@ -87,7 +89,7 @@ class TestSshdFixture:
         rule = by_local_id(result)["5702"]
         assert rule.detection["r5702_0"] == {"message|startswith": ["reverse mapping"]}
         assert rule.detection["r5702_1"] == {"message|contains": ["failed - POSSIBLE BREAK"]}
-        assert rule.detection["condition"] == "r5702_0 and r5702_1"
+        assert rule.detection["condition"] == "(r5702_0 and r5702_1) and (r5700_0)"
 
     def test_frequency_rule_becomes_event_count(self, result: LoadResult) -> None:
         rule = by_local_id(result)["5712"]
@@ -98,15 +100,17 @@ class TestSshdFixture:
         assert rule.correlation.timespan_s == 120
         assert rule.correlation.bands == {"high": 8}
         # It counts the events of its parent rule.
-        assert rule.detection["condition"] == "r5710_0"
+        # The parent (rule 5700) only says "decoded as sshd", which becomes a program test.
+        assert rule.detection["condition"] == "(r5710_0) and (r5700_0)"
         assert rule.detection["r5710_0"] == {"message|contains": ["illegal user", "invalid user"]}
+        assert rule.detection["r5700_0"] == {"program": ["sshd"]}
         assert rule.references == ["https://example.org/ssh-brute-force"]
 
     def test_frequency_rule_waiting_for_a_two_part_parent(self, result: LoadResult) -> None:
         rule = by_local_id(result)["5703"]
         assert rule.correlation is not None
         assert rule.correlation.bands == {"high": 6}
-        assert rule.detection["condition"] == "r5702_0 and r5702_1"
+        assert rule.detection["condition"] == "(r5702_0 and r5702_1) and (r5700_0)"
 
     def test_critical_level(self, result: LoadResult) -> None:
         assert by_local_id(result)["5707"].level is Severity.CRITICAL
@@ -481,7 +485,7 @@ def test_if_group_resolves_to_rules_in_that_group(loader: WazuhXmlLoader, prov: 
 
 def test_parent_without_conditions_adds_nothing(loader: WazuhXmlLoader, prov: Provenance) -> None:
     xml = rule_xml(
-        '<rule id="1" level="0"><decoded_as>x</decoded_as></rule>',
+        '<rule id="1" level="0"><decoded_as>web-accesslog</decoded_as></rule>',
         '<rule id="2" level="0"><match>b</match></rule>',
         '<rule id="3" level="5"><if_sid>1,2</if_sid><match>c</match></rule>',
     )
@@ -563,7 +567,8 @@ def test_parent_that_cannot_run_blocks_the_child_with_its_reason(loader: WazuhXm
 @pytest.mark.parametrize(
     ("body", "word"),
     [
-        ("<decoded_as>sshd</decoded_as>", "decoder output only"),
+        ("<decoded_as>web-accesslog</decoded_as>", "decoder output only"),
+        ("<decoded_as>puppet-master</decoded_as><match>failed</match>", "puppet-master"),
         ("", "decoder output only"),
         ("<description>only text</description>", "decoder output only"),
         ("<hostname>web1</hostname><match>a</match>", "<hostname>"),

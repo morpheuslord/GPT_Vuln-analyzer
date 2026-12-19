@@ -204,7 +204,7 @@ class FakeBackend(TuiBackend):
                 ToolInfo(
                     name="pcap",
                     summary="Packet capture",
-                    status="Install the pcap extra: pip install 'gpt-vuln-analyzer[pcap]'",
+                    status="Install the pcap extra: pip install 'gva-analyzer[pcap]'",
                 ),
             ]
         )

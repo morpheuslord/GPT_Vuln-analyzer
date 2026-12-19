@@ -76,7 +76,7 @@ It finds, verifies, scores and explains. It never exploits.
 === "pip"
 
     ```bash
-    pip install "gpt-vuln-analyzer[all]"
+    pip install "gva-analyzer[all]"
     gva scan dns --target example.com
     ```
 

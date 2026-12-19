@@ -84,7 +84,8 @@ class _Plan:
 
     @property
     def literal(self) -> Callable[[str], str]:
-        return self.backend.literal
+        literal: Callable[[str], str] = self.backend.literal
+        return literal
 
 
 class RuleCompiler:
@@ -223,13 +224,14 @@ class RuleCompiler:
         if corr.type is CorrelationType.VALUE_COUNT:
             value = f", CAST({plan.field(corr.field or '')} AS VARCHAR) AS val"
             extra = " AND val IS NOT NULL"
-            aggregate = "len(list_distinct(list(val)))"
+            aggregate = "array_length(list_distinct(list(val) %s))"
         elif corr.type is CorrelationType.VALUE_SUM:
             value = f", TRY_CAST({plan.field(corr.field or '')} AS DOUBLE) AS val"
             extra = " AND val IS NOT NULL"
-            aggregate = "sum(val)"
+            aggregate = "sum(val) %s"
         else:
-            aggregate = "count(*)"
+            aggregate = "count(*) %s"
+        over = f"OVER (PARTITION BY subj ORDER BY time RANGE BETWEEN {window} PRECEDING AND CURRENT ROW)"
         where = self._render(plan)
         severity, floor = self._band_case(plan, "b.peak")
         return (
@@ -237,8 +239,7 @@ class RuleCompiler:
             f"cand AS (SELECT record_id, time, {subject} AS subj{value}{esc_columns} "
             f"FROM base WHERE time IS NOT NULL AND ({where}){self._filters(plan)}), "
             f"hit AS (SELECT * FROM cand WHERE TRUE{extra} ORDER BY time, record_id LIMIT {self.MAX_CORRELATION_ROWS}), "  # noqa: E501
-            f"win AS (SELECT *, {aggregate} OVER (PARTITION BY subj ORDER BY time "
-            f"RANGE BETWEEN {window} PRECEDING AND CURRENT ROW) AS n FROM hit), "
+            f"win AS (SELECT *, {aggregate % over} AS n FROM hit), "
             f"peaks AS (SELECT subj, max(n) AS peak FROM win GROUP BY subj), "
             f"best AS (SELECT w.subj, w.time AS end_time, p.peak FROM win w JOIN peaks p "
             f"ON w.subj = p.subj AND w.n = p.peak "
@@ -292,6 +293,6 @@ class RuleCompiler:
             f"{', '.join(chain)} "
             f"SELECT subj AS subject, count(*) AS peak, {severity} AS severity, min(t1) AS first_time, "
             f"max(tp) AS last_time, list_sort(list_distinct(flatten(list(ids))))[1:{self.MAX_RECORDS}] AS record_ids, "
-            f"len(list_distinct(flatten(list(ids)))) AS total, {esc_agg} AS escalated_level "
+            f"array_length(list_distinct(flatten(list(ids)))) AS total, {esc_agg} AS escalated_level "
             f"FROM {last} GROUP BY subj HAVING count(*) >= {floor} ORDER BY subj"
         )

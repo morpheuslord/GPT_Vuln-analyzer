@@ -415,7 +415,8 @@ class TestInstall:
     ) -> None:
         await manager.update(["demo"])
         github.add(archive_url(COMMIT_A), httpx.Response(200, content=good_archive(b"title: changed\n")))
-        assert (await manager.update(["demo"])).all_ok
+        # An update at an unchanged commit downloads nothing, so fetch the commit again directly.
+        await raw_fetcher(manager, github).fetch(make_entry(), COMMIT_A)
         warnings = manager.log.tail(50, kind="install", level="warning")
         assert warnings and "different bytes" in warnings[0]["message"]
         assert warnings[0]["sha256"] != warnings[0]["previous_sha256"]
@@ -539,3 +540,28 @@ class TestLeftoverBackups:
         await manager.update()
         for request in github.requests:
             assert request.url.host in ALLOWED_HOSTS and not str(request.url).endswith((".sha256", ".sha1", ".asc"))
+
+
+class TestUpdateWithNothingNew:
+    @staticmethod
+    def downloads(github: FakeGitHub) -> int:
+        return sum("codeload" in url for url in github.urls)
+
+    async def test_second_update_at_the_same_commit_downloads_nothing(
+        self, manager: SourceManager, github: FakeGitHub
+    ) -> None:
+        await manager.update(["demo"])
+        before = self.downloads(github)
+        report = await manager.update(["demo"])
+        assert report.all_ok and "already up to date" in report.results[0].message
+        assert self.downloads(github) == before
+        assert [item.commit for item in manager.installed()] == [COMMIT_A]
+
+    async def test_a_missing_install_folder_is_downloaded_again(
+        self, manager: SourceManager, github: FakeGitHub
+    ) -> None:
+        await manager.update(["demo"])
+        shutil.rmtree(sources_dir(manager) / "demo" / COMMIT_A)
+        before = self.downloads(github)
+        report = await manager.update(["demo"])
+        assert report.all_ok and self.downloads(github) == before + 1
