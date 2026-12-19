@@ -65,6 +65,7 @@ dev = [
     "mypy>=1.13",
     "pre-commit>=4",
     "types-PyYAML",
+    "types-defusedxml",
     "pydantic-evals>=1.0",
     "mkdocs-material>=9.5",
     "mkdocstrings[python]>=0.27",

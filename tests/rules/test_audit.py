@@ -160,7 +160,7 @@ def test_printer_gets_messages_and_debug_only_when_verbose(tmp_path: Path) -> No
     shown.clear()
     log.attach(shown.append, verbose=True)
     log.event("run", "shown now", level="debug")
-    assert shown == ["shown now"]
+    assert shown == ["debug: shown now"]
     assert len(read_lines(tmp_path / "rules.log")) == 4  # the file always gets everything
 
 
