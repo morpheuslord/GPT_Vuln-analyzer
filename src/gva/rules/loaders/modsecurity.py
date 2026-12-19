@@ -11,13 +11,13 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from pydantic import ValidationError
 
 from gva.core.evidence import Severity
 from gva.rules.loaders.base import RuleLoader
-from gva.rules.loaders.literals import SigmaText
+from gva.rules.loaders.literals import Re2Regex, SigmaText
 from gva.rules.model import LoadResult, LogSource, Provenance, RuleFormat, RuleSkipped, RuleSpec
 
 __all__ = ["ModSecurityLoader"]
@@ -45,7 +45,7 @@ class SecRuleLine:
 class Condition:
     """What one rule line asks of one request: some fields matching (or not matching) a value."""
 
-    detection: dict | list[dict]
+    detection: dict[str, Any] | list[dict[str, Any]]
     negated: bool
     dropped: list[str] = field(default_factory=list)
 
@@ -54,7 +54,6 @@ class ModSecurityLoader(RuleLoader):
     format = RuleFormat.MODSECURITY
     suffixes = (".conf",)
 
-    MAX_REGEX = 20_000
     MAX_TAGS = 50
     MAX_WORDS = 5_000
 
@@ -65,9 +64,7 @@ class ModSecurityLoader(RuleLoader):
         "REQUEST_FILENAME": ("cs-uri-stem",),
         "REQUEST_BASENAME": ("cs-uri-stem",),
         "ARGS": ("cs-uri-query",),
-        "ARGS_NAMES": ("cs-uri-query",),
         "ARGS_GET": ("cs-uri-query",),
-        "ARGS_GET_NAMES": ("cs-uri-query",),
         "QUERY_STRING": ("cs-uri-query",),
         "REQUEST_METHOD": ("cs-method",),
     }
@@ -97,19 +94,10 @@ class ModSecurityLoader(RuleLoader):
         "debug": Severity.INFO,
     }
     URL_DECODES: ClassVar[frozenset[str]] = frozenset({"urldecode", "urldecodeuni"})
-    # Regex constructs RE2 (the DuckDB engine) cannot run.
-    UNSUPPORTED_ESCAPES = "gGkKRXZhH"
-    UNSUPPORTED_GROUPS: ClassVar[dict[str, str]] = {
-        "=": "lookahead",
-        "!": "lookahead",
-        ">": "atomic group",
-        "|": "branch reset",
-        "#": "inline comment",
-        "R": "recursion",
-        "&": "named recursion",
-        "'": "quoted group name",
-        "(": "conditional",
-    }
+    # Operators and regex parts that only make sense on one whole value: on a variable that is split over the
+    # path and the query string they would be judged on each half separately, so such rules are skipped.
+    ANCHORED: ClassVar[frozenset[str]] = frozenset({"beginswith", "endswith", "streq", "within"})
+    ANCHORED_REGEX: ClassVar[re.Pattern[str]] = re.compile(r"(?:^|[(|:])\^|\$(?:$|[)|])|\\\?|\[\?\]")
 
     def sniff(self, text: str) -> bool:
         return "secrule" in text.lower()
@@ -337,11 +325,21 @@ class ModSecurityLoader(RuleLoader):
             fields = list(dict.fromkeys(self.DECODED if f in self.URI_FIELDS else f for f in fields))
         if negated and len(fields) > 1:
             raise RuleSkipped("map", "a negated operator over several variables cannot be expressed")
+        if negated and dropped:
+            raise RuleSkipped("map", f"a negated operator over variables a web log lacks ({dropped[0][:40]})")
+        if len(fields) > 1 and self._needs_whole_value(name, argument):
+            raise RuleSkipped("map", "an anchored match over a request target split into path and query")
         value = self._value(name, argument, lowercase)
         modifier = self.OPERATORS[name]
         key_suffix = f"|{modifier}" if modifier else ""
-        maps = [{f"{name_}{key_suffix}": value} for name_ in fields]
+        maps = [{f"{field_name}{key_suffix}": value} for field_name in fields]
         return Condition(maps[0] if len(maps) == 1 else maps, negated, dropped)
+
+    def _needs_whole_value(self, name: str, argument: str) -> bool:
+        """True when the match is only right on the whole request target, not on its path and query separately."""
+        if name in self.ANCHORED:
+            return True
+        return name == "rx" and self.ANCHORED_REGEX.search(argument) is not None
 
     def _transformations(self, link: SecRuleLine) -> tuple[bool, bool]:
         """(lowercase, url-decode) after applying the ``t:`` actions in order; others are refused."""
@@ -384,11 +382,13 @@ class ModSecurityLoader(RuleLoader):
         if not argument:
             raise RuleSkipped("map", f"operator @{name} has no argument")
         if name == "rx":
-            problem = self._regex_problem(argument)
+            if lowercase:
+                argument = Re2Regex.case_insensitive(argument)
+                if argument is None:
+                    raise RuleSkipped("map", "regex has flags that cannot be merged with case-insensitive")
+            problem = Re2Regex.problem(argument)
             if problem:
                 raise RuleSkipped("map", f"regex is not RE2-compatible: {problem}")
-            if lowercase and not argument.startswith("(?i)"):
-                return "(?i)" + argument
             return argument
         if name in self.WORD_OPERATORS:
             words = argument.split()
@@ -396,44 +396,3 @@ class ModSecurityLoader(RuleLoader):
                 raise RuleSkipped("map", f"more than {self.MAX_WORDS} words in one operator")
             return [SigmaText.literal(word) for word in words]
         return SigmaText.literal(argument)
-
-    @classmethod
-    def _regex_problem(cls, pattern: str) -> str | None:
-        """Why RE2 cannot run ``pattern`` (lookarounds, backreferences, possessives ...), or None."""
-        if len(pattern) > cls.MAX_REGEX:
-            return f"longer than {cls.MAX_REGEX} characters"
-        i, n = 0, len(pattern)
-        in_class = False
-        while i < n:
-            ch = pattern[i]
-            nxt = pattern[i + 1] if i + 1 < n else ""
-            if ch == "\\":
-                if not in_class:
-                    if nxt.isdigit() and nxt != "0":
-                        return "backreference"
-                    if nxt and nxt in cls.UNSUPPORTED_ESCAPES:
-                        return f"escape \\{nxt}"
-                i += 2
-                continue
-            if in_class:
-                in_class = ch != "]"
-            elif ch == "[":
-                in_class = True
-                if nxt == "^":
-                    i += 1
-                if pattern[i + 1 : i + 2] == "]":
-                    i += 1
-            elif ch == "(" and nxt == "?":
-                group = pattern[i + 2 : i + 4]
-                if group[:1] in cls.UNSUPPORTED_GROUPS:
-                    return cls.UNSUPPORTED_GROUPS[group[:1]]
-                if group[:1] == "<" and group[1:2] in ("=", "!"):
-                    return "lookbehind"
-                if group[:1] == "P" and group[1:2] in ("=", ">"):
-                    return "named backreference or recursion"
-                if group[:1].isdigit() or group[:1] == "+":
-                    return "recursion"
-            elif ch in "*+?" and nxt == "+":
-                return "possessive quantifier"
-            i += 1
-        return None

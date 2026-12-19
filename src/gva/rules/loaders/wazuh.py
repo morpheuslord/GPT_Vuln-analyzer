@@ -16,6 +16,7 @@ on a differently-cased line. That errs towards showing the user one more hit, no
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, ClassVar
@@ -26,9 +27,7 @@ from pydantic import ValidationError
 
 from gva.core.evidence import Severity
 from gva.rules.loaders.base import RuleLoader
-if TYPE_CHECKING:
-    from xml.etree.ElementTree import Element  # noqa: S405 - only used in type hints
-
+from gva.rules.loaders.literals import Re2Regex, SigmaText
 from gva.rules.model import (
     Correlation,
     CorrelationType,
@@ -40,9 +39,14 @@ from gva.rules.model import (
     RuleSpec,
 )
 
+if TYPE_CHECKING:
+    from xml.etree.ElementTree import Element  # noqa: S405 - only used in type hints
+
 __all__ = ["OsPattern", "WazuhXmlLoader"]
 
-_META = frozenset("\\.^$|?*+()[]{}")
+
+class _ChainTooDeep(RuleSkipped):
+    """The if_sid chain is too deep *as seen from one entry point*; a shallower visit of the rule may still work."""
 
 
 class _Unsupported(Exception):
@@ -70,9 +74,6 @@ class OsPattern:
         "t": "\\t",
         ".": ".",
     }
-    # PCRE2 features RE2 cannot run: look-around, atomic groups, back references, possessive quantifiers.
-    PCRE_REJECT = re.compile(r"\(\?(?:[=!>]|<[=!]|P=|\()|\\[1-9kgGAzZ]|[*+?}]\+")
-
     @classmethod
     def alternatives(cls, text: str, kind: str) -> list[tuple[str, str]]:
         text = text.strip()
@@ -93,13 +94,14 @@ class OsPattern:
 
     @classmethod
     def _pcre(cls, text: str) -> str:
-        if cls.PCRE_REJECT.search(text):
-            raise _Unsupported("PCRE2 syntax RE2 cannot run (look-around, back reference or possessive)")
-        try:
-            re.compile(text)
-        except re.error:
-            raise _Unsupported("invalid regular expression") from None
-        return text
+        return cls._checked(text)
+
+    @staticmethod
+    def _checked(regex: str) -> str:
+        problem = Re2Regex.problem(regex)
+        if problem:
+            raise _Unsupported(f"regex RE2 cannot run: {problem}")
+        return regex
 
     @classmethod
     def _split(cls, text: str, regex: bool) -> list[tuple[list[tuple[bool, str]], bool, bool]]:
@@ -126,7 +128,8 @@ class OsPattern:
     def _alternative(cls, piece: str, regex: bool) -> tuple[list[tuple[bool, str]], bool, bool]:
         start = piece.startswith("^")
         body = piece[1:] if start else piece
-        end = body.endswith("$") and not body.endswith("\\$")
+        # A "$" is an anchor unless an odd number of backslashes escapes it.
+        end = body.endswith("$") and (len(body) - 1 - len(body[:-1].rstrip("\\"))) % 2 == 0
         body = body[:-1] if end else body
         if not body:
             raise _Unsupported("empty alternative")
@@ -143,7 +146,9 @@ class OsPattern:
                 if not tokens:
                     raise _Unsupported("a quantifier with nothing before it")
                 is_regex, last = tokens[-1]
-                tokens[-1] = (True, (last if is_regex else cls.escape(last)) + ch)
+                if is_regex and last[-1] in "+*":
+                    raise _Unsupported("two quantifiers in a row")
+                tokens[-1] = (True, (last if is_regex else Re2Regex.escape(last)) + ch)
             else:
                 tokens.append((False, ch))
             i += 1
@@ -157,24 +162,15 @@ class OsPattern:
             raise _Unsupported(f"unknown escape \\{ch}")
         return (False, ch)
 
-    @staticmethod
-    def escape(text: str) -> str:
-        return "".join("\\" + ch if ch in _META else ch for ch in text)
-
     @classmethod
     def _one(cls, tokens: list[tuple[bool, str]], start: bool, end: bool) -> tuple[str, str]:
         if not any(is_regex for is_regex, _ in tokens):
             literal = "".join(piece for _, piece in tokens)
             if start and end:
-                return "", cls.sigma_text(literal)
-            return ("startswith" if start else "endswith" if end else "contains"), cls.sigma_text(literal)
-        body = "".join(piece if is_regex else cls.escape(piece) for is_regex, piece in tokens)
-        return "re", ("^" if start else "") + body + ("$" if end else "")
-
-    @staticmethod
-    def sigma_text(text: str) -> str:
-        """Escape what Sigma treats as a wildcard so the text is matched as written."""
-        return text.replace("\\", "\\\\").replace("*", "\\*").replace("?", "\\?")
+                return "", SigmaText.literal(literal)
+            return ("startswith" if start else "endswith" if end else "contains"), SigmaText.literal(literal)
+        body = "".join(piece if is_regex else Re2Regex.escape(piece) for is_regex, piece in tokens)
+        return "re", cls._checked(("^" if start else "") + body + ("$" if end else ""))
 
 
 @dataclass
@@ -238,6 +234,7 @@ class _Resolver:
     """Merges each rule's parents into one clause, across every rule that was loaded together."""
 
     MAX_DEPTH = 25
+    DEEP_REASON = "if_sid chain is more than 25 rules deep"
 
     def __init__(self, rules: dict[str, _WazuhRule]) -> None:
         self.rules = rules
@@ -246,6 +243,7 @@ class _Resolver:
             for name in rule.groups:
                 self.by_group.setdefault(name, []).append(rule)
         self._memo: dict[str, _Clause | RuleSkipped] = {}
+        self._too_deep_at: dict[str, int] = {}  # rule id -> the shallowest stack depth where it ran too deep
 
     def effective(self, rule: _WazuhRule, stack: tuple[str, ...] = ()) -> _Clause:
         """The rule's own conditions AND (any of its if_sid / if_group parents)."""
@@ -254,8 +252,14 @@ class _Resolver:
             raise cached
         if cached is not None:
             return cached
+        if len(stack) >= self._too_deep_at.get(rule.id, self.MAX_DEPTH + 1):
+            raise _ChainTooDeep("map", self.DEEP_REASON)
         try:
             clause = self._merge(rule, stack)
+        except _ChainTooDeep:
+            # Depends on the path taken to get here, so only remember how deep it went wrong.
+            self._too_deep_at[rule.id] = min(len(stack), self._too_deep_at.get(rule.id, len(stack)))
+            raise
         except RuleSkipped as skip:
             # Remember failures too, or a tangled chain of parents is walked once per path through it.
             self._memo[rule.id] = skip
@@ -264,8 +268,10 @@ class _Resolver:
         return clause
 
     def _merge(self, rule: _WazuhRule, stack: tuple[str, ...]) -> _Clause:
-        if rule.id in stack or len(stack) >= self.MAX_DEPTH:
-            raise RuleSkipped("map", "if_sid chain loops or is more than 25 rules deep")
+        if rule.id in stack:
+            raise RuleSkipped("map", "if_sid chain loops")
+        if len(stack) >= self.MAX_DEPTH:
+            raise _ChainTooDeep("map", self.DEEP_REASON)
         if rule.problem:
             raise RuleSkipped("map", f"depends on rule {rule.id}, which cannot run: {rule.problem}")
         if rule.is_frequency:
@@ -273,12 +279,22 @@ class _Resolver:
         return rule.own.both(self._parents(rule.if_sid, rule.if_group, stack + (rule.id,)))
 
     def counted(self, rule: _WazuhRule) -> _Clause:
-        """What a frequency rule counts: its conditions, its parents and the events it is waiting for."""
+        """What a frequency rule counts.
+
+        With ``if_matched_*`` Wazuh counts the earlier events of that parent, and the rule's own tags describe the
+        event that triggers the alert. GVA has one selection for both, so such a rule can only be counted when it
+        has no conditions of its own. Without ``if_matched_*`` the rule counts its own matches.
+        """
         if rule.problem:
             raise RuleSkipped("map", rule.problem)
         stack = (rule.id,)
-        base = rule.own.both(self._parents(rule.if_sid, rule.if_group, stack))
-        return base.both(self._parents(rule.if_matched_sid, rule.if_matched_group, stack))
+        if not rule.has_matched_parent:
+            return rule.own.both(self._parents(rule.if_sid, rule.if_group, stack))
+        if rule.own.expr is not None or rule.if_sid or rule.if_group:
+            raise RuleSkipped(
+                "map", "a frequency rule with if_matched_* and its own conditions would need a separate trigger event"
+            )
+        return self._parents(rule.if_matched_sid, rule.if_matched_group, stack)
 
     def _parents(self, sids: list[str], groups: list[str], stack: tuple[str, ...]) -> _Clause:
         found: list[_WazuhRule] = []
@@ -380,10 +396,11 @@ class WazuhXmlLoader(RuleLoader):
         result = LoadResult()
         rules: dict[str, _WazuhRule] = {}
         for where, text in files:
-            for rule in self._read_file(text, where, result):
+            for rule in self._read_file(text, where, result, provenance.source_id):
                 if rule.id in rules:
                     earlier = rules[rule.id].where
-                    result.skip(where, "parse", f"rule id {rule.id} is already defined in {earlier}", rule.id)
+                    taken = f"rule id {rule.id} is already defined in {earlier}"
+                    result.skip(where, "parse", taken, RuleSpec.full_id(provenance.source_id, rule.id))
                     continue
                 rules[rule.id] = rule
         resolver = _Resolver(rules)
@@ -400,7 +417,7 @@ class WazuhXmlLoader(RuleLoader):
 
     # ---- reading the XML ----------------------------------------------------------------------
 
-    def _read_file(self, text: str, where: str, result: LoadResult) -> list[_WazuhRule]:
+    def _read_file(self, text: str, where: str, result: LoadResult, source_id: str) -> list[_WazuhRule]:
         upper = text.upper()
         if "<!DOCTYPE" in upper or "<!ENTITY" in upper:
             result.skip(where, "parse", "DTD and entity declarations are not allowed")
@@ -416,13 +433,19 @@ class WazuhXmlLoader(RuleLoader):
         for holder in [root, *root.findall("group")]:
             outer = self._names(holder.get("name", "")) if holder is not root else []
             for element in holder.findall("rule"):
-                rule = self._read_rule(element, outer, variables, where, result)
+                rule = self._read_rule(element, outer, variables, where, result, source_id)
                 if rule is not None:
                     rules.append(rule)
         return rules
 
     def _read_rule(
-        self, element: Element, outer: list[str], variables: dict[str, str], where: str, result: LoadResult
+        self,
+        element: Element,
+        outer: list[str],
+        variables: dict[str, str],
+        where: str,
+        result: LoadResult,
+        source_id: str,
     ) -> _WazuhRule | None:
         rule_id = element.get("id", "").strip()
         if not self.ID_PATTERN.match(rule_id):
@@ -431,7 +454,7 @@ class WazuhXmlLoader(RuleLoader):
         try:
             level = int(element.get("level", ""))
         except ValueError:
-            result.skip(where, "parse", "rule has no numeric level", rule_id)
+            result.skip(where, "parse", "rule has no numeric level", RuleSpec.full_id(source_id, rule_id))
             return None
         rule = _WazuhRule(id=rule_id, where=where, level=level, attrs=dict(element.attrib), groups=list(outer))
         try:
@@ -509,7 +532,14 @@ class WazuhXmlLoader(RuleLoader):
             value = piece.strip()
             if not value or value.startswith("!") or "," in value:
                 raise _Unsupported("an IP condition that is negated, empty or a list")
-            grouped.setdefault("cidr" if "/" in value else "", []).append(value)
+            if "/" in value:
+                try:
+                    ipaddress.ip_network(value, strict=False)
+                except ValueError:
+                    raise _Unsupported(f"IP range {value[:40]!r} is not valid") from None
+                grouped.setdefault("cidr", []).append(value)
+            else:
+                grouped.setdefault("", []).append(SigmaText.literal(value))
         return grouped
 
     # ---- building the RuleSpec ----------------------------------------------------------------

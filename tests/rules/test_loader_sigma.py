@@ -243,3 +243,92 @@ level: medium
     def test_correlation_referencing_itself_does_not_hang(self):
         text = corr("event_count", "{gte: 2}").replace("rules: [base]", "rules: [22222222-2222-2222-2222-222222222222]")
         assert load(text).rules == []
+
+
+class TestReviewFixes:
+    def test_non_uuid_ids_are_kept_as_written(self):
+        (rule,) = load(BASE.format(id="my-rule_01", level="low")).rules
+        assert rule.local_id == "my-rule_01" and rule.id == "sigmahq:my-rule_01"
+
+    def test_uuid_ids_are_unchanged(self):
+        uid = "5C2D3B0A-1F6E-4C1A-9C0E-0B1D9E0A7C11"
+        (rule,) = load(BASE.format(id=uid, level="low")).rules
+        assert rule.local_id == uid.lower()
+
+    @pytest.mark.parametrize("bad", ["x" * 161, "a\x07b", "''", "[1, 2]", "{a: 1}"])
+    def test_unusable_ids_skip_the_rule_instead_of_crashing(self, bad):
+        result = load(BASE.format(id=bad, level="low"))
+        assert result.rules == [] and result.skipped
+
+    def test_numeric_id(self):
+        assert load(BASE.format(id="12345", level="low")).rules[0].local_id == "12345"
+
+    def test_two_rules_with_different_odd_ids_do_not_collide(self):
+        text = BASE.format(id="a b", level="low") + "---" + BASE.format(id="a  b", level="low")
+        assert [r.local_id for r in load(text).rules] == ["a b", "a  b"]
+
+    def test_related_entries_with_odd_ids_do_not_break_the_rule(self):
+        text = BASE.format(id="a1", level="low") + "related:\n  - {id: not-a-uuid, type: derived}\n"
+        assert [r.local_id for r in load(text).rules] == ["a1"]
+
+    def test_correlation_can_name_a_base_rule_by_its_odd_id(self):
+        text = corr("event_count", "{gte: 3}").replace("id: 11111111-1111-1111-1111-111111111111", "id: base-1")
+        text = text.replace("rules: [base]", "rules: [base-1]")
+        (rule,) = load(text).rules
+        assert rule.correlation.type is CorrelationType.EVENT_COUNT
+
+    def test_correlation_with_an_odd_id_of_its_own(self):
+        text = corr("event_count", "{gte: 3}").replace("id: 22222222-2222-2222-2222-222222222222", "id: G-9")
+        assert [r.local_id for r in load(text).rules] == ["G-9"]
+
+    def test_unordered_temporal_is_skipped_with_a_reason(self):
+        result = load(corr("temporal", "{gte: 1}"))
+        assert [r.local_id for r in result.rules] == ["11111111-1111-1111-1111-111111111111"]
+        assert "unordered temporal" in result.skipped[0].reason
+
+    def test_aliases_are_skipped_and_the_base_rule_is_emitted_alone(self):
+        extra = "  aliases:\n    user:\n      mapping:\n        base: userName\n"
+        text = corr("event_count", "{gte: 3}", extra=extra)
+        result = load(text)
+        assert "aliases" in result.skipped[0].reason
+        assert [r.local_id for r in result.rules] == ["11111111-1111-1111-1111-111111111111"]
+
+    def test_base_rule_of_a_skipped_correlation_is_not_lost(self):
+        result = load(corr("event_count", "{lt: 5}"))
+        assert [r.local_id for r in result.rules] == ["11111111-1111-1111-1111-111111111111"]
+        assert result.skipped
+
+    @pytest.mark.parametrize("threshold", ["10.5", ".inf", ".nan"])
+    def test_fractional_thresholds_are_skipped(self, threshold):
+        result = load(corr("value_sum", "{gte: " + threshold + ", field: bytes}"))
+        assert all(r.correlation is None for r in result.rules)
+        assert any("whole number" in s.reason for s in result.skipped)
+
+    def test_whole_float_threshold_is_fine(self):
+        (rule,) = load(corr("value_sum", "{gte: 10.0, field: bytes}")).rules
+        assert rule.correlation.bands == {"high": 10}
+
+    def test_rules_without_ids_are_numbered_among_themselves(self):
+        base = BASE.format(id="x", level="low").replace("id: x\n", "")
+        text = BASE.format(id="a1", level="low") + "---" + base
+        assert [r.local_id for r in load(text, "f.yml").rules] == ["a1", "f.yml#0"]
+
+    def test_a_base_rule_called_condition_does_not_overwrite_the_condition(self):
+        text = corr("temporal_ordered", "{gte: 1}").replace("name: base", "name: condition")
+        text = text.replace("rules: [base]", "rules: [condition, condition]")
+        result = load(text)
+        for rule in result.rules:
+            assert isinstance(rule.detection["condition"], list)
+
+
+
+class TestEveryLoadedRuleCompiles:
+    """Loader output goes through the real consumer: pySigma's parser and the rule compiler."""
+
+    @pytest.mark.parametrize("name", ["failed_login.yml", "correlation.yml"])
+    def test_fixtures_compile(self, name):
+        from tests.rules.loader_check import assert_compiles
+
+        result = SigmaLoader().load_file(FIXTURES / name, FIXTURES, PROVENANCE)
+        assert result.rules
+        assert_compiles(result.rules)

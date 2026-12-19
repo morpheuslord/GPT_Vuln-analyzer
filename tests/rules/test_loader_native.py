@@ -117,7 +117,9 @@ class TestRefused:
         corr = {"type": "value_count", "timespan_s": 60, "bands": {"high": 5}}  # no field
         assert load({**RULE, "correlation": corr}).rules == []
 
-    @pytest.mark.parametrize("text", ["", "[]", "{}", "null", "42", '"gva: 1"', "{not json", "gva: 1\n\tbad: [", "\x00"])
+    @pytest.mark.parametrize(
+        "text", ["", "[]", "{}", "null", "42", '"gva: 1"', "{not json", "gva: 1\n\tbad: [", "\x00"]
+    )
     def test_junk_never_raises(self, text):
         result = load(text)
         assert result.rules == [] and result.skipped
@@ -143,3 +145,12 @@ class TestRefused:
     def test_overlong_fields_are_refused(self):
         assert load({**RULE, "title": "t" * 301}).rules == []
         assert load({**RULE, "id": "x" * 161}, LOCAL).rules == []
+
+
+@pytest.mark.parametrize("name", ["ssh_scan.json", "ssh_scan.yml"])
+def test_every_fixture_rule_compiles(name):
+    from tests.rules.loader_check import assert_compiles
+
+    result = NativeLoader().load_file(FIXTURES / name, FIXTURES, PROVENANCE)
+    assert result.rules
+    assert_compiles(result.rules)

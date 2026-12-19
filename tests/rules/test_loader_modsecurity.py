@@ -163,6 +163,37 @@ class TestOperators:
         assert len(selection(one("ARGS", "@pm " + " ".join(["w"] * 5000)))["cs-uri-query|contains"]) == 5000
 
 
+class TestRequestTargetSemantics:
+    @pytest.mark.parametrize(
+        "operator",
+        [
+            "@beginsWith /admin",
+            "@endsWith .php",
+            "@streq /x",
+            "@within /a /b",
+            "@rx ^/admin",
+            r"@rx \.php\?id=",
+            "@rx a$",
+            "@rx (?:^|/)a",
+        ],
+    )
+    def test_anchored_matches_over_path_and_query_are_skipped(self, operator):
+        assert "anchored" in skip_reason(rule("REQUEST_URI", operator))
+
+    def test_unanchored_matches_still_look_at_both_halves(self):
+        assert selection(one("REQUEST_URI", "@rx [^a]x")) == [{"cs-uri-stem|re": "[^a]x"}, {"cs-uri-query|re": "[^a]x"}]
+
+    def test_parameter_names_are_not_mistaken_for_the_query_string(self):
+        assert "no variable" in skip_reason(rule("ARGS_NAMES", "@rx x"))
+        assert "no variable" in skip_reason(rule("ARGS_GET_NAMES", "@rx x"))
+
+    def test_negation_with_a_dropped_variable_is_skipped(self):
+        assert "negated" in skip_reason(rule("ARGS|REQUEST_HEADERS:Referer", "!@rx x"))
+
+    def test_negation_over_one_known_variable_still_loads(self):
+        assert one("ARGS", "!@rx x").detection["condition"] == "not selection"
+
+
 class TestVariables:
     def test_request_uri_looks_at_path_and_query(self):
         assert selection(one("REQUEST_URI", "@rx x")) == [{"cs-uri-stem|re": "x"}, {"cs-uri-query|re": "x"}]
@@ -274,7 +305,6 @@ class TestRegexSupport:
             r"(?:x)",
             r"\\1",
             r"(?P<n>a)",
-            r"(?<n>a)",
             r"[\d]+",
             r"[]a]",
             r"[^]=]",
@@ -290,8 +320,25 @@ class TestRegexSupport:
         assert selection(one("ARGS", f"@rx {pattern}")) == {"cs-uri-query|re": pattern}
 
     def test_length_limit(self):
-        assert "longer than 20000" in skip_reason(rule(operator="@rx " + "a" * 20_001))
-        assert selection(one("ARGS", "@rx " + "a" * 20_000))["cs-uri-query|re"] == "a" * 20_000
+        assert "longer than 4000" in skip_reason(rule(operator="@rx " + "a" * 4_001))
+        assert selection(one("ARGS", "@rx " + "a" * 4_000))["cs-uri-query|re"] == "a" * 4_000
+
+    @pytest.mark.parametrize(
+        "pattern", ["a{1,2000}", "a{1001}", "a**", "a+*", "a*{2}", "a{2}{3}", "(", "(?<n>a)", "[b-a]"]
+    )
+    def test_repeat_counts_nested_quantifiers_and_broken_regexes_are_skipped(self, pattern):
+        assert "RE2" in skip_reason(rule(operator=f"@rx {pattern}"))
+
+    @pytest.mark.parametrize("pattern", ["a{1000}", "a{0,1000}", "a*?", "a+?", "a??", "a{2,}?", r"\++", r"\*+"])
+    def test_limits_that_still_load(self, pattern):
+        assert selection(one("ARGS", f"@rx {pattern}")) == {"cs-uri-query|re": pattern}
+
+    def test_lowercase_merges_into_an_existing_flag_group(self):
+        spec = one("ARGS", "@rx (?s)a.b", "id:1,msg:'m',t:lowercase")
+        assert selection(spec) == {"cs-uri-query|re": "(?is)a.b"}
+
+    def test_lowercase_with_a_removing_flag_group_is_skipped(self):
+        assert "flags" in skip_reason(rule(operator="@rx (?-s)a", actions="id:1,msg:'m',t:lowercase"))
 
 
 class TestActions:
@@ -480,3 +527,11 @@ class TestBrokenLines:
         text = "\n".join(['SecRule ARGS "@rx x', rule(actions="id:9,msg:'ok'")])
         result = load(text)
         assert [r.local_id for r in result.rules] == ["9"] and len(result.skipped) == 1
+
+
+def test_every_sample_rule_compiles():
+    from tests.rules.loader_check import assert_compiles
+
+    result = ModSecurityLoader().load_file(FIXTURES / "crs_sample.conf", FIXTURES, PROVENANCE)
+    assert result.rules
+    assert assert_compiles(result.rules) >= 1

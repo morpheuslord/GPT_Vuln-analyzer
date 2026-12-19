@@ -67,7 +67,8 @@ class NativeLoader(RuleLoader):
         if not isinstance(entry, dict):
             raise ValueError("a native rule must be a mapping")
         data = dict(entry)
-        if data.pop("gva", None) != self.VERSION or isinstance(entry.get("gva"), bool):
+        marker = data.pop("gva", None)
+        if isinstance(marker, bool) or marker != self.VERSION:
             raise ValueError(f"a native rule needs the marker gva: {self.VERSION}")
         local_id = data.pop("id", None)
         if not isinstance(local_id, str) or not local_id.strip():

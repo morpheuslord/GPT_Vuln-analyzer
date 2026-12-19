@@ -448,3 +448,12 @@ class TestBadFiles:
     def test_skip_where_names_the_file(self):
         result = ElasticTomlLoader().parse("[rule", "rules/x/y.toml", PROVENANCE)
         assert result.skipped[0].where == "rules/x/y.toml" and result.skipped[0].stage == "parse"
+
+
+@pytest.mark.parametrize("name", ["aws_cloudtrail_stopped.toml", "okta_account_lockouts.toml"])
+def test_every_fixture_rule_compiles(name):
+    from tests.rules.loader_check import assert_compiles
+
+    result = ElasticTomlLoader().load_file(FIXTURES / name, FIXTURES, PROVENANCE)
+    assert result.rules
+    assert_compiles(result.rules)
