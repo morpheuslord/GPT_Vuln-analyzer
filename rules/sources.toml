@@ -1,0 +1,213 @@
+# Upstream rule sources GVA can fetch with `gva rules update`.
+#
+# Every `ref` is a full commit SHA, so what you download is exactly what was reviewed. A weekly
+# workflow (.github/workflows/rules-bump.yml) proposes new pins as a pull request; it refuses to do so
+# when a source's licence file changed. Nothing here is downloaded until you enable a source and run
+# an update. Edit rules/sources.toml and src/gva/data/rules/sources.toml together (they must match).
+
+version = 1
+
+[[sources]]
+id = "sigmahq"
+name = "SigmaHQ Sigma rules"
+repo = "https://github.com/SigmaHQ/sigma"
+branch = "master"
+ref = "9860d0e7c7dff5cb1bc465b3fb4f0c9a781a1072"
+license = "DRL-1.1"
+license_url = "https://github.com/SigmaHQ/Detection-Rule-License"
+license_file = "LICENSE"
+license_sha256 = "4213ed7e21d9435b0aa0aa7d11016e6ab3e4664fa71738ff507306fadce79597"
+credit = "SigmaHQ and the Sigma rule authors"
+homepage = "https://github.com/SigmaHQ/sigma"
+enabled_by_default = true
+note = "Detection Rule License 1.1: keep the author and source with every match."
+
+[[sources.folders]]
+path = "rules/cloud"
+format = "sigma"
+fieldmap = "sigma"
+include = ["**/*.yml"]
+
+[[sources.folders]]
+path = "rules/web"
+format = "sigma"
+fieldmap = "sigma"
+include = ["**/*.yml"]
+
+[[sources.folders]]
+path = "rules/network"
+format = "sigma"
+fieldmap = "sigma"
+include = ["**/*.yml"]
+
+[[sources.folders]]
+path = "rules/linux"
+format = "sigma"
+fieldmap = "sigma"
+include = ["**/*.yml"]
+
+[[sources.folders]]
+path = "rules/windows"
+format = "sigma"
+fieldmap = "sigma"
+include = ["**/*.yml"]
+
+[[sources.folders]]
+path = "rules/application"
+format = "sigma"
+fieldmap = "sigma"
+include = ["**/*.yml"]
+
+[[sources.folders]]
+path = "rules-threat-hunting/cloud"
+format = "sigma"
+fieldmap = "sigma"
+include = ["**/*.yml"]
+
+[[sources.folders]]
+path = "rules-threat-hunting/linux"
+format = "sigma"
+fieldmap = "sigma"
+include = ["**/*.yml"]
+
+[[sources.folders]]
+path = "rules-threat-hunting/network"
+format = "sigma"
+fieldmap = "sigma"
+include = ["**/*.yml"]
+
+[[sources.folders]]
+path = "rules-threat-hunting/web"
+format = "sigma"
+fieldmap = "sigma"
+include = ["**/*.yml"]
+
+[[sources.folders]]
+path = "rules-threat-hunting/windows"
+format = "sigma"
+fieldmap = "sigma"
+include = ["**/*.yml"]
+
+[[sources]]
+id = "owasp-crs"
+name = "OWASP CRS (ModSecurity Core Rule Set)"
+repo = "https://github.com/coreruleset/coreruleset"
+branch = "main"
+ref = "5623d6e4c13e0bbe5a3d72f046518fcab3d2d46d"
+license = "Apache-2.0"
+license_url = "https://github.com/coreruleset/coreruleset/blob/main/LICENSE"
+license_file = "LICENSE"
+license_sha256 = "676a192d3fc5205a288934ee02c5f934b782b91604a4b93589ba64520a4fec13"
+credit = "OWASP Core Rule Set project"
+homepage = "https://coreruleset.org"
+enabled_by_default = true
+note = "The .data files are kept because many rules read their word lists from them."
+
+[[sources.folders]]
+path = "rules"
+format = "modsecurity"
+include = ["*.conf", "*.data"]
+exclude = ["*.example"]
+
+[[sources]]
+id = "elastic"
+name = "Elastic detection rules"
+repo = "https://github.com/Elastic/detection-rules"
+branch = "main"
+ref = "b7ce16ae68274ec093effcc7b041e7c8d92090f5"
+license = "Elastic-2.0"
+license_url = "https://www.elastic.co/licensing/elastic-license"
+license_file = "LICENSE.txt"
+license_sha256 = "48255018b41fc0e965b1115af7e6779bc218bb8a6747d561da800d5022622aa2"
+credit = "Elastic N.V. and the Elastic detection-rules contributors"
+homepage = "https://github.com/Elastic/detection-rules"
+enabled_by_default = false
+note = "Elastic License 2.0 is not an open source licence: you may use these rules but not offer them as a hosted service or remove the licence notices. Check it fits your use before enabling."
+
+[[sources.folders]]
+path = "rules/linux"
+format = "elastic_toml"
+fieldmap = "ecs"
+include = ["**/*.toml"]
+
+[[sources.folders]]
+path = "rules/network"
+format = "elastic_toml"
+fieldmap = "ecs"
+include = ["**/*.toml"]
+
+[[sources.folders]]
+path = "rules/cross-platform"
+format = "elastic_toml"
+fieldmap = "ecs"
+include = ["**/*.toml"]
+
+[[sources.folders]]
+path = "rules/integrations/aws"
+format = "elastic_toml"
+fieldmap = "ecs"
+include = ["**/*.toml"]
+
+[[sources.folders]]
+path = "rules/integrations/azure"
+format = "elastic_toml"
+fieldmap = "ecs"
+include = ["**/*.toml"]
+
+[[sources.folders]]
+path = "rules/integrations/gcp"
+format = "elastic_toml"
+fieldmap = "ecs"
+include = ["**/*.toml"]
+
+[[sources.folders]]
+path = "rules/integrations/okta"
+format = "elastic_toml"
+fieldmap = "ecs"
+include = ["**/*.toml"]
+
+[[sources.folders]]
+path = "rules/integrations/o365"
+format = "elastic_toml"
+fieldmap = "ecs"
+include = ["**/*.toml"]
+
+[[sources.folders]]
+path = "rules/integrations/github"
+format = "elastic_toml"
+fieldmap = "ecs"
+include = ["**/*.toml"]
+
+[[sources.folders]]
+path = "rules/integrations/kubernetes"
+format = "elastic_toml"
+fieldmap = "ecs"
+include = ["**/*.toml"]
+
+[[sources.folders]]
+path = "rules/integrations/google_workspace"
+format = "elastic_toml"
+fieldmap = "ecs"
+include = ["**/*.toml"]
+
+[[sources]]
+id = "wazuh"
+name = "Wazuh ruleset"
+repo = "https://github.com/wazuh/wazuh"
+branch = "main"
+ref = "8305693956b88042917970c8d22b1277d41865cf"
+auto_bump = false
+license = "GPL-2.0-only"
+license_url = "https://github.com/wazuh/wazuh/blob/main/LICENSE"
+license_file = "LICENSE"
+license_sha256 = "9136fd9ef577a45b1bcea8c8cd761e8c9c21e15cc2a09e7c139755e581bde00e"
+credit = "Wazuh Inc. and the Wazuh ruleset contributors"
+homepage = "https://wazuh.com"
+enabled_by_default = false
+note = "GPL-2.0-only (copyleft): read it before you redistribute these rules. Pinned to the v4.14.11 release because newer main branches moved the rules out of ruleset/rules, so the weekly bump skips it."
+
+[[sources.folders]]
+path = "ruleset/rules"
+format = "wazuh_xml"
+fieldmap = "wazuh"
+include = ["*.xml"]
