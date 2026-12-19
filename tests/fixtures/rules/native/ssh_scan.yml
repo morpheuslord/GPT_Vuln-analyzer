@@ -1,0 +1,15 @@
+gva: 1
+id: GVA-NET-001
+title: SSH scan
+description: One host tried many ports
+author: GVA contributors
+level: medium
+logsource:
+  product: gva
+  category: network
+detection:
+  selection:
+    dst_port: 22
+  condition: selection
+subject_fields: [src_ip]
+attack: [T1046]

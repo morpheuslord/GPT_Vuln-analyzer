@@ -7,7 +7,7 @@ talks only to the REST API (`gva serve`), so everything it shows can also be fet
 ## Starting it
 
 ```bash
-pip install 'gpt-vuln-analyzer[web]'
+pip install 'gva-analyzer[web]'
 gva gui                 # starts the API and the UI on 127.0.0.1:8000 and opens a browser
 gva gui --port 9000     # try another port first (the next free one is used if it is busy)
 gva gui --no-browser    # print the address instead of opening it

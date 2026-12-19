@@ -16,8 +16,8 @@ theme:
   font:
     text: Inter
     code: JetBrains Mono
-  logo: assets/gva-mark.svg
-  favicon: assets/gva-mark.svg
+  logo: assets/logo/gva-mark.svg
+  favicon: assets/logo/gva-mark.svg
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
@@ -132,6 +132,10 @@ nav:
       - Log formats: ingest/formats.md
       - Automapping: ingest/automapping.md
       - Detectors: ingest/detectors.md
+      - Log triage: ingest/log-triage.md
+      - Rule engine: ingest/rules.md
+      - Rule sources: ingest/rule-sources.md
+      - Rule credits: ingest/rule-credits.md
   - Workflows:
       - Reference and recipes: workflows/index.md
   - Interfaces:
@@ -150,4 +154,6 @@ nav:
       - Harness: evaluation-harness.md
   - API reference: api-reference.md
   - Contributing: contributing.md
-  - End-to-end tests: development/e2e.md
+  - Development:
+      - End-to-end tests: development/e2e.md
+      - OpenSSF practices: development/openssf.md

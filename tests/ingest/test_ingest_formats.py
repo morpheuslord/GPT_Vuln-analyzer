@@ -38,6 +38,9 @@ CASES: dict[str, tuple[str, set[int]]] = {
     "syslog/auth.log": ("syslog", {0, 3002}),
     "web_access/access.log": ("web_access", {4002}),
     "windows_json/security.json": ("windows_json", {1007, 3002}),
+    "firewall_kv/kern.log": ("firewall_kv", {4001}),
+    "web_error/error.log": ("web_error", {0}),
+    "json_app/app.jsonl": ("json_app", {0}),
 }
 
 
@@ -65,9 +68,9 @@ def event_of(mapped: list[MappedRecord], **match: Any) -> dict[str, Any]:
     raise AssertionError(f"no event with {match}")
 
 
-def test_there_are_22_builtin_formats_with_unique_names() -> None:
+def test_there_are_25_builtin_formats_with_unique_names() -> None:
     names = [spec.name for spec in BUILTIN_SPECS]
-    assert len(names) == 22 == len(set(names))
+    assert len(names) == 25 == len(set(names))
     assert all(spec.origin == "builtin" for spec in BUILTIN_SPECS)
     assert builtin_spec("cloudtrail").parser.records_path == "Records"
     with pytest.raises(KeyError):

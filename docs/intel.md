@@ -45,6 +45,9 @@ A source is stale when it is older than `intel_max_age_days` (setting `GVA_INTEL
 | `ctid` | `https://raw.githubusercontent.com/center-for-threat-informed-defense/mappings-explorer/main/mappings/nvd/attack-16.1/nvd-json/nvd-attack-16.1-mappings.json` | CTID CVE to ATT&CK mappings |
 | `exploitdb` | `https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv` | Public exploit references (ids only, never exploit code) |
 | `osv` | `https://osv-vulnerabilities.storage.googleapis.com/<ecosystem>/all.zip` | Fixed versions for PyPI, npm, Go, Maven, crates.io, RubyGems, NuGet and Packagist |
+| `rules` | `https://github.com/<owner>/<repo>` (the list is `rules/sources.toml`) | Detection rules for `gva ingest` (SigmaHQ, OWASP CRS and others), pinned by commit |
+
+`gva intel update -s rules` runs the same update as `gva rules update`, and `gva intel status` lists each installed rule source as `rules:<id>`. See [rule sources](ingest/rule-sources.md).
 
 NVD is paged through its API. Without a key the updater waits 6 seconds between pages, as NVD asks; set `NVD_API_KEY` in the environment to page faster. The key is sent only as the `apiKey` header to NVD and is never written to the database or to error text. After the first full load, NVD updates are incremental (by last-modified date) and rejected CVEs are removed.
 

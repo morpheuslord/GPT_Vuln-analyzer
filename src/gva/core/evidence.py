@@ -66,6 +66,8 @@ class DetFinding(BaseModel):
     cwe: str | None = None
     cves: list[str] = []
     remediation: str = ""
+    # "Rule: <title> by <author>, <source> (<licence>)" for rules GVA did not write; empty for GVA's own.
+    attribution: str = ""
 
 
 COVERAGE_SAMPLE_LIMIT = 5

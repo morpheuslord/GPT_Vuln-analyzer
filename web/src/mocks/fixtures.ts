@@ -106,7 +106,7 @@ export const TOOLS: ToolInfo[] = [
     name: "pcap",
     summary: "Whole-capture aggregates, streams and cleartext credential checks.",
     tier: "passive",
-    status: "missing extra: install gpt-vuln-analyzer[pcap]",
+    status: "missing extra: install gva-analyzer[pcap]",
     extra: "pcap",
     input_schema: { type: "object", properties: { path: { type: "string", title: "Capture file" } } },
   },
@@ -117,7 +117,7 @@ export const HEALTH: HealthStatus = {
   version: "3.0.0a2",
   auth_required: false,
   providers_usable: ["claude", "ollama"],
-  tools: { nmap: "ok", tls: "ok", api: "ok", score: "ok", pcap: "missing extra: install gpt-vuln-analyzer[pcap]" },
+  tools: { nmap: "ok", tls: "ok", api: "ok", score: "ok", pcap: "missing extra: install gva-analyzer[pcap]" },
   intel_age_days: 9.4,
   problems: ["Intel snapshots are 9 days old (limit 7). Run gva intel update."],
 };

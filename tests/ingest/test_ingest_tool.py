@@ -128,7 +128,7 @@ async def test_local_folder_end_to_end(tmp_path: Path, settings: Settings) -> No
     obs = observation(raw)
     assert obs.objects_listed == 4 and obs.objects_read == 4
     assert {"cloudtrail", "vpc_flow", "unknown"} <= set(obs.formats)
-    assert obs.formats["cloudtrail"].records == 5 and obs.rules_loaded == 17
+    assert obs.formats["cloudtrail"].records == 5 and obs.rules_loaded >= 17
     assert any(event.message.startswith("Reading as ") for event in events)
     assert any("unknown format" in warning for warning in obs.warnings)
     assert any("baseline created" in check for check in obs.skipped_checks)
@@ -376,6 +376,8 @@ async def test_failed_automap_is_tried_once_per_structure(monkeypatch: pytest.Mo
 def watched(settings: Settings, **changes: Any) -> tuple[RunContext, list[RunEvent]]:
     events: list[RunEvent] = []
     ctx = make_ctx(settings, **changes)
+    # The detectors now finish within one throttle window; report every step so each one is seen.
+    ctx.progress.min_interval = 0.0
     ctx.events.subscribe(events.append)
     return ctx, events
 
@@ -404,12 +406,9 @@ async def test_progress_counts_objects_bytes_records_and_detections(
     assert last(events, "records stored").data["current"] == obs.formats["cloudtrail"].records
     detections = [e for e in events if e.kind == "progress" and e.data["task"] == "detections"]
     assert detections[0].data["total"] == 4 and detections[-1].data["current"] == 4
-    assert {e.data["item"] for e in detections if e.data["item"]} <= {
-        "sigma rules",
-        "error bursts",
-        "logging gaps",
-        "first seen",
-    }
+    items = {e.data["item"] for e in detections if e.data["item"]}
+    assert {"error bursts", "logging gaps", "first seen"} <= items
+    assert any(item.startswith("rules: gva (") and item.endswith(" applicable)") for item in items)
     items = {e.data["item"] for e in events if e.kind == "progress" and e.data["task"].startswith("objects")}
     assert items - {None} <= {"a.json", "b.json"}
     # Progress carries keys and counts only, never what the logs hold.
@@ -451,6 +450,7 @@ async def test_dry_run_progress_stores_nothing(monkeypatch: pytest.MonkeyPatch, 
     stored = last(events, "records stored")
     assert stored.data["current"] == 0 and stored.message == "dry run: nothing stored"
     assert last(events, "records parsed").data["current"] == 9
+    # error bursts, logging gaps, the gva rule source and first seen
     assert last(events, "detections").data["current"] == 4
     await collect(settings, ctx=ctx, dry_run=True, dry_run_detect=False)
     assert last(events, "detections")  # only the first run's detections

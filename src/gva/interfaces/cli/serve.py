@@ -12,7 +12,7 @@ from gva.errors import ToolUnavailable
 if TYPE_CHECKING:
     from gva.settings import Settings
 
-WEB_HINT = "pip install 'gpt-vuln-analyzer[web]'"
+WEB_HINT = "pip install 'gva-analyzer[web]'"
 COMMAND = "serve"
 EVENTS_ROUTE = "/runs/{id}/events"
 

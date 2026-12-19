@@ -12,7 +12,16 @@ from typer.testing import CliRunner
 from gva.intel.feeds import FEED_CLASSES
 from gva.intel.updater import IntelUpdater
 from gva.interfaces.cli import intel as intel_cli
+from gva.rules.sources import SourceIndex
 from gva.settings import Settings
+from tests.rules.sources_fakes import (
+    COMMIT_A,
+    ENTRY_DATA,
+    FakeGitHub,
+    archive_url,
+    good_archive,
+    install_stand_in_loader,
+)
 
 FIX = Path(__file__).parent.parent / "fixtures" / "intel"
 runner = CliRunner()
@@ -134,3 +143,62 @@ def test_cli_update_no_color_and_verbose_progress() -> None:
     assert result.exit_code == 0 and "\x1b[" not in result.stderr
     assert "kev: parsed 2 records" in result.stderr and "kev download:" in result.stderr
     assert result.stdout.strip() == "kev: ok, 2 records"
+
+
+# ---- rule sources inside intel ------------------------------------------------------------
+
+
+@pytest.fixture
+def rules_updater(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[IntelUpdater, FakeGitHub]:
+    """An updater whose rule sources come from a canned GitHub; only the demo source is on."""
+    install_stand_in_loader(monkeypatch)
+    settings = Settings(data_dir=tmp_path / "rules-data")
+    settings.rules.sources = [ENTRY_DATA]
+    settings.rules.disabled_sources = [entry.id for entry in SourceIndex.bundled().sources]
+    github = FakeGitHub()
+    github.add(archive_url(COMMIT_A), httpx.Response(200, content=good_archive()))
+    inst = IntelUpdater(settings, client=github.client())
+    monkeypatch.setattr(intel_cli, "build_updater", lambda: inst)
+    return inst, github
+
+
+def test_update_rules_runs_the_rules_updater(rules_updater: tuple[IntelUpdater, FakeGitHub]) -> None:
+    _, github = rules_updater
+    out = runner.invoke(intel_cli.app, ["update", "-s", "rules"])
+    assert out.exit_code == 0 and "rules: ok, 1 of 1 sources, 2 rules" in out.output
+    assert archive_url(COMMIT_A) in github.urls
+
+
+def test_status_lists_installed_rule_sources(rules_updater: tuple[IntelUpdater, FakeGitHub]) -> None:
+    runner.invoke(intel_cli.app, ["update", "-s", "rules"])
+    rows = {r["source"]: r for r in json.loads(runner.invoke(intel_cli.app, ["status", "--json"]).output)}
+    assert rows["rules:demo"]["missing"] is False and rows["rules:demo"]["records"] == 2
+    assert "rules:demo" in runner.invoke(intel_cli.app, ["status"]).output
+
+
+def test_status_without_rules_has_no_rule_rows(updater: IntelUpdater) -> None:
+    rows = json.loads(runner.invoke(intel_cli.app, ["status", "--json"]).output)
+    assert not [r for r in rows if r["source"].startswith("rules")]
+
+
+def test_rules_are_not_fetched_unless_named(rules_updater: tuple[IntelUpdater, FakeGitHub]) -> None:
+    inst, github = rules_updater
+    names = inst._validate(None, {})
+    assert "rules" not in names and github.requests == []
+
+
+def test_rules_has_no_url_override(rules_updater: tuple[IntelUpdater, FakeGitHub]) -> None:
+    out = runner.invoke(intel_cli.app, ["update", "-s", "rules", "--url", "rules=https://x.example/y"])
+    assert out.exit_code == 2 and "sources_url" in out.output
+
+
+def test_rules_failure_exits_3_and_names_the_source(rules_updater: tuple[IntelUpdater, FakeGitHub]) -> None:
+    _, github = rules_updater
+    github.routes.clear()
+    out = runner.invoke(intel_cli.app, ["update", "-s", "rules"])
+    assert out.exit_code == 3 and "rules: FAILED" in out.output and "demo" in out.output
+
+
+def test_unknown_source_error_lists_rules(updater: IntelUpdater) -> None:
+    out = runner.invoke(intel_cli.app, ["update", "-s", "nope"])
+    assert out.exit_code == 2 and "rules" in out.output

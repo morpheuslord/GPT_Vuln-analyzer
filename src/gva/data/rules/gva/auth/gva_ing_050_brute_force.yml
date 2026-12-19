@@ -1,0 +1,30 @@
+gva: 1
+id: GVA-ING-050
+title: Brute-force sign-in attempts
+description: Many failed sign-ins from one source inside the window (sshd, PAM, Windows 4625, Entra, app logs).
+author: GVA
+level: high
+status: stable
+family: auth
+logsource:
+    product: gva
+    category: auth
+fieldmap: gva
+detection:
+    selection:
+        outcome: failure
+        actor|re: '.'
+    condition: selection
+correlation:
+    type: event_count
+    group_by: [actor]
+    timespan_s: 300
+    bands:
+        medium: 10
+        high: 100
+tags:
+    - attack.credential_access
+    - attack.t1110.001
+attack: [T1110.001]
+falsepositives:
+    - A user with a wrong saved password or a service account with a stale secret

@@ -1,0 +1,31 @@
+gva: 1
+id: GVA-ING-023
+title: Admin or database port reachable from the internet
+description: Accepted flows from public addresses to remote-admin, database or cache ports.
+author: GVA
+level: high
+status: stable
+family: network
+logsource:
+    product: gva
+    category: network
+fieldmap: gva
+detection:
+    selection:
+        dport: [22, 23, 445, 1433, 2375, 3306, 3389, 5432, 5900, 6379, 9200, 11211, 27017]
+        src_is_public: true
+        denied: false
+    accepted_flow:
+        accepted: true
+    unlogged_action:
+        action: null
+        format: gcp_vpc_flow
+    condition: selection and (accepted_flow or unlogged_action)
+subject_fields: [dst, dport]
+tags:
+    - attack.initial_access
+    - attack.t1133
+    - attack.t1190
+attack: [T1133, T1190]
+falsepositives:
+    - Admin ports that are meant to be public behind a bastion or allow-list

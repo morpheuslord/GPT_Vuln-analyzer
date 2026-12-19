@@ -1,0 +1,28 @@
+gva: 1
+id: GVA-ING-060
+title: Spike of application errors
+description: Many error-level lines in one log inside the window.
+author: GVA
+level: high
+status: stable
+family: app
+logsource:
+    product: gva
+    category: app
+fieldmap: gva
+detection:
+    selection:
+        is_error: true
+        source|re: '.'
+    condition: selection
+correlation:
+    type: event_count
+    group_by: [source]
+    timespan_s: 300
+    bands:
+        medium: 50
+        high: 500
+tags: []
+attack: []
+falsepositives:
+    - A planned restart or a noisy dependency that logs every retry

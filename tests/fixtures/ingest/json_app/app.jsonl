@@ -1,0 +1,2 @@
+{"time":"2026-12-18T10:00:00Z","level":"error","msg":"login failed for user alice","ip":"198.51.100.9","user":"alice"}
+{"timestamp":"2026-12-18 10:00:01,123","levelname":"INFO","message":"ok"}

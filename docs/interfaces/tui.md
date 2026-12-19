@@ -3,7 +3,7 @@
 `gva tui` opens a full-screen terminal app built with Textual. It runs in-process: it calls the
 same `Runner` and `WorkflowEngine` as the CLI and the API, and contains no analysis logic.
 
-Install the extra first: `pip install 'gpt-vuln-analyzer[tui]'`.
+Install the extra first: `pip install 'gva-analyzer[tui]'`.
 
 ```
 gva tui [--theme dark|light] [--state PATH] [--no-color]

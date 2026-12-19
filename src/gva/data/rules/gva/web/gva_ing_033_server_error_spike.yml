@@ -1,0 +1,28 @@
+gva: 1
+id: GVA-ING-033
+title: Spike of 5xx server errors
+description: Many 5xx responses for one host inside the window.
+author: GVA
+level: high
+status: stable
+family: web
+logsource:
+    product: gva
+    category: web
+fieldmap: gva
+detection:
+    selection:
+        code|gte: 500
+        code|lte: 599
+    condition: selection
+correlation:
+    type: event_count
+    group_by: [web_host]
+    timespan_s: 300
+    bands:
+        medium: 50
+        high: 500
+tags: []
+attack: []
+falsepositives:
+    - A deployment or an outage of a backend the site depends on

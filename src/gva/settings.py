@@ -113,6 +113,67 @@ class CoverageSettings(BaseModel):
     in_reports: bool = True
 
 
+class TriageSettings(BaseModel):
+    """Log triage rules for ``gva ingest``. Set in ``[settings.triage]`` or as ``GVA_TRIAGE__<NAME>``.
+
+    ``--disable-rule``, ``--rule-option`` and ``--format-map`` change these for one run;
+    ``gva ingest --list-rules`` prints every rule with its options and defaults.
+    """
+
+    # Run the triage rules at all (the Sigma and API rules are not affected).
+    enabled: bool = True
+    # Rule ids to switch off, e.g. ["GVA-ING-024", "GVA-ING-061"]; also accepts GVA-ING-001 to 005 and "sigma".
+    disabled_rules: list[str] = Field(default_factory=list)
+    # Per-rule options, e.g. {"GVA-ING-021" = {medium = 30, window_s = 600}}.
+    rules: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    # Object key patterns (fnmatch globs) mapped to a format name, which skips auto-detection for them.
+    format_overrides: dict[str, str] = Field(default_factory=dict)
+    # Formats auto-detection never picks (they can still be forced).
+    disabled_formats: list[str] = Field(default_factory=list)
+    # Lowest detection confidence (0-1) that counts as a known format.
+    min_confidence: float = Field(default=0.6, ge=0.0, le=1.0)
+    # Most records each family relation (network, web, dns, auth, app) reads from one run's store.
+    max_rows: int = Field(default=2_000_000, ge=1)
+
+
+class RulesSettings(BaseModel):
+    """The rule engine for ``gva ingest``. Set in ``[settings.rules]`` or as ``GVA_RULES__<NAME>``.
+
+    ``gva rules list`` shows every rule; ``--disable-rule``, ``--rule-option`` and ``--rules-dir``
+    change these for one run. ``[settings.triage]`` still works and maps onto these overrides.
+    """
+
+    # Run declarative rules at all.
+    enabled: bool = True
+    # Where ``gva rules update`` reads the list of upstream rule sources (https only).
+    sources_url: str = "https://raw.githubusercontent.com/morpheuslord/GPT_Vuln-analyzer/main/rules/sources.toml"
+    # Source ids to switch on (opt-in sources) or off, on top of each source's default.
+    enabled_sources: list[str] = Field(default_factory=list)
+    disabled_sources: list[str] = Field(default_factory=list)
+    # Your own sources, same shape as an entry in rules/sources.toml.
+    sources: list[dict[str, Any]] = Field(default_factory=list)
+    # Folders of your own rules, in any supported format.
+    rule_dirs: list[Path] = Field(default_factory=list)
+    # Rule ids, globs ("sigmahq:*aws*") or tags ("attack.t1110") to switch off.
+    disabled_rules: list[str] = Field(default_factory=list)
+    # Per-rule changes, e.g. {"GVA-ING-021" = {bands = {medium = 30}, timespan_s = 600}}.
+    overrides: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    # Lowest rule level that runs: info, low, medium, high or critical.
+    min_level: str = "info"
+    # Most records one rule reads or returns: caps an event rule's matches and a correlation rule's input.
+    max_rows: int = Field(default=2_000_000, ge=1)
+    # Seconds all rules together may take in one run; 0 means no limit.
+    time_budget_s: int = Field(default=0, ge=0)
+    # Seconds one rule's query may take.
+    query_timeout_s: int = Field(default=120, ge=1)
+    # Offer to download upstream rules the first time ingest runs in a terminal without any.
+    prompt: bool = True
+
+    def dir(self, settings: "Settings") -> Path:
+        """Where installed sources, state and the rules log live."""
+        return Path(settings.data_dir) / "rules"
+
+
 class LegacyEnvSource(PydanticBaseSettingsSource):
     """Reads the names GVA 2.x used and maps them onto provider settings.
 
@@ -195,6 +256,8 @@ class Settings(BaseSettings):
     scoring: ScoringSettings = Field(default_factory=ScoringSettings)
     progress: ProgressSettings = Field(default_factory=ProgressSettings)
     coverage: CoverageSettings = Field(default_factory=CoverageSettings)
+    triage: TriageSettings = Field(default_factory=TriageSettings)
+    rules: RulesSettings = Field(default_factory=RulesSettings)
 
     # None means auto: blind-reveal if any provider is usable, otherwise off.
     llm_mode: LLMMode | None = None

@@ -9,6 +9,7 @@ call a few fixed, read-only queries; it never writes, and it never decides what 
 
 from __future__ import annotations
 
+import asyncio
 import json
 import shutil
 import tempfile
@@ -33,6 +34,7 @@ from gva.ingest.planner import KeyPlanner
 from gva.ingest.reader import ByteBudget, DecodedObject, ObjectReader, ReadLimits
 from gva.ingest.redact import SecretMasker
 from gva.ingest.sources import SKIP_KEY_DATE, SKIP_OWN_DATA, LogSource, ObjectRef, source_for
+from gva.rules.engine import RuleSourceStats
 from gva.scope import SafetyTier
 from gva.settings import LLMMode
 
@@ -194,6 +196,8 @@ class IngestObservation(BaseModel):
     next_cursor: str | None = None
     store_path: str | None = None
     rules_loaded: int = 0
+    # What each rule source did: rules loaded, applicable, run and matched, with the source's age.
+    rule_sources: list[RuleSourceStats] = Field(default_factory=list)
     skipped_checks: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     bombs: list[str] = Field(default_factory=list)
@@ -231,6 +235,11 @@ class _Run:
         self.ingest_dir = ctx.settings.data_dir / "ingest"
         self.registry = FormatRegistry.default()
         self.forced: list[str] = [self.registry.spec(name).name for name in dict.fromkeys(inputs.formats)]
+        triage = ctx.settings.triage
+        self.triage = triage
+        self.format_overrides = {glob: self.registry.spec(name).name for glob, name in triage.format_overrides.items()}
+        for name in triage.disabled_formats:
+            self.registry.spec(name)
         self.cache = SpecCache(self.ingest_dir / "specs")
         for directory in inputs.spec_dirs:
             for spec in self.cache.load_dir(directory):
@@ -253,7 +262,8 @@ class _Run:
         self.frozen = False
         self.automapper: Automapper | None = None
         self.failed_structures: set[str] = set()
-        self.sigma: Any = None
+        self.catalogue: Any = None
+        self.rules_log: Any = None
         self.spans: dict[str, str] = {}
         # Objects of an unknown format handed to the automapper; created on the first one.
         self.automap_task: ProgressTask | None = None
@@ -311,9 +321,16 @@ class IngestTool(Tool[IngestInput]):
     async def collect(self, inputs: IngestInput, ctx: RunContext) -> RawObservation:
         run = _Run(inputs, ctx, self)
         if not run.preview:
-            from gva.ingest.detectors import SigmaDetector
+            from gva.rules.audit import RulesLog
+            from gva.rules.catalogue import RuleCatalogue
 
-            run.sigma = SigmaDetector(inputs.sigma_dirs)  # bad rule dirs fail before any read
+            run.rules_log = RulesLog.default(ctx.settings)
+            # Bad rule folders and bad rule options fail before any read. ``sigma_dirs`` holds every extra rule folder.
+            # Built in a worker thread (thousands of rules) so the progress display keeps moving; the
+            # engine compiles only the rules whose log source the logs actually have.
+            run.catalogue = await asyncio.to_thread(
+                RuleCatalogue.build, ctx.settings, run.rules_log, extra_dirs=inputs.sigma_dirs, lazy=True
+            )
         if inputs.static_keys and not inputs.uri.lower().startswith("s3://"):
             raise ConfigError("static keys are only for s3:// sources")
         static_keys = self._static_keys(ctx) if inputs.static_keys else None
@@ -643,11 +660,20 @@ class IngestTool(Tool[IngestInput]):
         return line.startswith("#") or (len(words) > 2 and all(word.replace("-", "").isalpha() for word in words))
 
     def _detect_format(self, run: _Run, sample: Sample) -> Detection:
+        from fnmatch import fnmatch
+
+        for glob, name in run.format_overrides.items():
+            if fnmatch(sample.key, glob):
+                return Detection(run.registry.spec(name), 1.0, [f"format set for {glob!r}"], "")
         if run.forced:
             best = run.registry.detect(sample, threshold=0.0, only=run.forced)
             if best.spec is not None:
                 return best
             return Detection(run.registry.spec(run.forced[0]), 0.0, ["format forced"], best.structural_key)
+        if run.triage.disabled_formats or run.triage.min_confidence != 0.6:
+            off = set(run.triage.disabled_formats)
+            allowed = [name for name in run.registry.names() if name not in off]
+            return run.registry.detect(sample, threshold=run.triage.min_confidence, only=allowed)
         return run.registry.detect(sample)
 
     @staticmethod
@@ -758,7 +784,6 @@ class IngestTool(Tool[IngestInput]):
 
     # What each detector is called in a progress line.
     DETECTOR_NAMES: ClassVar[dict[str, str]] = {
-        "SigmaDetector": "sigma rules",
         "ErrorBurstDetector": "error bursts",
         "LoggingGapDetector": "logging gaps",
     }
@@ -769,13 +794,33 @@ class IngestTool(Tool[IngestInput]):
 
         from gva.ingest.detectors import ErrorBurstDetector, FirstSeenDetector, LoggingGapDetector
         from gva.ingest.store import BaselineStore, EventStore
+        from gva.ingest.triage import core_enabled, core_options
+        from gva.rules.engine import RuleEngine
 
         hits: list[DetectorHit] = []
+        catalogue = run.catalogue
+        off, given = catalogue.disabled, catalogue.overrides
+        settings = run.ctx.settings
         with EventStore(path, read_only=True) as store:
             inputs = self._detector_inputs(run, store)
-            detectors: list[Any] = [run.sigma, ErrorBurstDetector(), LoggingGapDetector()]
-            # The stateful first-seen check runs last, against the baseline.
-            async with run.ctx.progress.task("detections", len(detectors) + 1, "detectors") as counter:
+            detectors: list[Any] = []
+            if core_enabled("GVA-ING-001", off, given):
+                detectors.append(ErrorBurstDetector(**core_options("GVA-ING-001", given)))
+            if core_enabled("GVA-ING-002", off, given):
+                detectors.append(LoggingGapDetector(**core_options("GVA-ING-002", given)))
+            engine = RuleEngine(
+                catalogue,
+                catalogue.compiler,
+                run.rules_log,
+                min(settings.rules.max_rows, run.triage.max_rows),
+                settings.rules.time_budget_s,
+                settings.rules.query_timeout_s,
+            )
+            first_seen_on = core_enabled("GVA-ING-003", off, given)
+            # The rule engine reports one line per source; the stateful first-seen check runs last,
+            # against the baseline.
+            total = len(detectors) + len(engine.stats) + 1
+            async with run.ctx.progress.task("detections", total, "detectors") as counter:
                 for detector in detectors:
                     found = detector.run(store)
                     hits.extend(found)
@@ -784,10 +829,25 @@ class IngestTool(Tool[IngestInput]):
                     records, note = inputs[name]
                     run.obs.detectors.append(DetectorRun(name=name, hits=len(found), records=records, note=note))
                     await counter.advance(item=name, message=f"{len(hits)} hits so far")
+                if settings.rules.enabled:
+                    found = engine.run(store)
+                    hits.extend(found)
+                    run.obs.warnings.extend(w[:400] for w in engine.warnings[:20])
+                    for stats in engine.stats.values():
+                        name = f"rules: {stats.source_id}"
+                        run.obs.rule_sources.append(stats)
+                        run.obs.detectors.append(
+                            DetectorRun(name=name, hits=stats.hits, records=stats.records, note=stats.note())
+                        )
+                        await counter.advance(
+                            item=f"{name} ({stats.applicable} applicable)", message=f"{len(hits)} hits so far"
+                        )
                 records, note = inputs["first seen"]
                 first = DetectorRun(name="first seen", records=records, note=note)
                 baseline_path = run.ingest_dir / "baseline.duckdb"
-                if run.inputs.dry_run and not baseline_path.is_file():
+                if not first_seen_on:
+                    first.note = "switched off in settings"
+                elif run.inputs.dry_run and not baseline_path.is_file():
                     check = "first_seen: no baseline yet; a dry run does not create one"
                     run.obs.skipped_checks.append(check)
                     first.note = "skipped: no baseline yet, and a dry run does not create one"
@@ -796,7 +856,7 @@ class IngestTool(Tool[IngestInput]):
                         with BaselineStore(baseline_path) as baseline:
                             key = self.source_key(run.inputs.uri)
                             first_seen = FirstSeenDetector(baseline, key, record=not run.inputs.dry_run)
-                            found = first_seen.run(store)
+                            found = [h for h in first_seen.run(store) if core_enabled(h.rule_id, off, given)]
                             hits.extend(found)
                             first.hits = len(found)
                             run.obs.skipped_checks.extend(first_seen.warnings[:5])
@@ -807,9 +867,9 @@ class IngestTool(Tool[IngestInput]):
                         first.note = "skipped: the baseline could not be opened"
                 run.obs.detectors.append(first)
                 await counter.advance(item="first seen", message=f"{len(hits)} hits")
-            run.obs.rules_loaded = run.sigma.rules_loaded
+            run.obs.rules_loaded = sum(entry.enabled and not entry.reason for entry in catalogue.entries)
             run.obs.skipped_checks.extend(
-                f"sigma {rule}: {reason}"[:300] for rule, reason in list(run.sigma.skipped.items())[:100]
+                f"rule {skip.rule_id or skip.where}: {skip.reason}"[:300] for skip in catalogue.skipped[:100]
             )
             subjects = sorted({hit.subject for hit in hits})
             rollups: list[PrincipalRollup] = store.rollups(subjects) if subjects else []
@@ -833,21 +893,17 @@ class IngestTool(Tool[IngestInput]):
 
     def _detector_inputs(self, run: _Run, store: EventStore) -> dict[str, tuple[int, str]]:
         """How many stored records each detector can look at, with a short note on what it reads."""
-        covered = sorted({fmt for rule in run.sigma.rules for fmt in rule.formats})
-        marks = ", ".join("?" * len(covered)) or "NULL"
         row = store.query(
-            "SELECT count(*) FILTER (WHERE principal IS NOT NULL AND error_code IS NOT NULL) AS errors, "  # noqa: S608
+            "SELECT count(*) FILTER (WHERE principal IS NOT NULL AND error_code IS NOT NULL) AS errors, "
             "count(*) FILTER (WHERE operation IS NOT NULL) AS operations, "
-            "count(*) FILTER (WHERE principal IS NOT NULL OR region IS NOT NULL) AS identities, "
-            f"count(*) FILTER (WHERE format IN ({marks})) AS sigma FROM events",
-            covered,
+            "count(*) FILTER (WHERE principal IS NOT NULL OR region IS NOT NULL) AS identities FROM events"
         )[0]
-        sigma, errors = int(row["sigma"] or 0), int(row["errors"] or 0)
-        operations, identities = int(row["operations"] or 0), int(row["identities"] or 0)
-        rules = run.sigma.rules_loaded
-        formats = ", ".join(covered) or "no format"
+        errors, operations, identities = (
+            int(row["errors"] or 0),
+            int(row["operations"] or 0),
+            int(row["identities"] or 0),
+        )
         return {
-            "sigma rules": (sigma, f"{rules} rules, for {formats} records; {sigma:,} such records"),
             "error bursts": (errors, f"{errors:,} records with a principal and an error code"),
             "logging gaps": (operations, f"{operations:,} records name an API call"),
             "first seen": (identities, f"{identities:,} records name a principal or region"),
@@ -995,6 +1051,7 @@ class IngestTool(Tool[IngestInput]):
             subject=hit.subject,
             fact_refs=refs or ["source"],
             rule_confidence=EXACT_CONFIDENCE if hit.exact else STATEFUL_CONFIDENCE,
+            attribution=hit.attribution(),
         )
 
     # -- what the model sees ------------------------------------------------------------------

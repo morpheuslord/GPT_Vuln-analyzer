@@ -20,3 +20,32 @@ Bundled programs and copyleft components
   https://github.com/secdev/scapy/blob/master/LICENSE
   A Python library the pcap tool imports, so unlike the two programs above it runs inside the GVA
   process. Installed only through the optional `pcap` extra (included in the container image).
+
+Rule sources fetched at runtime (not bundled)
+---------------------------------------------
+
+GVA does not contain or redistribute these rules. `gva rules update` downloads them to the user's
+own machine, from the commit pinned in rules/sources.toml, over HTTPS. They are read as data and
+never run as code. Each install keeps the upstream licence file. Matches from these rules show the
+rule's author, source and licence.
+
+* SigmaHQ rules: Detection Rule License (DRL) 1.1
+  https://github.com/SigmaHQ/Detection-Rule-License
+  The licence requires the rule author to be named when a match is shown; GVA does this in every
+  report format. Enabled by default after `gva rules update`.
+
+* OWASP Core Rule Set: Apache License 2.0
+  https://github.com/coreruleset/coreruleset/blob/main/LICENSE
+  Enabled by default after `gva rules update`.
+
+* Elastic detection-rules: Elastic License 2.0
+  https://github.com/elastic/detection-rules/blob/main/LICENSE.txt
+  Off unless the user enables it. The licence is not open source and limits offering the rules as
+  a hosted or managed service.
+
+* Wazuh ruleset: GNU General Public License v2.0 only
+  https://github.com/wazuh/wazuh/blob/main/LICENSE
+  Off unless the user enables it. Pinned by hand to the v4.14.11 release. The rules are read as
+  data and are not linked into GVA.
+
+See docs/ingest/rule-credits.md for the credit lines.

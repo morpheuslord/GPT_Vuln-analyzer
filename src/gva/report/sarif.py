@@ -86,8 +86,15 @@ class SarifWriter(ReportWriter):
         if finding.rule_id is None:
             return {"id": rule_id, "shortDescription": {"text": SarifWriter.LLM_RULE_TEXT}}
         rule: dict[str, Any] = {"id": rule_id, "shortDescription": {"text": finding.title or rule_id}}
+        properties: dict[str, Any] = {}
         if finding.cwe:
-            rule["properties"] = {"tags": [finding.cwe]}
+            properties["tags"] = [finding.cwe]
+        # Rules written by others carry their credit (author, source, licence) in the rule's own properties.
+        credit = ReportWriter.attribution(finding)
+        if credit:
+            properties["attribution"] = credit
+        if properties:
+            rule["properties"] = properties
         return rule
 
     def _level(self, finding: Finding) -> str:

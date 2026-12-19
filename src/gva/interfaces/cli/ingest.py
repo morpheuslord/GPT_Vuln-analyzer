@@ -12,6 +12,7 @@ Access keys are only ever typed at a masked prompt (``--static-keys``).
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
 from importlib.resources import files
 from pathlib import Path
@@ -27,9 +28,10 @@ from gva.interfaces.cli.app import ScanRun, _parse_severity, _split_providers, b
 from gva.interfaces.cli.console import Console
 from gva.interfaces.cli.coverage import CoverageOption
 from gva.interfaces.cli.progress import ProgressOption, VerboseOption
+from gva.interfaces.cli.rules import FirstRunPrompt, RulesContext
 from gva.report import get_writer
 from gva.scope import Scope, ScopeGuard
-from gva.settings import LLMMode
+from gva.settings import LLMMode, load_settings
 
 __all__ = ["POLICIES", "IngestRun", "app"]
 
@@ -104,6 +106,43 @@ class IngestRun(ScanRun):
             )
 
 
+def rules_text(settings: Any, rules_dirs: list[Path] | None = None) -> str:
+    """Every rule the catalogue would run, with its source, level and (for the core rules) its options."""
+    from gva.interfaces.cli.rules import RuleRow, RulesContext
+
+    context = RulesContext(settings, Console(), show_log=False)
+    lines = []
+    for item in context.catalogue(rules_dirs).describe():
+        row = RuleRow(item)
+        flag = "" if row.enabled else " (off)"
+        lines.append(f"{row.id:<40} {row.level:<8} {row.source:<10} {row.title}{flag}")
+        options = item.get("options") or {}
+        for name, value in options.items():
+            if name not in ("enabled", "severity"):
+                lines.append(f"{'':<42}{name} = {json.dumps(value)}")
+    return "\n".join(lines) + "\n"
+
+
+def triage_settings(settings: Any, disabled: list[str], options: list[str], formats: list[str]) -> Any:
+    """Settings with this run's ``--disable-rule``, ``--rule-option`` and ``--format-map`` on top."""
+    from gva.ingest.triage import check_settings, parse_rule_option
+
+    if not (disabled or options or formats):
+        return settings
+    triage = settings.triage.model_copy(deep=True)
+    triage.disabled_rules = [*triage.disabled_rules, *disabled]
+    for text in options:
+        rule, option, value = parse_rule_option(text)
+        triage.rules.setdefault(rule, {})[option] = value
+    for text in formats:
+        glob, sep, name = text.rpartition("=")
+        if not sep or not glob or not name:
+            raise ConfigError(f"--format-map {text[:80]!r} is not GLOB=FORMAT")
+        triage.format_overrides[glob] = name.strip()
+    check_settings(triage.disabled_rules, triage.rules)
+    return settings.model_copy(update={"triage": triage})
+
+
 def policy_text(cloud: str) -> str:
     """The least-privilege policy template GVA needs on ``cloud`` (aws, gcp or azure)."""
     name = POLICIES.get(cloud.strip().lower())
@@ -140,9 +179,11 @@ def ingest_command(
     ] = False,
     max_objects: Annotated[int | None, typer.Option("--max-objects", help="Read at most this many objects.")] = None,
     max_bytes: Annotated[str | None, typer.Option("--max-bytes", help="Read at most this much, e.g. 500MB.")] = None,
-    sigma_dir: Annotated[
-        list[Path] | None, typer.Option("--sigma-dir", help="Extra Sigma rule folder; repeatable.")
+    rules_dir: Annotated[
+        list[Path] | None,
+        typer.Option("--rules-dir", "--sigma-dir", help="Folder of your own rules, any format; repeatable."),
     ] = None,
+    no_prompt: Annotated[bool, typer.Option("--no-prompt", help="Never offer to download upstream rules.")] = False,
     spec_dir: Annotated[
         list[Path] | None, typer.Option("--spec-dir", help="Reviewed mapping specs folder; repeatable.")
     ] = None,
@@ -158,6 +199,21 @@ def ingest_command(
             "--dry-run",
             help="Read, parse and run detections as usual, but store nothing and leave the cursor where it is.",
         ),
+    ] = False,
+    disable_rule: Annotated[
+        list[str] | None,
+        typer.Option("--disable-rule", help="Switch a detection rule off, e.g. GVA-ING-024; repeatable."),
+    ] = None,
+    rule_option: Annotated[
+        list[str] | None,
+        typer.Option("--rule-option", help="Set a rule option, e.g. GVA-ING-021.medium=30; repeatable."),
+    ] = None,
+    format_map: Annotated[
+        list[str] | None,
+        typer.Option("--format-map", help="Read objects whose key matches a glob as one format: '*.log=web_access'."),
+    ] = None,
+    list_rules: Annotated[
+        bool, typer.Option("--list-rules", help="Print every detection rule with its options and exit.")
     ] = False,
     print_policy: Annotated[
         str | None, typer.Option("--print-policy", help="Print the read-only policy for aws, gcp or azure and exit.")
@@ -187,6 +243,10 @@ def ingest_command(
     if print_policy is not None:
         typer.echo(policy_text(print_policy), nl=False)
         raise typer.Exit(0)
+    if list_rules:
+        settings = triage_settings(load_settings(), disable_rule or [], rule_option or [], [])
+        typer.echo(rules_text(settings, rules_dir), nl=False)
+        raise typer.Exit(0)
     if uri is None:
         raise ConfigError("give a folder, file or bucket URI to read (or --print-policy aws|gcp|azure)")
     limits: dict[str, Any] = {}
@@ -208,13 +268,15 @@ def ingest_command(
         "static_keys": static_keys,
         "follow_symlinks": follow_symlinks,
         "limits": limits or None,
-        "sigma_dirs": sigma_dir or None,
+        "sigma_dirs": rules_dir or None,
         "spec_dirs": spec_dir or None,
         "formats": log_format or None,
         "automap": not no_automap,
         "dry_run": dry_run,
     }
     run = IngestRun(console, state)
+    run.settings = triage_settings(run.settings, disable_rule or [], rule_option or [], format_map or [])
+    FirstRunPrompt(RulesContext(run.settings, console)).offer(quiet, no_prompt)
     run.show_progress(progress, verbose, quiet, no_color)
     run.show_coverage(coverage, verbose, quiet)
     run.prepare_ingest(options, scope, output or [], fail_on)

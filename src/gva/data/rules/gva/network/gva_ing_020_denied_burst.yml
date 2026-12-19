@@ -1,0 +1,30 @@
+gva: 1
+id: GVA-ING-020
+title: Burst of refused connections from one source
+description: Many rejected, denied or dropped flows from one source address inside the window.
+author: GVA
+level: high
+status: stable
+family: network
+logsource:
+    product: gva
+    category: network
+fieldmap: gva
+detection:
+    selection:
+        denied: true
+        src|re: '.'
+    condition: selection
+correlation:
+    type: event_count
+    group_by: [src]
+    timespan_s: 300
+    bands:
+        medium: 50
+        high: 500
+tags:
+    - attack.discovery
+    - attack.t1046
+attack: [T1046]
+falsepositives:
+    - Misconfigured clients retrying against a closed port

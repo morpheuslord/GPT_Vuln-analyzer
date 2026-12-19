@@ -1,0 +1,30 @@
+gva: 1
+id: GVA-ING-031
+title: Burst of 401/403 responses for one client
+description: Many unauthorised or forbidden responses for one client inside the window.
+author: GVA
+level: high
+status: stable
+family: web
+logsource:
+    product: gva
+    category: web
+fieldmap: gva
+detection:
+    selection:
+        code: [401, 403]
+        src|re: '.'
+    condition: selection
+correlation:
+    type: event_count
+    group_by: [src]
+    timespan_s: 300
+    bands:
+        medium: 20
+        high: 200
+tags:
+    - attack.credential_access
+    - attack.t1110
+attack: [T1110]
+falsepositives:
+    - Expired sessions or API tokens retried by a client

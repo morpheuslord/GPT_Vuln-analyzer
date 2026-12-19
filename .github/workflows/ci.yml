@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -12,16 +15,21 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
       - run: uv python install ${{ matrix.python-version }}
       - run: uv sync --all-extras --group dev --python ${{ matrix.python-version }}
       - name: Lint (changed Python files on pull requests, everything on push)
+        # Event values reach the shell through env, never pasted into the script (no script injection).
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            git diff --name-only --diff-filter=ACMR -z "origin/${{ github.base_ref }}...HEAD" -- '*.py' > changed.txt
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            git diff --name-only --diff-filter=ACMR -z "origin/${BASE_REF}...HEAD" -- '*.py' > changed.txt
             if [ -s changed.txt ]; then
               xargs -0 uv run ruff check < changed.txt
               xargs -0 uv run ruff format --check < changed.txt
@@ -33,7 +41,9 @@ jobs:
       - run: uv run mypy
       - name: Tests on pull requests (only what the diff affects)
         if: github.event_name == 'pull_request'
-        run: uv run pytest --changed-since "origin/${{ github.base_ref }}" --cov=gva
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: uv run pytest --changed-since "origin/${BASE_REF}" --cov=gva
       - name: Tests on push (full suite)
         if: github.event_name != 'pull_request'
         run: uv run pytest --cov=gva
@@ -45,8 +55,10 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           # @testing-library/jest-dom 6.10 needs Node 22.
           node-version: 22
@@ -64,8 +76,10 @@ jobs:
       run:
         working-directory: integrations/n8n
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm

@@ -2,7 +2,7 @@
 
 `gva ingest` reads logs from a local folder or a cloud bucket, maps every record to OCSF 1.1.0,
 stores the records in a DuckDB file for the run, and runs deterministic detections over them:
-bundled and user Sigma rules plus a few stateful checks. The LLM sees masked, quarantined
+a rule engine that runs the bundled GVA rules, upstream rule sources and your own rules, plus a few stateful checks. The LLM sees masked, quarantined
 evidence afterwards; it confirms or disputes what the detectors found and never decides what
 was detected.
 
@@ -25,13 +25,15 @@ gva ingest az://myaccount/insights-activity-logs/ --fail-on high
    Compression is recognised by magic bytes (gzip, bzip2, xz), each object has a decompressed
    cap, and an object that expands too far is reported as a decompression bomb
    (`GVA-ING-010`) and not parsed.
-4. **Format.** Each object is matched against 22 built-in formats by its key and its first
+4. **Format.** Each object is matched against 25 built-in formats by its key and its first
    64 KiB. An object no format matches can be automapped by an LLM (see
    [automapping](automapping.md)) or is stored as raw lines.
 5. **Mapping.** Records are parsed, secrets are masked (access keys, tokens, passwords,
    private keys) and the record is mapped to OCSF. Raw text is kept only in masked form.
-6. **Detection.** Sigma rules and the stateful detectors run on a read-only connection to the
-   run's store. See [detectors](detectors.md).
+6. **Detection.** The [rule engine](rules.md) and the stateful detectors run on a read-only
+   connection to the run's store. It uses the rules that are installed and never downloads on its
+   own; see [rule sources](rule-sources.md). See also [detectors](detectors.md) and
+   [log triage](log-triage.md).
 7. **Findings.** Each hit becomes a deterministic finding citing its records; the usual
    `gva scan` reporting, diffing and `--fail-on` gating follow.
 
@@ -65,11 +67,13 @@ reads it again.
 | Run stores | `<data dir>/ingest/runs/run-<id>.duckdb` (0600; the newest 10 are kept) |
 | First-seen baseline | `<data dir>/ingest/baseline.duckdb` |
 | Accepted automapping specs | `<data dir>/ingest/specs/` |
+| Installed rule sources and the rules log | `<data dir>/rules/` |
 
 ## More
 
 * [AWS](aws.md), [Google Cloud](gcp.md), [Azure](azure.md), [Local folders](local.md)
 * [Formats](formats.md), [Automapping](automapping.md), [Detectors](detectors.md)
+* [Log triage](log-triage.md), [Rule engine](rules.md), [Rule sources](rule-sources.md), [Rule credits](rule-credits.md)
 
 Install the extra for the stores and Sigma, plus the cloud you need:
-`pip install "gpt-vuln-analyzer[ingest,aws]"` (or `gcp`, `azure`).
+`pip install "gva-analyzer[ingest,aws]"` (or `gcp`, `azure`).

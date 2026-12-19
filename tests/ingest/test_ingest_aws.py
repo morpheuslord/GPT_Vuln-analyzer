@@ -342,4 +342,4 @@ def test_boto3_missing_gives_install_hint(settings: Any, monkeypatch: pytest.Mon
     monkeypatch.delitem(sys.modules, "gva.ingest.aws", raising=False)
     with pytest.raises(ToolUnavailable) as excinfo:
         source_for("s3://bucket/x", settings)
-    assert "gpt-vuln-analyzer[aws]" in (excinfo.value.install_hint or "")
+    assert "gva-analyzer[aws]" in (excinfo.value.install_hint or "")

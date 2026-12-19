@@ -8,7 +8,7 @@ os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 from importlib.metadata import PackageNotFoundError, version
 
 try:
-    __version__: str = version("gpt-vuln-analyzer")
+    __version__: str = version("gva-analyzer")
 except PackageNotFoundError:
     __version__ = "3.0.0.dev0"
 

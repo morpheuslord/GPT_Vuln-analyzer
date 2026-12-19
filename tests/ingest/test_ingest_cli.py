@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
@@ -28,6 +29,10 @@ from gva.ingest.tool import IngestInput
 from gva.interfaces.cli import app as cli
 from gva.interfaces.cli import console as console_module
 from gva.interfaces.cli import ingest as ingest_cli
+from gva.interfaces.cli.console import Console
+from gva.interfaces.cli.rules import FirstRunPrompt, RulesContext
+from gva.rules.sources import SourceManager
+from gva.settings import Settings
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -275,3 +280,144 @@ def test_registered_through_entry_points() -> None:
     assert project["entry-points"]["gva.cli"]["ingest"] == "gva.interfaces.cli.ingest:app"
     assert project["entry-points"]["gva.tools"]["ingest"] == "gva.ingest.tool:IngestTool"
     assert isinstance(ingest_cli.app, typer.Typer)
+
+
+# ---- rules flags, --list-rules and the first-run prompt ------------------------------------
+
+
+class FakeRules:
+    """Stands in for ``RuleCatalogue`` so ``--list-rules`` needs no rules on disk."""
+
+    def describe(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "id": "GVA-ING-021",
+                "title": "Brute force",
+                "level": "medium",
+                "source": "gva",
+                "enabled": True,
+                "options": {"enabled": True, "medium": 20, "window_s": 600},
+            },
+            {"id": "sigmahq:abc", "title": "Web shell", "level": "high", "source": "sigmahq", "enabled": False},
+        ]
+
+
+def test_list_rules_prints_the_catalogue(monkeypatch: pytest.MonkeyPatch, runner: FakeRunner) -> None:
+    monkeypatch.setattr(RulesContext, "catalogue", lambda self, extra_dirs=None: FakeRules())
+    out = invoke("--list-rules")
+    assert out.exit_code == 0 and runner.calls == []
+    assert "GVA-ING-021" in out.output and "sigmahq:abc" in out.output and "(off)" in out.output
+    assert "medium = 20" in out.output and "enabled =" not in out.output
+
+
+@pytest.mark.parametrize("flag", ["--rules-dir", "--sigma-dir"])
+def test_rules_dir_and_its_old_name_both_work(runner: FakeRunner, tmp_path: Path, flag: str) -> None:
+    out = invoke(str(tmp_path), flag, str(tmp_path / "mine"))
+    assert out.exit_code == 0
+    assert runner.calls[0]["inputs"].sigma_dirs == [tmp_path / "mine"]
+
+
+def test_no_prompt_flag_is_accepted(runner: FakeRunner, tmp_path: Path) -> None:
+    assert invoke(str(tmp_path), "--no-prompt").exit_code == 0
+
+
+@pytest.fixture
+def ask(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    """A prompt wired to a temp data dir, a pretend terminal, a scripted answer and a recording updater."""
+    settings = Settings(data_dir=tmp_path / "data")
+    context = RulesContext(settings, Console(), show_log=False)
+    state = SimpleNamespace(
+        context=context, prompt=FirstRunPrompt(context), questions=[], updates=[], answer=False, tty=True
+    )
+
+    def confirm(text: str, default: bool = False) -> bool:
+        state.questions.append(text)
+        if isinstance(state.answer, BaseException):
+            raise state.answer
+        return state.answer
+
+    monkeypatch.setattr(FirstRunPrompt, "interactive", staticmethod(lambda: state.tty))
+    monkeypatch.setattr(typer, "confirm", confirm)
+    monkeypatch.setattr(RulesContext, "update", lambda self, ids, latest, offline: state.updates.append(ids))
+    return state
+
+
+def test_prompt_asks_with_size_and_log_path(ask: SimpleNamespace) -> None:
+    assert ask.prompt.offer(quiet=False, no_prompt=False) is False
+    text = ask.questions[0]
+    assert text.startswith("No upstream rules installed. Download SigmaHQ and OWASP CRS rules now (about ")
+    assert "MB, logged to " in text and str(ask.context.log.path) in text
+
+
+def test_prompt_yes_runs_the_same_update(ask: SimpleNamespace) -> None:
+    ask.answer = True
+    assert ask.prompt.offer(False, False) is True
+    assert ask.updates == [None]
+    assert not ask.prompt.marker.exists()
+
+
+def test_prompt_no_is_remembered(ask: SimpleNamespace) -> None:
+    assert ask.prompt.offer(False, False) is False
+    assert ask.prompt.marker.is_file()
+    assert ask.prompt.offer(False, False) is False
+    assert len(ask.questions) == 1 and ask.updates == []
+
+
+def test_prompt_interrupted_is_a_quiet_no_and_asks_again_next_time(ask: SimpleNamespace) -> None:
+    ask.answer = typer.Abort()
+    assert ask.prompt.offer(False, False) is False
+    assert not ask.prompt.marker.exists() and ask.updates == []
+
+
+@pytest.mark.parametrize(
+    ("quiet", "no_prompt", "tty", "setting", "marker", "installed"),
+    [
+        (True, False, True, True, False, False),
+        (False, True, True, True, False, False),
+        (False, False, False, True, False, False),
+        (False, False, True, False, False, False),
+        (False, False, True, True, True, False),
+        (False, False, True, True, False, True),
+    ],
+    ids=["quiet", "no-prompt", "not-a-tty", "setting-off", "marker", "already-installed"],
+)
+def test_prompt_is_not_shown(
+    ask: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    quiet: bool,
+    no_prompt: bool,
+    tty: bool,
+    setting: bool,
+    marker: bool,
+    installed: bool,
+) -> None:
+    ask.tty = tty
+    ask.context.settings.rules.prompt = setting
+    if marker:
+        ask.prompt.marker.parent.mkdir(parents=True)
+        ask.prompt.marker.write_text("declined\n")
+    if installed:
+        monkeypatch.setattr(SourceManager, "installed", lambda self: [object()])
+    assert ask.prompt.offer(quiet, no_prompt) is False
+    assert ask.questions == [] and ask.updates == []
+
+
+def test_prompt_is_not_shown_in_ci(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(sys, "stdout", SimpleNamespace(isatty=lambda: True))
+    assert FirstRunPrompt.interactive() is False
+
+
+def test_prompt_is_not_shown_when_stdout_is_piped(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(sys, "stdout", SimpleNamespace(isatty=lambda: False))
+    assert FirstRunPrompt.interactive() is False
+    monkeypatch.setattr(sys, "stdout", SimpleNamespace(isatty=lambda: True))
+    assert FirstRunPrompt.interactive() is True
+
+
+def test_ingest_cli_never_prompts_without_a_terminal(runner: FakeRunner, tmp_path: Path) -> None:
+    out = invoke(str(tmp_path))
+    assert out.exit_code == 0 and "No upstream rules installed" not in out.output

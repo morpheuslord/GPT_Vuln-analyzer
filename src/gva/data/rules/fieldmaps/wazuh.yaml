@@ -1,0 +1,20 @@
+# Wazuh rule fields -> where GVA reads them. A <field name="x"> that is not listed reads raw key x.
+name: wazuh
+unmapped: raw
+fields:
+    message: col:line
+    full_log: col:line
+    line: col:line
+    program: ocsf:metadata.log_name
+    src_ip: virtual:src_address
+    dst_ip: ocsf:dst_endpoint.ip
+    src_port: ocsf:src_endpoint.port
+    dst_port: ocsf:dst_endpoint.port
+    user: virtual:login_user
+    url: virtual:url_original
+    id: col:operation
+    status: ocsf:status
+    protocol: ocsf:connection_info.protocol_name
+    action: ocsf:action
+    hostname: ocsf:dst_endpoint.hostname
+    location: col:object_uri

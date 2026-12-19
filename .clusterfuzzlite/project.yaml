@@ -1,0 +1,5 @@
+language: python
+fuzzing_engines:
+  - libfuzzer
+sanitizers:
+  - address

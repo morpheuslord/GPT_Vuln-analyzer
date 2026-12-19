@@ -1,0 +1,67 @@
+name: Codacy
+
+# Codacy analysis uploaded to GitHub code scanning, one job per tool so they run side by side and
+# each uploads its own SARIF under its own category (codacy-<tool>). Only the tools that add
+# something here are run: Trivy (no patterns without a token), the deprecated Pylint 1.9, PMD
+# (Java/Apex) and remark-lint (same checks as markdownlint) are left out. Paths are in .codacy.yml.
+#
+# CODACY_PROJECT_TOKEN (repository secret) is optional: without it the CLI runs its tools with
+# their default configuration; with it, the repository's Codacy settings are used.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [bandit, pylintpython3, eslint-9, lizard, markdownlint]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Run ${{ matrix.tool }} through the Codacy analysis CLI
+        uses: codacy/codacy-analysis-cli-action@562ee3e92b8e92df8b67e0a5ff8aa8e261919c08 # v4.4.7
+        with:
+          project-token: ${{ secrets.CODACY_PROJECT_TOKEN }}
+          tool: ${{ matrix.tool }}
+          verbose: true
+          output: results.sarif
+          format: sarif
+          gh-code-scanning-compat: true
+          # Report everything; the build is not failed on findings.
+          max-allowed-issues: 2147483647
+          upload: false
+      # The CLI can write several runs even for one tool, and code scanning takes one run per
+      # category, so the runs are merged: rules by id, results with ruleIndex dropped (it points
+      # into a run's own rule list, which no longer holds once the lists are merged).
+      - name: Merge the runs into one
+        id: found
+        run: |
+          if [ -s results.sarif ] && [ "$(jq '.runs | length' results.sarif)" -gt 0 ]; then
+            jq '.runs as $all | .runs = [$all[0]
+                  | .tool.driver.rules = ([$all[].tool.driver.rules[]?] | unique_by(.id))
+                  | .results = [$all[].results[]? | del(.ruleIndex)]]' results.sarif > merged.sarif
+            mv merged.sarif results.sarif
+            echo "runs=$(jq '.runs | length' results.sarif) results=$(jq '.runs[0].results | length' results.sarif)"
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upload ${{ matrix.tool }} results
+        if: steps.found.outputs.upload == 'true'
+        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3.39.7
+        with:
+          sarif_file: results.sarif
+          category: codacy-${{ matrix.tool }}

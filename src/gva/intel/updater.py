@@ -23,12 +23,18 @@ if TYPE_CHECKING:
     from gva.core.run import EventBus
 
 
+# Not a feed: the name that runs the same updater as ``gva rules update``.
+RULES_SOURCE = "rules"
+RULES_PREFIX = RULES_SOURCE + ":"
+
+
 class SourceResult(BaseModel):
-    """Outcome of updating one source."""
+    """Outcome of updating one source. ``detail`` is a one-line summary for sources without a single snapshot."""
 
     ok: bool
     snapshot: Snapshot | None = None
     error: str | None = None
+    detail: str = ""
 
 
 class UpdateReport(BaseModel):
@@ -58,10 +64,13 @@ class IntelUpdater:
         settings: Settings,
         client: httpx.AsyncClient | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        rules_printer: Callable[[str], None] | None = None,
     ) -> None:
         self.settings = settings
         self.client = client
         self.now = now
+        # Where the rule update shows each step as it happens (the rules log is written either way).
+        self.rules_printer = rules_printer
 
     @property
     def db_path(self) -> Path:
@@ -69,13 +78,30 @@ class IntelUpdater:
 
     def _validate(self, sources: list[str] | None, overrides: dict[str, str]) -> list[str]:
         names = sources or list(FEED_CLASSES)
-        unknown = sorted((set(names) | set(overrides)) - set(FEED_CLASSES))
+        known = [*FEED_CLASSES, RULES_SOURCE]
+        unknown = sorted((set(names) | set(overrides)) - set(known))
         if unknown:
-            raise ConfigError(f"Unknown intel source(s): {', '.join(unknown)}. Known: {', '.join(FEED_CLASSES)}")
+            raise ConfigError(f"Unknown intel source(s): {', '.join(unknown)}. Known: {', '.join(known)}")
+        if RULES_SOURCE in overrides:
+            raise ConfigError("rules has no --url override; set [settings.rules] sources_url instead")
         for name, url in overrides.items():
-            if urlparse(url).scheme != "https":
+            if urlparse(url).scheme.lower() != "https":
                 raise ConfigError(f"Override URL for {name} must be https")
-        return [n for n in FEED_CLASSES if n in names]
+        return [n for n in known if n in names]
+
+    async def _update_rules(self) -> SourceResult:
+        """Fetch every enabled rule source, exactly as ``gva rules update`` does."""
+        from gva.rules.audit import RulesLog
+        from gva.rules.sources import SourceManager
+
+        log = RulesLog.default(self.settings)
+        if self.rules_printer is not None:
+            log.attach(self.rules_printer)
+        report = await SourceManager(self.settings, log, self.client).update()
+        failed = [f"{item.id}: {item.message}" for item in report.results if not item.ok]
+        rules = sum(item.rules_loaded for item in report.results)
+        detail = f"{len(report.results) - len(failed)} of {len(report.results)} sources, {rules} rules"
+        return SourceResult(ok=not failed, error="; ".join(failed) or None, detail=detail)
 
     async def update(
         self,
@@ -104,9 +130,16 @@ class IntelUpdater:
         try:
             await overall.start()
             for position, name in enumerate(names, start=1):
+                await progress.stage(f"{name}: updating ({position}/{len(names)})", source=name)
+                if name == RULES_SOURCE:
+                    try:
+                        results[name] = await self._update_rules()
+                    except (IntelUnavailable, ConfigError) as exc:
+                        results[name] = SourceResult(ok=False, error=str(exc))
+                    await move_to(overall, position, item=name)
+                    continue
                 loader = FEED_CLASSES[name](client, overrides.get(name))
                 loader.progress = progress
-                await progress.stage(f"{name}: updating ({position}/{len(names)})", source=name)
                 try:
                     snap = await loader.update(store)
                     results[name] = SourceResult(ok=True, snapshot=snap)
@@ -146,7 +179,8 @@ class IntelUpdater:
                 store.close()
         limit = self.settings.intel_max_age_days
         rows: list[SnapshotStatus] = []
-        for name in FEED_CLASSES:
+        # Installed rule sources sit next to the feeds as ``rules:<id>``; they are never "missing".
+        for name in [*FEED_CLASSES, *(key for key in snaps if key.startswith(RULES_PREFIX))]:
             snap = snaps.get(name)
             if snap is None:
                 rows.append(

@@ -56,6 +56,7 @@ Transform = Literal[
     "clf_time",
     "w3c_datetime",
     "syslog_time",
+    "auto_time",
     "ip",
     "bool",
     "map",
@@ -291,6 +292,34 @@ class ValueTransformer:
         micro = int((match[6] or "0").ljust(6, "0"))
         moment = datetime(year, month, int(match[2]), int(match[3]), int(match[4]), int(match[5]), micro, tzinfo=UTC)
         return self.check_time(self.ms(moment))
+
+    AUTO_LAYOUTS: ClassVar[tuple[str, ...]] = (
+        "%Y/%m/%d %H:%M:%S",
+        "%Y-%m-%d %H:%M:%S,%f",
+        "%a %b %d %H:%M:%S.%f %Y",
+        "%a %b %d %H:%M:%S %Y",
+        "%d/%b/%Y:%H:%M:%S %z",
+    )
+
+    def _t_auto_time(self, value: Any, rule: FieldMap, year: int | None) -> int:
+        """Epoch seconds or milliseconds, ISO 8601, or a common app or web server layout (UTC if no zone)."""
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            number = float(value)
+            return self.check_time(round(number if number > 1e11 else number * 1000))
+        text = " ".join(self.text(value).strip().strip("[]").split())
+        if re.fullmatch(r"\d{9,13}(?:\.\d+)?", text):
+            return self._t_auto_time(float(text), rule, year)
+        try:
+            return self.check_time(self.ms(self.parse_iso(text.replace(",", "."))))
+        except ValueError:
+            pass
+        for layout in self.AUTO_LAYOUTS:
+            try:
+                moment = datetime.strptime(text, layout)
+            except ValueError:
+                continue
+            return self.check_time(self.ms(moment if moment.tzinfo else moment.replace(tzinfo=UTC)))
+        raise TransformError("auto_time: no known time layout")
 
     def parse_iso(self, text: str) -> datetime:
         cleaned = self.FRACTION.sub(r"\1", text.strip())
@@ -650,8 +679,10 @@ class YamlGuard:
         """Raise ``ConfigError`` naming ``where`` when ``text`` is too big or uses aliases."""
         if len(text) > cls.MAX_BYTES:
             raise ConfigError(f"{where}: YAML larger than {cls.MAX_BYTES} bytes")
+        # libyaml when present: the pure Python parser takes minutes to reject a long run of "[".
+        loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
         try:
-            for count, event in enumerate(yaml.parse(text, Loader=yaml.SafeLoader)):
+            for count, event in enumerate(yaml.parse(text, Loader=loader)):
                 if isinstance(event, yaml.AliasEvent) or getattr(event, "anchor", None):
                     raise ConfigError(f"{where}: YAML anchors and aliases are not allowed")
                 if count > cls.MAX_EVENTS:

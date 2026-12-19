@@ -4,7 +4,7 @@
 gva ingest az://ACCOUNT/CONTAINER/PREFIX
 ```
 
-Needs `pip install "gpt-vuln-analyzer[ingest,azure]"`.
+Needs `pip install "gva-analyzer[ingest,azure]"`.
 
 ## Credentials
 

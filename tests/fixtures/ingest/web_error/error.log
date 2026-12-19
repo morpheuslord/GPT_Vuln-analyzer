@@ -1,0 +1,2 @@
+2026/12/18 10:00:00 [error] 123#123: *1 open() "/var/www/.env" failed (2: No such file or directory), client: 198.51.100.7, server: example.com, request: "GET /.env HTTP/1.1", host: "example.com"
+[Fri Dec 18 10:00:01.123456 2026] [core:error] [pid 1234:tid 5678] [client 198.51.100.8:5555] AH00126: Invalid URI in request GET /../../etc/passwd HTTP/1.1

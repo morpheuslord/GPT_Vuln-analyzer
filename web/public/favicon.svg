@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <style>
-    .ink { fill: #17201d; } .pencil { fill: #2c52c4; }
-    @media (prefers-color-scheme: dark) { .ink { fill: #e3e9e5; } .pencil { fill: #97b0ff; } }
+    .line { stroke: #0f9d8e; }
+    @media (prefers-color-scheme: dark) { .line { stroke: #2dd4bf; } }
   </style>
-  <path class="ink" d="M15 4a12 12 0 0 0 0 24z"/>
-  <path class="pencil" d="M17 4a12 12 0 0 1 0 24z"/>
+  <path class="line" d="M10 16h44M10 48h16" fill="none" stroke-width="7" stroke-linecap="round"/>
+  <path d="M17 32h28" fill="none" stroke="#f59e0b" stroke-width="7" stroke-linecap="round"/>
 </svg>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" role="img" aria-label="GVA, GPT Vuln-analyzer: security triage">
+  <rect width="1280" height="640" fill="#0B1220"/>
+  <path d="M0 560h1280M0 592h1280M0 624h1280" stroke="#2DD4BF" stroke-opacity=".12" stroke-width="2"/>
+  <g transform="translate(96 168) scale(3.4)">
+    <rect width="64" height="64" rx="14" fill="#0F1A2E" stroke="#2DD4BF" stroke-opacity=".35"/>
+    <path d="M10 16h44M10 48h16" fill="none" stroke="#2DD4BF" stroke-width="7" stroke-linecap="round"/>
+    <path d="M17 32h28" fill="none" stroke="#F59E0B" stroke-width="7" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(157 157) scale(3)"><path d="M113.3 20.7A16 16 0 1 0 118 32H104M128 16L141 47L154 16M160 48L173 16L186 48M164.5 38H181.5" fill="none" stroke="#E6EDF3" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+    <text x="396" y="400" font-size="44" font-weight="600" fill="#E6EDF3">GPT Vuln-analyzer</text>
+    <text x="396" y="452" font-size="28" fill="#9FB0C3">Security triage. Code owns the facts, the model flags.</text>
+    <text x="396" y="496" font-size="28" fill="#2DD4BF">It finds and explains. It never exploits.</text>
+  </g>
+</svg>

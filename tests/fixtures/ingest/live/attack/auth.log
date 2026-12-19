@@ -1,0 +1,48 @@
+Dec 16 08:01:00 bastion sshd[2100]: Accepted publickey for alice from 198.51.100.7 port 50000 ssh2: RSA SHA256:abcdEXAMPLEfingerprint
+Dec 16 08:01:01 bastion sshd[2100]: pam_unix(sshd:session): session opened for user alice(uid=1000) by (uid=0)
+Dec 16 08:05:00 bastion CRON[3000]: (root) CMD (run-parts /etc/cron.hourly)
+Dec 16 08:10:00 bastion sshd[2101]: Accepted publickey for alice from 198.51.100.7 port 50001 ssh2: RSA SHA256:abcdEXAMPLEfingerprint
+Dec 16 08:10:01 bastion sshd[2101]: pam_unix(sshd:session): session opened for user alice(uid=1000) by (uid=0)
+Dec 16 08:14:00 bastion CRON[3001]: (root) CMD (run-parts /etc/cron.hourly)
+Dec 16 08:19:00 bastion sshd[2102]: Accepted publickey for alice from 198.51.100.7 port 50002 ssh2: RSA SHA256:abcdEXAMPLEfingerprint
+Dec 16 08:19:01 bastion sshd[2102]: pam_unix(sshd:session): session opened for user alice(uid=1000) by (uid=0)
+Dec 16 08:23:00 bastion CRON[3002]: (root) CMD (run-parts /etc/cron.hourly)
+Dec 16 08:28:00 bastion sshd[2103]: Accepted publickey for alice from 198.51.100.7 port 50003 ssh2: RSA SHA256:abcdEXAMPLEfingerprint
+Dec 16 08:28:01 bastion sshd[2103]: pam_unix(sshd:session): session opened for user alice(uid=1000) by (uid=0)
+Dec 16 08:32:00 bastion CRON[3003]: (root) CMD (run-parts /etc/cron.hourly)
+Dec 16 08:37:00 bastion sshd[2104]: Accepted publickey for alice from 198.51.100.7 port 50004 ssh2: RSA SHA256:abcdEXAMPLEfingerprint
+Dec 16 08:37:01 bastion sshd[2104]: pam_unix(sshd:session): session opened for user alice(uid=1000) by (uid=0)
+Dec 16 08:41:00 bastion CRON[3004]: (root) CMD (run-parts /etc/cron.hourly)
+Dec 16 08:46:00 bastion sshd[2105]: Accepted publickey for alice from 198.51.100.7 port 50005 ssh2: RSA SHA256:abcdEXAMPLEfingerprint
+Dec 16 08:46:01 bastion sshd[2105]: pam_unix(sshd:session): session opened for user alice(uid=1000) by (uid=0)
+Dec 16 08:50:00 bastion CRON[3005]: (root) CMD (run-parts /etc/cron.hourly)
+Dec 16 08:55:00 bastion sshd[2106]: Accepted publickey for alice from 198.51.100.7 port 50006 ssh2: RSA SHA256:abcdEXAMPLEfingerprint
+Dec 16 08:55:01 bastion sshd[2106]: pam_unix(sshd:session): session opened for user alice(uid=1000) by (uid=0)
+Dec 16 08:59:00 bastion CRON[3006]: (root) CMD (run-parts /etc/cron.hourly)
+Dec 16 09:00:06 bastion sshd[4100]: Failed password for root from 203.0.113.50 port 40000 ssh2
+Dec 16 09:00:12 bastion sshd[4101]: Failed password for invalid user admin from 203.0.113.50 port 40007 ssh2
+Dec 16 09:00:16 bastion sshd[4102]: Failed password for invalid user ubuntu from 203.0.113.50 port 40014 ssh2
+Dec 16 09:00:22 bastion sshd[4103]: Failed password for invalid user deploy from 203.0.113.50 port 40021 ssh2
+Dec 16 09:00:26 bastion sshd[4104]: Failed password for root from 203.0.113.50 port 40028 ssh2
+Dec 16 09:00:35 bastion sshd[4105]: Failed password for invalid user postgres from 203.0.113.50 port 40035 ssh2
+Dec 16 09:00:39 bastion sshd[4106]: Failed password for invalid user oracle from 203.0.113.50 port 40042 ssh2
+Dec 16 09:00:47 bastion sshd[4107]: Failed password for root from 203.0.113.50 port 40049 ssh2
+Dec 16 09:00:50 bastion sshd[4108]: Failed password for invalid user test from 203.0.113.50 port 40056 ssh2
+Dec 16 09:00:56 bastion sshd[4109]: Failed password for root from 203.0.113.50 port 40063 ssh2
+Dec 16 09:01:04 bastion sshd[4110]: Failed password for invalid user git from 203.0.113.50 port 40070 ssh2
+Dec 16 09:01:08 bastion sshd[4111]: Failed password for root from 203.0.113.50 port 40077 ssh2
+Dec 16 09:01:17 bastion sshd[4112]: Failed password for root from 203.0.113.50 port 40084 ssh2
+Dec 16 09:01:20 bastion sshd[4113]: Failed password for invalid user pi from 203.0.113.50 port 40091 ssh2
+Dec 16 09:01:32 bastion sshd[4200]: Accepted password for deploy from 203.0.113.50 port 40111 ssh2
+Dec 16 09:01:34 bastion sshd[4200]: pam_unix(sshd:session): session opened for user deploy(uid=1001) by (uid=0)
+Dec 16 09:02:14 bastion sudo[4222]: deploy : user NOT in sudoers ; TTY=pts/0 ; PWD=/home/deploy ; USER=root ; COMMAND=/bin/bash
+Dec 16 09:02:44 bastion useradd[4230]: new user: name=svc-backup, UID=1005, GID=1005, home=/home/svc-backup, shell=/bin/bash
+Dec 16 09:04:00 bastion sshd[2107]: Accepted publickey for alice from 198.51.100.7 port 50007 ssh2: RSA SHA256:abcdEXAMPLEfingerprint
+Dec 16 09:04:01 bastion sshd[2107]: pam_unix(sshd:session): session opened for user alice(uid=1000) by (uid=0)
+Dec 16 09:08:00 bastion CRON[3007]: (root) CMD (run-parts /etc/cron.hourly)
+Dec 16 09:13:00 bastion sshd[2108]: Accepted publickey for alice from 198.51.100.7 port 50008 ssh2: RSA SHA256:abcdEXAMPLEfingerprint
+Dec 16 09:13:01 bastion sshd[2108]: pam_unix(sshd:session): session opened for user alice(uid=1000) by (uid=0)
+Dec 16 09:17:00 bastion CRON[3008]: (root) CMD (run-parts /etc/cron.hourly)
+Dec 16 09:22:00 bastion sshd[2109]: Accepted publickey for alice from 198.51.100.7 port 50009 ssh2: RSA SHA256:abcdEXAMPLEfingerprint
+Dec 16 09:22:01 bastion sshd[2109]: pam_unix(sshd:session): session opened for user alice(uid=1000) by (uid=0)
+Dec 16 09:26:00 bastion CRON[3009]: (root) CMD (run-parts /etc/cron.hourly)

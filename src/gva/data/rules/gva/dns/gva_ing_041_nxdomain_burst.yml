@@ -1,0 +1,29 @@
+gva: 1
+id: GVA-ING-041
+title: Burst of failed DNS lookups
+description: Many NXDOMAIN answers for one client inside the window (malware domain generation, typos at scale).
+author: GVA
+level: high
+status: stable
+family: dns
+logsource:
+    product: gva
+    category: dns
+fieldmap: gva
+detection:
+    selection:
+        rcode: [NXDOMAIN, '3']
+    condition: selection
+correlation:
+    type: event_count
+    group_by: [src]
+    timespan_s: 300
+    bands:
+        medium: 100
+        high: 1000
+tags:
+    - attack.command_and_control
+    - attack.t1568.002
+attack: [T1568.002]
+falsepositives:
+    - Misconfigured search domains or a broken resolver

@@ -1,9 +1,20 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/gva-logo-dark.svg">
+    <img src="docs/assets/logo/gva-logo-light.svg" alt="GVA" height="72">
+  </picture>
+</p>
+
 # GVA: hybrid deterministic and LLM security triage
 
 [![CI](https://github.com/morpheuslord/GPT_Vuln-analyzer/actions/workflows/ci.yml/badge.svg)](https://github.com/morpheuslord/GPT_Vuln-analyzer/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/gpt-vuln-analyzer)](https://pypi.org/project/gpt-vuln-analyzer/)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/morpheuslord/GPT_Vuln-analyzer/badge)](https://scorecard.dev/viewer/?uri=github.com/morpheuslord/GPT_Vuln-analyzer)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18378/badge)](https://www.bestpractices.dev/projects/18378)
+[![CodeQL](https://github.com/morpheuslord/GPT_Vuln-analyzer/actions/workflows/codeql.yml/badge.svg)](https://github.com/morpheuslord/GPT_Vuln-analyzer/actions/workflows/codeql.yml)
+[![PyPI](https://img.shields.io/pypi/v/gva-analyzer)](https://pypi.org/project/gva-analyzer/)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
+[![Docs](https://img.shields.io/badge/docs-mkdocs-informational)](https://morpheuslord.github.io/GPT_Vuln-analyzer/)
 
 GVA (GPT Vuln-analyzer) is a security **triage and bug-hunting toolkit**. Every tool produces two analyses
 side by side: a deterministic one (parsed facts, rule-based findings, computed severity) and an LLM one that
@@ -46,7 +57,7 @@ misconfigurations, API authorisation flaws, suspicious log activity.
 ## Install
 
 ```bash
-pip install "gpt-vuln-analyzer[all]"      # Python 3.11+
+pip install "gva-analyzer[all]"      # Python 3.11+
 gva --version
 ```
 
@@ -56,7 +67,7 @@ Or use the container, which includes nmap and testssl.sh:
 docker run --rm ghcr.io/morpheuslord/gva --version
 ```
 
-The PyPI name `gva` belongs to another project; this one is published as **`gpt-vuln-analyzer`**.
+The PyPI name `gva` belongs to another project; this one is published as **`gva-analyzer`**.
 
 ## Quick start
 
@@ -76,6 +87,27 @@ gva scan http --target https://example.com --llm-mode blind-reveal
 ```
 
 Copy [`.env.example`](.env.example) to `.env` for every setting. The 2.x variable names still work.
+
+## Detection rules
+
+`gva ingest` runs declarative detection rules over the events it reads. Rules are data, never code: nothing
+downloaded is executed.
+
+- **Formats:** Sigma, GVA JSON and YAML, Wazuh XML, Elastic TOML and ModSecurity (OWASP CRS).
+- **Sources:** the bundled GVA pack (MIT), upstream rule sets fetched on your machine (SigmaHQ, OWASP CRS, and
+  opt-in Elastic and Wazuh), and your own folders. Upstream rules are pinned to a commit, fetched over HTTPS
+  from GitHub only, and extracted safely. Every fetch step is written to the rules log.
+- **Credit:** hits from upstream rules show their author, source and licence in every report format. See the
+  [rule credits](https://morpheuslord.github.io/GPT_Vuln-analyzer/ingest/rule-credits/).
+
+```bash
+gva rules update            # fetch the pinned upstream rule sets (asks nothing, logs everything)
+gva rules list              # what is installed, enabled and able to run
+gva ingest ./logs           # run the rules; first run offers the SigmaHQ and CRS download once
+```
+
+Rules are never fetched by surprise: `gva ingest` only offers the download once, on a terminal, and CI never
+gets prompted.
 
 ## Safety
 
@@ -105,7 +137,8 @@ uv run ruff check . && uv run mypy
 uv run mkdocs serve
 ```
 
-See the [contributing guide](CONTRIBUTING.md). Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+See the [contributing guide](CONTRIBUTING.md). Report vulnerabilities as described in [SECURITY.md](SECURITY.md). What the repository does for supply-chain
+security is in the [OpenSSF practices page](https://morpheuslord.github.io/GPT_Vuln-analyzer/development/openssf/).
 
 ## Upgrading from 2.x
 

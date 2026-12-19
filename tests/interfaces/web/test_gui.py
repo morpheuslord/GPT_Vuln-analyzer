@@ -256,7 +256,7 @@ def test_missing_web_extra_names_the_install_hint(
     gui = GuiLauncher(Settings(), port=free_port, assets=built, echo=lambda line: None)
     with pytest.raises(ToolUnavailable) as caught:
         gui.run(browser=False)
-    assert caught.value.install_hint == "pip install 'gpt-vuln-analyzer[web]'"
+    assert caught.value.install_hint == "pip install 'gva-analyzer[web]'"
 
 
 def test_missing_api_module_is_not_blamed_on_the_extra(

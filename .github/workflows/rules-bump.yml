@@ -1,0 +1,39 @@
+name: Bump rule source pins
+
+# Once a week (and on demand) look for newer commits of the upstream rule sources listed in
+# rules/sources.toml and open a pull request that moves the pins. A source whose licence file
+# changed is not bumped; the pull request description says so, and a person reviews the licence.
+# Only https is used; no hash or pin is read over plain http.
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync
+      - name: Look for newer commits
+        run: uv run python scripts/rules_bump.py --notes "$RUNNER_TEMP/rules-bump-notes.md"
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          branch: rules/bump-pins
+          commit-message: "Bump rule source pins"
+          title: "Bump rule source pins"
+          body-path: ${{ runner.temp }}/rules-bump-notes.md
+          add-paths: |
+            rules/sources.toml
+            src/gva/data/rules/sources.toml
+          delete-branch: true
