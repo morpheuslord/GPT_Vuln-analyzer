@@ -4,8 +4,6 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Releases are tagged `vX.Y.Z` and pre-releases `vX.Y.ZaN`.
 
-## [Unreleased]
-
 ## [2.0.0] - 2026-12-19
 
 2.0.0 rewrites the 1.x command-line tool and desktop GUI from the ground up. GVA is now a triage and bug-hunting
