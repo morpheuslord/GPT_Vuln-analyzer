@@ -60,6 +60,8 @@ def update_command(
     try:
         # Inside the try: loading settings can fail with a ConfigError, which exits 2.
         updater = build_updater()
+        if updater.rules_printer is None and not quiet:
+            updater.rules_printer = lambda line: typer.echo(line, err=True)
         printer = ProgressPrinter.from_settings(
             updater.settings, mode=progress, verbose=verbose, quiet=quiet, no_color=no_color
         )
@@ -70,6 +72,8 @@ def update_command(
     for name, result in report.results.items():
         if result.ok and result.snapshot:
             console.message(f"{name}: ok, {result.snapshot.records} records")
+        elif result.ok:
+            console.message(f"{name}: ok, {result.detail}")
         else:
             console.error(f"{name}: FAILED, {result.error}")
     if not report.all_ok:
@@ -91,7 +95,7 @@ def status_command(
         return
     for row in rows:
         if row.missing:
-            console.message(f"{row.source:<10} MISSING")
+            console.message(f"{row.source:<14} MISSING")
             continue
         flag = "STALE" if row.stale else "ok"
-        console.message(f"{row.source:<10} {row.fetched_at:%Y-%m-%d} {row.age_days:6.1f}d {row.records:>9} {flag}")
+        console.message(f"{row.source:<14} {row.fetched_at:%Y-%m-%d} {row.age_days:6.1f}d {row.records:>9} {flag}")

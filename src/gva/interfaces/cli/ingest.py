@@ -12,6 +12,7 @@ Access keys are only ever typed at a masked prompt (``--static-keys``).
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
 from importlib.resources import files
 from pathlib import Path
@@ -27,9 +28,10 @@ from gva.interfaces.cli.app import ScanRun, _parse_severity, _split_providers, b
 from gva.interfaces.cli.console import Console
 from gva.interfaces.cli.coverage import CoverageOption
 from gva.interfaces.cli.progress import ProgressOption, VerboseOption
+from gva.interfaces.cli.rules import FirstRunPrompt, RulesContext
 from gva.report import get_writer
 from gva.scope import Scope, ScopeGuard
-from gva.settings import LLMMode
+from gva.settings import LLMMode, load_settings
 
 __all__ = ["POLICIES", "IngestRun", "app"]
 
@@ -104,18 +106,20 @@ class IngestRun(ScanRun):
             )
 
 
-def rules_text() -> str:
-    """Every detection rule, its family and its options with their defaults."""
-    import json
+def rules_text(settings: Any, rules_dirs: list[Path] | None = None) -> str:
+    """Every rule the catalogue would run, with its source, level and (for the core rules) its options."""
+    from gva.interfaces.cli.rules import RulesContext, RuleRow
 
-    from gva.ingest.triage import describe_rules
-
+    context = RulesContext(settings, Console(), show_log=False)
     lines = []
-    for rule in describe_rules():
-        lines.append(f"{rule['rule_id']:<12} {rule['family']:<8} {rule['title']}")
-        options = {k: v for k, v in rule["options"].items() if k not in ("enabled", "severity")}
+    for item in context.catalogue(rules_dirs).describe():
+        row = RuleRow(item)
+        flag = "" if row.enabled else " (off)"
+        lines.append(f"{row.id:<40} {row.level:<8} {row.source:<10} {row.title}{flag}")
+        options = item.get("options") or {}
         for name, value in options.items():
-            lines.append(f"{'':<22}{name} = {json.dumps(value)}")
+            if name not in ("enabled", "severity"):
+                lines.append(f"{'':<42}{name} = {json.dumps(value)}")
     return "\n".join(lines) + "\n"
 
 
@@ -175,9 +179,11 @@ def ingest_command(
     ] = False,
     max_objects: Annotated[int | None, typer.Option("--max-objects", help="Read at most this many objects.")] = None,
     max_bytes: Annotated[str | None, typer.Option("--max-bytes", help="Read at most this much, e.g. 500MB.")] = None,
-    sigma_dir: Annotated[
-        list[Path] | None, typer.Option("--sigma-dir", help="Extra Sigma rule folder; repeatable.")
+    rules_dir: Annotated[
+        list[Path] | None,
+        typer.Option("--rules-dir", "--sigma-dir", help="Folder of your own rules, any format; repeatable."),
     ] = None,
+    no_prompt: Annotated[bool, typer.Option("--no-prompt", help="Never offer to download upstream rules.")] = False,
     spec_dir: Annotated[
         list[Path] | None, typer.Option("--spec-dir", help="Reviewed mapping specs folder; repeatable.")
     ] = None,
@@ -238,7 +244,8 @@ def ingest_command(
         typer.echo(policy_text(print_policy), nl=False)
         raise typer.Exit(0)
     if list_rules:
-        typer.echo(rules_text(), nl=False)
+        settings = triage_settings(load_settings(), disable_rule or [], rule_option or [], [])
+        typer.echo(rules_text(settings, rules_dir), nl=False)
         raise typer.Exit(0)
     if uri is None:
         raise ConfigError("give a folder, file or bucket URI to read (or --print-policy aws|gcp|azure)")
@@ -261,7 +268,7 @@ def ingest_command(
         "static_keys": static_keys,
         "follow_symlinks": follow_symlinks,
         "limits": limits or None,
-        "sigma_dirs": sigma_dir or None,
+        "sigma_dirs": rules_dir or None,
         "spec_dirs": spec_dir or None,
         "formats": log_format or None,
         "automap": not no_automap,
@@ -269,6 +276,7 @@ def ingest_command(
     }
     run = IngestRun(console, state)
     run.settings = triage_settings(run.settings, disable_rule or [], rule_option or [], format_map or [])
+    FirstRunPrompt(RulesContext(run.settings, console)).offer(quiet, no_prompt)
     run.show_progress(progress, verbose, quiet, no_color)
     run.show_coverage(coverage, verbose, quiet)
     run.prepare_ingest(options, scope, output or [], fail_on)

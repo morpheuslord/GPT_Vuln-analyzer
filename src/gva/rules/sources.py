@@ -790,6 +790,11 @@ class SourceManager:
         self._save_user_sources([*stored, entry])
         self.log.event("index", f"added your source '{entry.id}' ({entry.repo})", source=entry.id, url=entry.repo)
 
+    async def resolve(self, entry: RuleSourceEntry) -> str:
+        """The newest commit of the entry's branch (asked over https), for sources added by branch name."""
+        async with self._session() as fetcher:
+            return await fetcher.resolve_head(entry)
+
     def remove_user_source(self, source_id: str) -> None:
         stored = self._stored_user_sources()
         left = [item for item in stored if item.id != source_id]
