@@ -47,7 +47,7 @@ from gva.rules.model import LogSource, RuleSkipped
 __all__ = [
     "EVENT_COLUMNS",
     "FAMILY_ROWS",
-    "RELATIONS",
+    "relation_sql",
     "UDFS",
     "VIRTUAL_FIELDS",
     "FieldCatalog",
@@ -75,35 +75,40 @@ FAMILY_COLUMNS: dict[str, tuple[str, ...]] = {
 }  # fmt: skip
 ALL_COLUMNS = frozenset(EVENT_COLUMNS) | {column for columns in FAMILY_COLUMNS.values() for column in columns}
 
-# How many records a family relation reads, the same cap the triage rules used.
+# How many records a family relation reads by default, the same cap the triage rules used.
 FAMILY_ROWS = 2_000_000
 
 Unmapped = Literal["none", "raw", "eventdata"]
 
 
-def _family_sql(sql: str) -> str:
-    """A triage family query with its ``LIMIT ?`` turned into a fixed limit, ready to sit in a subquery."""
-    return sql.replace("LIMIT ?", f"LIMIT {FAMILY_ROWS}").strip()
+def relation_sql(family: str, rows: int = FAMILY_ROWS) -> str:
+    """The relation a rule reads: the events table, or a triage family query cut to ``rows`` records.
 
+    Only these fixed queries are ever formatted in (no rule text), so S608 does not apply.
+    """
 
-# The relations a rule can read: the events table itself, or one of the five triage family queries.
-# Only these fixed queries are ever formatted in (no rule text), so S608 does not apply.
-RELATIONS: dict[str, str] = {
-    "events": "SELECT * FROM events",
-    "network": f"SELECT * FROM ({_family_sql(NETWORK_SQL)}) AS fam",  # noqa: S608
-    # The family query has no request method column; the join adds it from the OCSF view.
-    "web": (
-        f"SELECT fam.*, json_extract_string(e.ocsf, '$.http_request.http_method') AS method "  # noqa: S608
-        f"FROM ({_family_sql(WEB_SQL)}) AS fam LEFT JOIN events e USING (record_id)"
-    ),
-    "dns": f"SELECT * FROM ({_family_sql(DNS_SQL)}) AS fam",  # noqa: S608
-    # Only records that read as a sign-in stay (the same test the triage rules used).
-    "auth": (
-        f"SELECT * FROM ({_family_sql(AUTH_SQL)}) AS fam WHERE gva_auth_outcome(class_uid, principal, src_ip, "  # noqa: S608
-        f"operation, status, status_id, format, error_code, message) IS NOT NULL"
-    ),
-    "app": f"SELECT * FROM ({_family_sql(APP_SQL)}) AS fam",  # noqa: S608
-}
+    def cut(sql: str) -> str:
+        return sql.replace("LIMIT ?", f"LIMIT {int(rows)}").strip()
+
+    if family == "network":
+        return f"SELECT * FROM ({cut(NETWORK_SQL)}) AS fam"  # noqa: S608
+    if family == "web":
+        # The family query has no request method column; the join adds it from the OCSF view.
+        return (
+            f"SELECT fam.*, json_extract_string(e.ocsf, '$.http_request.http_method') AS method "  # noqa: S608
+            f"FROM ({cut(WEB_SQL)}) AS fam LEFT JOIN events e USING (record_id)"
+        )
+    if family == "dns":
+        return f"SELECT * FROM ({cut(DNS_SQL)}) AS fam"  # noqa: S608
+    if family == "auth":
+        # Only records that read as a sign-in stay (the same test the triage rules used).
+        return (
+            f"SELECT * FROM ({cut(AUTH_SQL)}) AS fam WHERE gva_auth_outcome(class_uid, principal, src_ip, "  # noqa: S608
+            f"operation, status, status_id, format, error_code, message) IS NOT NULL"
+        )
+    if family == "app":
+        return f"SELECT * FROM ({cut(APP_SQL)}) AS fam"  # noqa: S608
+    return "SELECT * FROM events"
 
 
 # -- Python functions the SQL may call -------------------------------------------------------

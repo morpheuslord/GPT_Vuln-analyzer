@@ -108,7 +108,7 @@ window_s = 600
 | `format_overrides` | Object key globs mapped to a format name; skips detection for them. |
 | `disabled_formats` | Formats detection never picks (they can still be forced). |
 | `min_confidence` | Lowest detection confidence (0 to 1) that counts as a known format. Default 0.6. |
-| `max_rows` | Most records one rule reads from the store. Default 2 000 000. |
+| `max_rows` | Most records each family relation (network, web, dns, auth, app) reads from the store. Default 2 000 000. |
 
 These settings keep working with the rule engine: they map onto rule overrides (a `medium` and
 `high` pair becomes the rule's threshold bands). New settings belong in

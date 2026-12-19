@@ -302,3 +302,36 @@ def test_prepare_can_run_twice_and_functions_work(rig) -> None:  # type: ignore[
         "n": None,
         "d": False,
     }
+
+
+# --- raw/ocsf references and row caps --------------------------------------------------------
+
+
+def test_a_raw_reference_on_a_family_relation_is_skipped_at_compile_time(compiler: RuleCompiler) -> None:
+    # The ecs map reads event.action from raw, which a web family relation does not carry.
+    web_source = LogSource(product="gva", category="web")
+    rule = spec({"s": {"event.action": "x"}, "condition": "s"}, web_source, fieldmap="ecs")
+    with pytest.raises(RuleSkipped, match="raw"):
+        compiler.compile(rule)
+
+
+def test_max_rows_bounds_what_an_event_rule_returns(rig) -> None:  # type: ignore[no-untyped-def]
+    r = rig([web(i, i, src=f"203.0.113.{i}") for i in range(12)])
+    capped = RuleCompiler(FieldCatalog.load(), max_rows=5)
+    assert capped.MAX_EVENT_ROWS == 5
+    assert len(r.store.query(capped.compile(spec()).sql)) == 5
+    assert len(r.run(spec())) == 12
+
+
+def test_family_rows_bounds_the_family_relation(rig) -> None:  # type: ignore[no-untyped-def]
+    r = rig([web(i, i, src=f"203.0.113.{i}") for i in range(12)])
+    capped = RuleCompiler(FieldCatalog.load(), family_rows=4)
+    assert len(r.store.query(capped.compile(spec()).sql)) == 4
+
+
+def test_max_rows_also_caps_correlation_input() -> None:
+    capped = RuleCompiler(FieldCatalog.load(), max_rows=7)
+    assert capped.MAX_CORRELATION_ROWS == 7
+    # An absurd value never raises the built-in ceiling or drops below one row.
+    assert RuleCompiler(FieldCatalog.load(), max_rows=10**12).MAX_EVENT_ROWS == RuleCompiler.MAX_EVENT_ROWS
+    assert RuleCompiler(FieldCatalog.load(), max_rows=0).MAX_EVENT_ROWS == 1

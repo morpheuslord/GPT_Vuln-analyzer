@@ -385,3 +385,11 @@ def test_a_missing_user_directory_is_ignored(tmp_path: Path) -> None:
 
 def test_rule_spec_helper_builds_a_valid_rule() -> None:
     assert spec().id.startswith("local:")
+
+
+def test_relation_sql_cuts_family_queries_and_leaves_events_alone() -> None:
+    from gva.rules.fields import relation_sql
+
+    assert relation_sql("events") == "SELECT * FROM events"
+    assert "LIMIT 3" in relation_sql("dns", 3)
+    assert "LIMIT ?" not in relation_sql("web", 3)

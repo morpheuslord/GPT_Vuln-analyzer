@@ -259,14 +259,14 @@ All under `[settings.rules]`, or `GVA_RULES__<NAME>`.
 | `disabled_rules` | empty | Ids, globs or tags to switch off. |
 | `overrides` | empty | Per-rule changes (see above). |
 | `min_level` | `info` | Lowest level that runs. |
-| `max_rows` | 2 000 000 | Most records one rule reads. |
+| `max_rows` | 2 000 000 | Most records one rule reads or returns: caps an event rule's matches and a correlation rule's input. |
 | `time_budget_s` | 0 | Seconds for the whole rule phase; 0 is no limit. |
 | `query_timeout_s` | 120 | Seconds for one rule's query. |
 | `prompt` | `true` | Offer the first-run download. |
 
 ## Limits and order
 
-Rules run in a fixed order: level high to low, then id. `max_rows` limits what one rule reads;
+Rules run in a fixed order: level high to low, then id. `max_rows` caps what one rule reads or returns;
 `query_timeout_s` (default 120) stops one slow query; `time_budget_s` (default 0, unlimited)
 stops the rule phase. Running out of budget is a warning in the report and the log. It never
 fails the run or changes the exit code.
