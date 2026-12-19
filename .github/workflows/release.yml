@@ -166,6 +166,8 @@ jobs:
     needs: [meta, dist, publish-testpypi, publish-pypi]
     if: ${{ !cancelled() && needs.dist.result == 'success' && (needs.publish-testpypi.result == 'success' || needs.publish-pypi.result == 'success') }}
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     permissions:
       contents: read
       packages: write
@@ -235,6 +237,26 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: notes
+      # The release page says which image belongs to it: the tag to pull, the digest to pin and how
+      # to check its provenance.
+      - name: Add the container image to the notes
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          {
+            echo
+            echo "### Container image"
+            echo
+            echo "Published to the GitHub Container Registry for linux/amd64 and linux/arm64:"
+            echo
+            echo '```bash'
+            echo "docker pull ${IMAGE}:${VERSION}"
+            echo '```'
+            echo
+            echo "Pin this exact build as \`${IMAGE}@${DIGEST}\`, and check where it came from with"
+            echo "\`gh attestation verify oci://${IMAGE}:${VERSION} --owner ${GITHUB_REPOSITORY_OWNER}\`."
+          } >> notes.md
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
