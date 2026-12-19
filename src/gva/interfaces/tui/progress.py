@@ -95,8 +95,8 @@ class ProgressView(Vertical):
         task = TaskProgress(
             key="",
             task=str(data.get("task") or "progress"),
-            current=RunState._int(data.get("current")) or 0,
-            total=RunState._int(data.get("total")),
+            current=RunState.as_int(data.get("current")) or 0,
+            total=RunState.as_int(data.get("total")),
             unit=str(data.get("unit") or ""),
             done=True,
         )

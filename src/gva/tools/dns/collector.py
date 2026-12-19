@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import dns.reversename
 import httpx
@@ -213,6 +213,38 @@ class DnsCollector:
             return False
         return True
 
+    async def _spf_follow(
+        self,
+        parser: SpfParser,
+        kind: str,
+        name: str,
+        txt: dict[str, list[str] | None],
+        hosts: dict[str, bool],
+        nxt: list[tuple[str, str]],
+        lookups: Any,
+    ) -> None:
+        """Look up one SPF target (an include/redirect TXT, or an a/mx host), within the fetch caps."""
+        if kind == "txt":
+            if name in txt or len(txt) >= SpfParser.MAX_FETCHES:
+                return
+            answer = await self._ask(name, "TXT")
+            await lookups.advance(item=name)
+            if answer.status == "nxdomain":
+                txt[name] = None
+            elif answer.status in {"ok", "noanswer"}:
+                txt[name] = answer.records
+                nxt += [(name, r) for r in parser.select(answer.records)[:1]]
+            return
+        key = f"{kind}:{name}"
+        if key in hosts or len(hosts) >= SpfParser.MAX_FETCHES:
+            return
+        answer = await self._ask(name, "MX" if kind == "mx" else "A")
+        if kind == "a" and not answer.ok:
+            answer = await self._ask(name, "AAAA")
+        await lookups.advance(item=name)
+        if answer.status not in FAILED:
+            hosts[key] = answer.ok
+
     async def _spf(self, obs: DnsObservation) -> None:
         parser = SpfParser()
         txt: dict[str, list[str] | None] = {}
@@ -226,26 +258,7 @@ class DnsCollector:
             nxt: list[tuple[str, str]] = []
             for current, record in frontier:
                 for kind, name in parser.targets(record, current):
-                    if kind == "txt":
-                        if name in txt or len(txt) >= SpfParser.MAX_FETCHES:
-                            continue
-                        answer = await self._ask(name, "TXT")
-                        await lookups.advance(item=name)
-                        if answer.status == "nxdomain":
-                            txt[name] = None
-                        elif answer.status == "ok" or answer.status == "noanswer":
-                            txt[name] = answer.records
-                            nxt += [(name, r) for r in parser.select(answer.records)[:1]]
-                    else:
-                        key = f"{kind}:{name}"
-                        if key not in hosts and len(hosts) < SpfParser.MAX_FETCHES:
-                            rtype = "MX" if kind == "mx" else "A"
-                            answer = await self._ask(name, rtype)
-                            if kind == "a" and not answer.ok:
-                                answer = await self._ask(name, "AAAA")
-                            await lookups.advance(item=name)
-                            if answer.status not in FAILED:
-                                hosts[key] = answer.ok
+                    await self._spf_follow(parser, kind, name, txt, hosts, nxt, lookups)
             if not nxt:
                 break
             frontier = nxt

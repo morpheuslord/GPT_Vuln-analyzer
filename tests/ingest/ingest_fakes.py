@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import builtins
 from collections.abc import AsyncIterator, Callable, Iterable
 from datetime import UTC, datetime
 
@@ -47,6 +48,10 @@ class MemorySource(LogSource):
             return
         for piece in body():
             yield piece
+
+    async def list_children(self, prefix: str) -> builtins.list[str]:
+        del prefix  # the fake holds a flat list of keys, so there are no folders
+        return []
 
     def ref(self, key: str) -> ObjectRef:
         body = self.objects[key]

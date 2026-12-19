@@ -28,7 +28,7 @@ from gva.interfaces.cli.app import ScanRun, _parse_severity, _split_providers, b
 from gva.interfaces.cli.console import Console
 from gva.interfaces.cli.coverage import CoverageOption
 from gva.interfaces.cli.progress import ProgressOption, VerboseOption
-from gva.interfaces.cli.rules import FirstRunPrompt, RulesContext
+from gva.interfaces.cli.rules import FirstRunPrompt, RuleRow, RulesContext
 from gva.report import get_writer
 from gva.scope import Scope, ScopeGuard
 from gva.settings import LLMMode, load_settings
@@ -108,8 +108,6 @@ class IngestRun(ScanRun):
 
 def rules_text(settings: Any, rules_dirs: list[Path] | None = None) -> str:
     """Every rule the catalogue would run, with its source, level and (for the core rules) its options."""
-    from gva.interfaces.cli.rules import RuleRow, RulesContext
-
     context = RulesContext(settings, Console(), show_log=False)
     lines = []
     for item in context.catalogue(rules_dirs).describe():

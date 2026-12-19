@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from pydantic import BaseModel, ValidationError
 
 from gva.core.findings import Finding, FindingSet, ReconciliationState
-from gva.core.run import EventBus, RunEvent
+from gva.core.run import RUN_FAILURES, EventBus, RunEvent
 from gva.core.tool import FileRoot
 from gva.errors import ConfigError, GVAError, PromptRequired, ScopeViolation, ToolUnavailable
 from gva.interfaces.api.auth import ApiError
@@ -438,7 +438,7 @@ class RunManager:
         except asyncio.CancelledError:
             self._mark_cancelled(record)
             raise
-        except Exception as exc:
+        except RUN_FAILURES as exc:
             record.state = "failed"
             record.error = ErrorMapper.body(exc, secrets_)
             status, _ = ErrorMapper.classify(exc)

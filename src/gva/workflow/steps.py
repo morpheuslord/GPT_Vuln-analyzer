@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, SecretStr, ValidationError
 
-from gva.core.run import EventBus
+from gva.core.run import RUN_FAILURES, EventBus
 from gva.errors import ConfigError, PromptRequired, ScopeViolation, ToolUnavailable
 from gva.scope import SafetyTier
 
@@ -155,18 +155,18 @@ class TargetChecker:
             self._file_root.check(tool.spec.name, model)
         if tool.spec.tier is SafetyTier.PASSIVE:
             return
-        field = self.primary_field(type(model))
-        if field is None:
+        primary = self.primary_field(type(model))
+        if primary is None:
             raise ScopeViolation(
                 f"tool {tool.spec.name!r} marks no primary target field, "
                 "so its target cannot be checked against the scope"
             )
-        value = getattr(model, field)
+        value = getattr(model, primary)
         targets = list(value) if isinstance(value, list | tuple | set | frozenset) else [value]
         if not targets:
-            raise ScopeViolation(f"tool {tool.spec.name!r} was given no target in {field!r}")
+            raise ScopeViolation(f"tool {tool.spec.name!r} was given no target in {primary!r}")
         for target in targets:
-            self._check_one(tool.spec.name, field, target, count)
+            self._check_one(tool.spec.name, primary, target, count)
 
     @staticmethod
     def primary_field(model: type[BaseModel]) -> str | None:
@@ -177,9 +177,11 @@ class TargetChecker:
                 return name
         return None
 
-    def _check_one(self, tool: str, field: str, target: Any, count: bool) -> None:
+    def _check_one(self, tool: str, field_name: str, target: Any, count: bool) -> None:
         if target is None or isinstance(target, SecretStr):
-            raise ScopeViolation(f"tool {tool!r} needs a target in {field!r} that can be checked against the scope")
+            raise ScopeViolation(
+                f"tool {tool!r} needs a target in {field_name!r} that can be checked against the scope"
+            )
         text = str(target).strip()
         match = _HOST_PORT.fullmatch(text) if "://" not in text else None
         weight = 1
@@ -329,7 +331,7 @@ class StepExecutor:
             self.targets.check(tool, model)
             result.raw, result.report = await self._collect_with_retries(step, tool, model, ctx, result)
             self._stage_cursor(step, uri, result.report)
-        except Exception as exc:  # a tool may fail in any way; the step decides what that means
+        except RUN_FAILURES as exc:  # a tool may fail in any way; the step decides what that means
             result.error = exc
         return result
 
@@ -395,7 +397,7 @@ class StepExecutor:
             except TimeoutError as exc:
                 last = TimeoutError(f"step {step.id!r} timed out after {step.timeout}s")
                 last.__cause__ = exc
-            except Exception as exc:
+            except RUN_FAILURES as exc:
                 last = exc
         # The loop runs at least once, so ``last`` is always set here; the check keeps that explicit.
         if last is None:

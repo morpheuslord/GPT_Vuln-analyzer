@@ -217,7 +217,7 @@ class Workflow(BaseModel):
                 for err in exc.errors(include_input=False, include_url=False)
             )
             raise ConfigError(f"invalid workflow: {problems}") from None
-        workflow._check_paths_stay_inside()
+        workflow.check_paths_stay_inside()
         if base_dir is not None:
             if isinstance(workflow.scope, Path):
                 workflow.scope = base_dir / workflow.scope
@@ -246,7 +246,7 @@ class Workflow(BaseModel):
             elif isinstance(value, list | tuple | set):
                 stack.extend((item, depth + 1) for item in value)
 
-    def _check_paths_stay_inside(self) -> None:
+    def check_paths_stay_inside(self) -> None:
         """Refuse absolute paths and ``..`` in paths read from YAML.
 
         A workflow posted to the API must not make the server read a file elsewhere (its error

@@ -30,9 +30,17 @@ from typer.core import TyperGroup
 from gva import __version__
 from gva.core.findings import FindingSet, Ledger, ReconciliationState, Severity
 from gva.core.results import Diff, RunResult
-from gva.core.run import EventBus, Runner
+from gva.core.run import RUN_FAILURES, EventBus, Runner
 from gva.core.tool import ToolSpec, registry
-from gva.errors import ConfigError, ExitCode, GVAError, PromptRequired, ScopeViolation, ToolUnavailable
+from gva.errors import (
+    RECOVERABLE_ERRORS,
+    ConfigError,
+    ExitCode,
+    GVAError,
+    PromptRequired,
+    ScopeViolation,
+    ToolUnavailable,
+)
 from gva.interfaces.cli import serve
 from gva.interfaces.cli.console import Console
 from gva.interfaces.cli.coverage import CoverageOption, CoveragePrinter
@@ -70,17 +78,19 @@ class GVAGroup(TyperGroup):
     def invoke(self, ctx: Any) -> Any:
         try:
             return super().invoke(ctx)
-        except self.CONTROL_FLOW:
-            raise
-        except GVAError as exc:
-            Console().error(str(exc))
-            if isinstance(exc, ToolUnavailable) and exc.install_hint:
-                Console().error(exc.install_hint)
-            code = ExitCode.USAGE if isinstance(exc, self.USAGE_ERRORS) else ExitCode.RUNTIME
-            ctx.exit(int(code))
-        except Exception as exc:  # anything unexpected is a runtime failure, never exit 1 (findings)
-            Console().error(f"unexpected {exc.__class__.__name__}: {exc}")
-            ctx.exit(int(ExitCode.RUNTIME))
+        except RUN_FAILURES as exc:  # anything unexpected is a runtime failure, never exit 1 (findings)
+            if isinstance(exc, self.CONTROL_FLOW):
+                raise
+            if isinstance(exc, GVAError):
+                Console().error(str(exc))
+                if isinstance(exc, ToolUnavailable) and exc.install_hint:
+                    Console().error(exc.install_hint)
+                code = ExitCode.USAGE if isinstance(exc, self.USAGE_ERRORS) else ExitCode.RUNTIME
+            else:
+                Console().error(f"unexpected {exc.__class__.__name__}: {exc}")
+                code = ExitCode.RUNTIME
+        ctx.exit(int(code))
+        return None
 
 
 app = typer.Typer(
@@ -394,7 +404,7 @@ def main() -> None:
     for entry in entry_points(group="gva.cli"):
         try:
             plugin = entry.load()
-        except Exception as exc:  # a broken plugin must not take the whole CLI down
+        except RECOVERABLE_ERRORS as exc:  # a broken plugin must not take the whole CLI down
             log.warning("CLI sub-command %r failed to load: %s", entry.name, exc)
             continue
         if isinstance(plugin, typer.Typer):
@@ -418,6 +428,7 @@ def root(
     ] = False,
 ) -> None:
     """Hybrid deterministic and LLM security triage."""
+    del version  # Typer fills the option; its eager callback has already acted on it
 
 
 @app.command("tools")

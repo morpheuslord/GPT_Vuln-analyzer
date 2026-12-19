@@ -46,3 +46,19 @@ class IntelUnavailable(GVAError):
 
 class PromptRequired(GVAError):
     """Input is needed from the user but stdin is not a TTY, so we cannot ask."""
+
+
+# What a crash barrier around third-party or user-supplied code may catch: our own errors plus
+# the usual failures of plugins, callbacks and I/O. Programming slips such as KeyboardInterrupt
+# or SystemExit are deliberately left out.
+RECOVERABLE_ERRORS: tuple[type[Exception], ...] = (
+    GVAError,
+    ImportError,
+    OSError,
+    LookupError,
+    ArithmeticError,
+    ValueError,
+    TypeError,
+    AttributeError,
+    RuntimeError,
+)

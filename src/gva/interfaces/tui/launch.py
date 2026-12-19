@@ -10,6 +10,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Checkbox, Input, OptionList, Static
 from textual.widgets.option_list import Option
 
+from gva.errors import RECOVERABLE_ERRORS
 from gva.interfaces.tui.backend import TuiBackend
 from gva.interfaces.tui.models import MFA_FIELD, FieldInfo, LaunchRequest, ToolInfo, WorkflowInfo
 from gva.interfaces.tui.safe import Safe
@@ -51,7 +52,7 @@ class LaunchView(Horizontal):
         picker.clear_options()
         try:
             self.entries = [*self._backend.tools(), *self._backend.workflows()]
-        except Exception as exc:  # a broken registry must not take the whole UI down
+        except RECOVERABLE_ERRORS as exc:  # a broken registry must not take the whole UI down
             self.entries = []
             self.current = None
             self._describe(Safe.text(f"Could not list tools and workflows: {exc}", style=palette.accent))

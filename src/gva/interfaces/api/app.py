@@ -18,7 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from gva import __version__
 from gva.core.run import EventBus
-from gva.errors import ConfigError, GVAError
+from gva.errors import RECOVERABLE_ERRORS, ConfigError, GVAError
 from gva.interfaces.api.auth import ApiError, BindPolicy, TokenAuth
 from gva.interfaces.api.routes import PING_SECONDS, ApiRoutes
 from gva.interfaces.api.runs import ErrorMapper, GuardFactory, RunManager
@@ -45,7 +45,7 @@ SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
 }
 
-Scope_ = MutableMapping[str, Any]
+AsgiScope = MutableMapping[str, Any]
 Receive = Callable[[], Awaitable[MutableMapping[str, Any]]]
 Send = Callable[[MutableMapping[str, Any]], Awaitable[None]]
 
@@ -72,7 +72,7 @@ class RequestGuard:
         self.max_body = max_body
         self.require_json = require_json
 
-    async def __call__(self, scope: Scope_, receive: Receive, send: Send) -> None:
+    async def __call__(self, scope: AsgiScope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
@@ -124,7 +124,7 @@ class RequestGuard:
         return media_type == b"application/json"
 
     @staticmethod
-    async def _reject(scope: Scope_, receive: Receive, send: Send, status: int, code: str, detail: str) -> None:
+    async def _reject(scope: AsgiScope, receive: Receive, send: Send, status: int, code: str, detail: str) -> None:
         body = ErrorBody(code=code, detail=detail)
         await JSONResponse(body.model_dump(), status_code=status, headers=SECURITY_HEADERS)(scope, receive, send)
 
@@ -199,7 +199,7 @@ class ApiApp:
         tools = self.manager.registry.status()
         try:
             usable = self._providers_usable()
-        except Exception:  # a broken provider layer makes the server degraded, not unhealthy
+        except RECOVERABLE_ERRORS:  # a broken provider layer makes the server degraded, not unhealthy
             log.warning("could not list usable LLM providers", exc_info=True)
             usable = []
         problems = [f"tool {n}: {why}" for n, why in tools.items() if why != "ok"]
@@ -303,7 +303,7 @@ class ApiApp:
             return reply(exc.status_code, code, str(exc.detail))
 
         @app.exception_handler(Exception)
-        async def crash(_: Request, exc: Exception) -> JSONResponse:
+        async def crash(_: Request, _exc: Exception) -> JSONResponse:
             return reply(500, "internal_error", "internal error")
 
 

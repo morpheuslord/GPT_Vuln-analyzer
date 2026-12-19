@@ -36,6 +36,7 @@ from rich.console import Console as RichConsole
 from rich.progress import BarColumn, Progress, ProgressColumn, SpinnerColumn, TaskID, TextColumn, TimeElapsedColumn
 from rich.text import Text
 
+from gva.errors import RECOVERABLE_ERRORS
 from gva.llm.quarantine import Normaliser
 from gva.settings import ProgressMode
 
@@ -400,5 +401,5 @@ class _ConsoleLogHandler(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         try:
             self.printer.line(f"{record.levelname.lower()} {record.name}: {record.getMessage()}", "dim")
-        except Exception:  # a log line must never break the run
+        except RECOVERABLE_ERRORS:  # a log line must never break the run
             self.handleError(record)

@@ -201,6 +201,7 @@ class LegacyEnvSource(PydanticBaseSettingsSource):
 
     def get_field_value(self, field: Any, field_name: str) -> tuple[Any, str, bool]:
         # Not used: __call__ builds the whole nested dict in one go.
+        del field  # required by pydantic-settings' signature
         return None, field_name, False
 
     def _values(self) -> Mapping[str, str | None]:
@@ -286,6 +287,7 @@ class Settings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
+        del file_secret_settings  # required by pydantic-settings' signature; GVA reads no secrets directory
         return (
             init_settings,
             env_settings,

@@ -7,15 +7,17 @@ never costs the rest of the file. Lines are capped at 64 KiB and JSON nesting at
 
 from __future__ import annotations
 
+import importlib
 import json
 import re
+import struct
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, Literal
-from xml.etree.ElementTree import ParseError
 
 from defusedxml import DefusedXmlException
+from defusedxml.ElementTree import ParseError
 from defusedxml.ElementTree import fromstring as parse_xml
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
@@ -73,8 +75,9 @@ class RecordParser(ABC):
     errors: int = 0
     error_notes: list[str] = field(default_factory=list)
     broken_at: int | None = None
+    # Longest line a parser accepts; mapping lowers it for untrusted specs.
+    max_line: int = 64 * 1024
 
-    MAX_LINE: ClassVar[int] = 64 * 1024
     MAX_DEPTH: ClassVar[int] = 64
     MAX_NOTES: ClassVar[int] = 20
     NULLS: ClassVar[frozenset[str]] = frozenset({"-"})
@@ -110,8 +113,8 @@ class RecordParser(ABC):
         """
         for number, line in enumerate(self.as_text(data).split("\n"), start=1):
             line = line.removesuffix("\r")
-            if len(line) > self.MAX_LINE:
-                self.fail(f"line {number}: longer than {self.MAX_LINE} characters")
+            if len(line) > self.max_line:
+                self.fail(f"line {number}: longer than {self.max_line} characters")
                 continue
             if line.strip():
                 yield number, line
@@ -527,6 +530,25 @@ class EvtxParser(RecordParser):
     """Binary Windows ``.evtx`` files, through ``python-evtx`` when it is installed."""
 
     NS = "{http://schemas.microsoft.com/win/2004/08/events/event}"
+    # What corrupt files make python-evtx raise besides its own exceptions (added in ``_library_errors``).
+    BASE_ERRORS: ClassVar[tuple[type[Exception], ...]] = (
+        ValueError,
+        OSError,
+        LookupError,
+        ArithmeticError,
+        TypeError,
+        AttributeError,
+        struct.error,
+    )
+
+    @classmethod
+    def _library_errors(cls) -> tuple[type[Exception], ...]:
+        """The standard errors plus python-evtx's own base exception, when the library has one."""
+        try:
+            own = importlib.import_module("Evtx.BinaryParser").BinaryParserException
+        except (ImportError, AttributeError):
+            return cls.BASE_ERRORS
+        return (*cls.BASE_ERRORS, own)
 
     def parse(self, data: str | bytes) -> Iterator[ParsedRecord]:
         try:
@@ -539,28 +561,29 @@ class EvtxParser(RecordParser):
             self.fail("evtx data must be binary")
             return
         index = 0
+        errors = self._library_errors()
         try:
             header = FileHeader(data, 0)
             chunks = list(header.chunks())
-        except Exception:  # python-evtx raises its own and struct errors on corrupt files
+        except errors:  # python-evtx raises its own and struct errors on corrupt files
             self.fail("not a readable evtx file")
             return
         for chunk in chunks:
             try:
                 records = list(chunk.records())
-            except Exception:
+            except errors:
                 self.fail("corrupt evtx chunk")
                 continue
             for record in records:
                 try:
                     xml = record.xml()
-                except Exception:
+                except errors:
                     self.fail("corrupt evtx record")
                     continue
                 fields = self.fields_from_xml(xml)
                 if fields is None:
                     continue
-                yield ParsedRecord(index, fields, xml[: self.MAX_LINE])
+                yield ParsedRecord(index, fields, xml[: self.max_line])
                 index += 1
 
     def fields_from_xml(self, xml: str) -> dict[str, JsonValue] | None:

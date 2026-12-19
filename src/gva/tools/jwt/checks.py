@@ -63,7 +63,7 @@ class JwtChecker:
         self._header_references(decoded.header, header_refs)
         self._jwe_parameters(decoded.header, header_refs)
         if decoded.kind == "jws":
-            self._payload(decoded, header_refs)
+            self._payload(decoded)
         else:
             self.out.skip("claim checks: the JWE payload is encrypted")
         return self.out.build()
@@ -339,7 +339,7 @@ class JwtChecker:
 
     # -------------------------------------------------------------- payload
 
-    def _payload(self, decoded: DecodedToken, header_refs: dict[str, str | None]) -> None:
+    def _payload(self, decoded: DecodedToken) -> None:
         if not decoded.payload_is_json or decoded.payload is None:
             self.out.finding(
                 "JWT-DECODE-NONJSON",

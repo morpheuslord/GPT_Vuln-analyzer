@@ -14,6 +14,7 @@ from textual.widgets import Input, Static
 
 from gva.core.findings import Finding
 from gva.core.results import Diff
+from gva.errors import RECOVERABLE_ERRORS
 from gva.interfaces.tui.backend import TuiBackend
 from gva.interfaces.tui.models import ScopeVerdict, SnapshotAge
 from gva.interfaces.tui.safe import Safe
@@ -154,7 +155,7 @@ class ScopeView(Vertical):
         path = Path(raw).expanduser() if raw else None
         try:
             self.verdict = self._backend.scope_check(target, path)
-        except Exception as exc:
+        except RECOVERABLE_ERRORS as exc:
             self.verdict = None
             self._show(Safe.text(f"Could not check the scope: {exc}", style=palette.accent))
             return
@@ -205,7 +206,7 @@ class IntelView(VerticalScroll):
         out = Text()
         try:
             self.snapshots = self._backend.intel_status()
-        except Exception as exc:
+        except RECOVERABLE_ERRORS as exc:
             self.snapshots = []
             out.append_text(Safe.text(f"Could not read the intel store: {exc}", style=palette.accent))
             self._show(out)

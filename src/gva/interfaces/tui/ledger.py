@@ -205,7 +205,7 @@ class LedgerView(Horizontal):
         if det.remediation:
             out.append("\nFix\n", style="bold")
             out.append_text(Safe.text(det.remediation))
-        ids = [x for x in ([finding.cwe] if finding.cwe else []) + finding.cves]
+        ids = ([finding.cwe] if finding.cwe else []) + finding.cves
         if ids:
             out.append("\n")
             out.append_text(Safe.text(", ".join(ids), 300, style=palette.muted, oneline=True))

@@ -22,6 +22,7 @@ class ReplayModel(FunctionModel):
         self.drift: list[str] = []
 
     async def _replay(self, messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        del info  # required by FunctionModel's signature
         scope = CallScope.current()
         if scope is None:
             raise ReplayMiss("model call made outside a CallScope")

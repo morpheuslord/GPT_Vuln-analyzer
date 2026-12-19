@@ -55,19 +55,22 @@ class NullIntel:
     """Intel used when no snapshot exists: knows nothing, so every lookup is False or None."""
 
     def has_cve(self, cve_id: str) -> bool:
+        del cve_id  # required by the IntelLookup protocol's signature
         return False
 
     def has_cwe(self, cwe_id: str) -> bool:
+        del cwe_id  # required by the IntelLookup protocol's signature
         return False
 
     def has_attack(self, technique_id: str) -> bool:
+        del technique_id  # required by the IntelLookup protocol's signature
         return False
 
     def kev(self, cve_id: str) -> bool | None:
-        return None
+        del cve_id  # required by the IntelLookup protocol's signature; no data, so unknown (None)
 
     def epss(self, cve_id: str) -> float | None:
-        return None
+        del cve_id  # required by the IntelLookup protocol's signature; no data, so unknown (None)
 
     def snapshot_age_days(self) -> float | None:
         return None

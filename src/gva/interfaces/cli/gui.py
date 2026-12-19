@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Annotated, Protocol
 
 import typer
 
-from gva.errors import ConfigError, ToolUnavailable
+from gva.errors import RECOVERABLE_ERRORS, ConfigError, ToolUnavailable
 from gva.interfaces.web.assets import WebAssets
 
 if TYPE_CHECKING:
@@ -164,7 +164,7 @@ class GuiLauncher:
         try:
             providers = ProviderRegistry(settings)
             usable, _ = providers.usable(providers.normalize(settings.providers))
-        except Exception:  # a broken provider setup must not turn GET /health into a 500
+        except RECOVERABLE_ERRORS:  # a broken provider setup must not turn GET /health into a 500
             return []
         return usable
 

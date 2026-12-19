@@ -93,17 +93,19 @@ class _Plan:
 class RuleCompiler:
     """Compiles rules against one ``FieldCatalog``."""
 
-    MAX_EVENT_ROWS = 10_000
-    MAX_CORRELATION_ROWS = 2_000_000
+    DEFAULT_EVENT_ROWS = 10_000
+    DEFAULT_CORRELATION_ROWS = 2_000_000
     MAX_RECORDS = 20
 
     def __init__(self, catalog: FieldCatalog, max_rows: int | None = None, family_rows: int = FAMILY_ROWS) -> None:
         """``max_rows`` bounds what one rule reads or returns; ``family_rows`` bounds each family relation."""
         self.catalog = catalog
         self.family_rows = max(1, family_rows)
+        self.event_rows = self.DEFAULT_EVENT_ROWS
+        self.correlation_rows = self.DEFAULT_CORRELATION_ROWS
         if max_rows is not None:
-            self.MAX_EVENT_ROWS = min(self.MAX_EVENT_ROWS, max(1, max_rows))
-            self.MAX_CORRELATION_ROWS = min(self.MAX_CORRELATION_ROWS, max(1, max_rows))
+            self.event_rows = min(self.event_rows, max(1, max_rows))
+            self.correlation_rows = min(self.correlation_rows, max(1, max_rows))
 
     # -- public ----------------------------------------------------------------------------
 
@@ -122,8 +124,6 @@ class RuleCompiler:
         plan = _Plan(spec, entry, self.catalog, self.family_rows)
         try:
             sql = self._correlation(plan) if spec.correlation is not None else self._event(plan)
-        except RuleSkipped:
-            raise
         except (SigmaError, ValueError, TypeError, KeyError, AttributeError, RecursionError) as exc:
             raise RuleSkipped("compile", f"{type(exc).__name__}: {str(exc)[:200]}") from None
         if entry.family and "CAST(raw AS VARCHAR)" in sql:
@@ -213,7 +213,7 @@ class RuleCompiler:
             f"FROM base WHERE ({where}){self._filters(plan)} "
             # The cap takes every subject's first record before any subject's second, so one noisy
             # source cannot push a quieter one out of the result.
-            f"ORDER BY nth, time NULLS LAST, record_id LIMIT {self.MAX_EVENT_ROWS}) "
+            f"ORDER BY nth, time NULLS LAST, record_id LIMIT {self.event_rows}) "
             f"ORDER BY time NULLS LAST, record_id"
         )
 
@@ -250,7 +250,7 @@ class RuleCompiler:
             f"WITH base AS ({plan.relation}), "  # noqa: S608  # nosec B608
             f"cand AS (SELECT record_id, time, {subject} AS subj{value}{esc_columns} "
             f"FROM base WHERE time IS NOT NULL AND ({where}){self._filters(plan)}), "
-            f"hit AS (SELECT * FROM cand WHERE TRUE{extra} ORDER BY time, record_id LIMIT {self.MAX_CORRELATION_ROWS}), "  # noqa: E501
+            f"hit AS (SELECT * FROM cand WHERE TRUE{extra} ORDER BY time, record_id LIMIT {self.correlation_rows}), "
             f"win AS (SELECT *, {aggregate % over} AS n FROM hit), "
             f"peaks AS (SELECT subj, max(n) AS peak FROM win GROUP BY subj), "
             f"best AS (SELECT w.subj, w.time AS end_time, p.peak FROM win w JOIN peaks p "
@@ -301,7 +301,7 @@ class RuleCompiler:
             f"WITH base AS ({plan.relation}), "  # noqa: S608  # nosec B608
             f"pool AS (SELECT * FROM (SELECT record_id, time, {subject} AS subj{flag_columns}{esc_columns} "
             f"FROM base WHERE time IS NOT NULL{self._filters(plan)}) WHERE {any_flag} "
-            f"ORDER BY time, record_id LIMIT {self.MAX_CORRELATION_ROWS}), "
+            f"ORDER BY time, record_id LIMIT {self.correlation_rows}), "
             f"hit AS (SELECT *, row_number() OVER (PARTITION BY subj ORDER BY time, record_id) AS seq "
             f"FROM pool), "
             # Chains share records, so the distinct records are counted from one row per (subject, record).

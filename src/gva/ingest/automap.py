@@ -20,9 +20,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
 
+import httpx
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
-from gva.errors import ConfigError
+from gva.errors import ConfigError, GVAError
 from gva.ingest.fingerprints import FormatRegistry, Sample
 from gva.ingest.mapping import CompiledMapping, MappingSpec, SpecCompiler, YamlGuard, flatten, is_object_path
 from gva.ingest.ocsf import CLASSES, AttributeDictionary, AttributeEntry
@@ -353,6 +354,14 @@ class Automapper:
 
     PROMPT_RECORDS = 40
     HELD_OUT_MIN = 3
+    # What a model call can fail with (Pydantic AI's errors are RuntimeErrors, bad output is a ValueError).
+    PROVIDER_ERRORS: ClassVar[tuple[type[Exception], ...]] = (
+        GVAError,
+        RuntimeError,
+        ValueError,
+        OSError,
+        httpx.HTTPError,
+    )
 
     def __init__(
         self,
@@ -397,7 +406,7 @@ class Automapper:
                     agent = self.build_agent(provider, MappingSpec)
                     result = await agent.run(self._with_feedback(prompt, feedback))
                     spec = result.output
-                except Exception as exc:  # provider down, bad output after retries, not implemented
+                except self.PROVIDER_ERRORS as exc:  # provider down, bad output after retries, not implemented
                     problems.append(f"{provider}: {type(exc).__name__}: {str(exc)[:160]}")
                     break
                 outcome = self._judge(spec, prompt_text, held_out_text)

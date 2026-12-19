@@ -13,6 +13,7 @@ from sse_starlette import EventSourceResponse, ServerSentEvent
 from gva.core.evidence import Severity
 from gva.core.findings import Finding, Ledger, ReconciliationState
 from gva.core.results import RunResult
+from gva.errors import RECOVERABLE_ERRORS
 from gva.interfaces.api.auth import ApiError, TokenAuth
 from gva.interfaces.api.events import EventHub
 from gva.interfaces.api.runs import RUN_ID_PATTERN, RunManager
@@ -103,7 +104,7 @@ class ApiRoutes:
         for name in registry.names():
             try:
                 spec = registry.get(name).spec
-            except Exception as exc:
+            except RECOVERABLE_ERRORS as exc:
                 # A plugin tool that cannot even be built is left out of the list, not allowed to
                 # break the endpoint; the log says which one and why.
                 log.warning("tool %r left out of /tools: %s", name, exc)

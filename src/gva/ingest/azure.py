@@ -14,7 +14,7 @@ import json
 import re
 from collections.abc import AsyncGenerator, AsyncIterator
 from datetime import datetime
-from typing import Any, NoReturn
+from typing import Any, ClassVar, NoReturn
 
 from azure.core.exceptions import AzureError, ClientAuthenticationError, HttpResponseError, ResourceNotFoundError
 from azure.core.pipeline import PipelineRequest
@@ -26,7 +26,7 @@ from pydantic import SecretStr
 from gva.errors import ConfigError, GVAError
 from gva.ingest.guard import ReadOnlyGuard
 from gva.ingest.planner import KeyPlanner
-from gva.ingest.sources import SKIP_OLDER, LogSource, ObjectRef, Prompt, SourceOptions
+from gva.ingest.sources import SKIP_OLDER, LogSource, ObjectRef, SourceOptions
 
 STORAGE_SCOPE = "https://storage.azure.com/.default"
 _ACCOUNT = re.compile(r"^[a-z0-9]{3,24}$")
@@ -46,6 +46,8 @@ class ReadOnlyHttpPolicy(SansIOHTTPPolicy):  # type: ignore[type-arg]
 
 class AzureBlobSource(LogSource):
     """Lists and streams blobs under ``az://account/container/prefix``."""
+
+    READ_ERRORS: ClassVar[tuple[type[Exception], ...]] = (*LogSource.READ_ERRORS, AzureError)
 
     def __init__(
         self,
@@ -184,14 +186,16 @@ class AzureBlobSource(LogSource):
             items = self.container_client().walk_blobs(name_starts_with=prefix, delimiter="/")
             return sorted(str(item.name) for item in items if str(item.name).endswith("/"))
 
-        return await asyncio.to_thread(walk)
+        try:
+            return await asyncio.to_thread(walk)
+        except AzureError as exc:
+            self.raise_translated(exc)
 
 
 def from_uri(
     uri: str,
     options: SourceOptions,
     *,
-    prompt: Prompt | None = None,
     static_keys: tuple[SecretStr, SecretStr] | None = None,
 ) -> AzureBlobSource:
     """Build an ``AzureBlobSource`` from ``az://account/container/prefix``."""

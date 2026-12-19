@@ -368,19 +368,18 @@ class VerbConsistencyOracle(Oracle):
                     )
                 )
         if ctx.spec is not None:
-            hits.extend(self._hidden_verbs(records, ctx))
+            hits.extend(self._hidden_verbs(records, ctx, ctx.spec))
         return hits
 
-    def _hidden_verbs(self, records: list[ReplayRecord], ctx: OracleContext) -> list[OracleHit]:
-        assert ctx.spec is not None  # noqa: S101
+    def _hidden_verbs(self, records: list[ReplayRecord], ctx: OracleContext, spec: ApiSpec) -> list[OracleHit]:
         hits = []
         for rec in self.with_role(records, Role.OPTIONS):
             allow = {v.strip().upper() for v in rec.headers.get("allow", "").split(",") if v.strip()}
             try:
-                path = ctx.spec.operation(rec.request.op_id).path
+                path = spec.operation(rec.request.op_id).path
             except KeyError:
                 continue
-            documented = {o.method for o in ctx.spec.operations if o.path == path}
+            documented = {o.method for o in spec.operations if o.path == path}
             extra = sorted(allow - documented - self.DEFAULT_VERBS)
             if extra:
                 hits.append(

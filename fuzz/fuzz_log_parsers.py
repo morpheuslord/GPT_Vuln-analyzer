@@ -22,7 +22,7 @@ DELIMITERS = [",", " ", "\t", "|", ";"]
 PATTERN = r"(?P<src>\S+) (?P<status>\d+)"
 
 
-def TestOneInput(data: bytes) -> None:
+def test_one_input(data: bytes) -> None:
     fuzzed = atheris.FuzzedDataProvider(data)
     kind = fuzzed.PickValueInList(KINDS)
     try:
@@ -48,5 +48,5 @@ def TestOneInput(data: bytes) -> None:
 
 
 if __name__ == "__main__":
-    atheris.Setup(sys.argv, TestOneInput)
+    atheris.Setup(sys.argv, test_one_input)
     atheris.Fuzz()

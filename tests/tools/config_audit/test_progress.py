@@ -66,9 +66,9 @@ async def test_a_parse_failure_is_left_to_analyse(monkeypatch):
     from gva.tools.config_audit.checks import ConfigReportBuilder
 
     def broken(self, raw, *, progress=None):
-        raise RuntimeError("parser bug")
+        raise ValueError("parser bug")
 
     monkeypatch.setattr(ConfigReportBuilder, "parse", broken)
     recorder, tool, raw = await collect(FIXTURES / "iptables-basic.rules")
-    assert recorder.warnings() == ["config: checks could not run during collection (RuntimeError)"]
+    assert recorder.warnings() == ["config: checks could not run during collection (ValueError)"]
     assert tool._cache is None and raw.data["files"]

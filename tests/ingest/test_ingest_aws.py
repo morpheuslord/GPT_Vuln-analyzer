@@ -271,10 +271,14 @@ def test_explicit_role_arn_with_external_id(s3: Any, api_calls: list[Any]) -> No
     assert assume["ExternalId"] == "ext-1" and "TokenCode" not in assume
 
 
-def test_expired_sso_token_is_config_error(s3: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_expired_sso_token_is_config_error(s3: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     def expired(*args: Any, **kwargs: Any) -> Any:
         raise SSOTokenLoadError(error_msg="token expired")
 
+    # The profile has to exist in the AWS config files: the factory reads it to spot MFA roles.
+    config = tmp_path / "config"
+    config.write_text("[profile sso-dev]\nregion = us-east-1\n", encoding="utf-8")
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(config))
     monkeypatch.setattr("botocore.credentials.CredentialResolver.load_credentials", expired)
     factory = AwsSessionFactory(SourceOptions(profile="sso-dev"), ReadOnlyGuard(), None)
     monkeypatch.setattr(factory, "_base_session", lambda: boto3.Session(region_name="us-east-1"))

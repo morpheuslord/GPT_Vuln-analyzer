@@ -272,7 +272,8 @@ class BuiltinProber:
                     return
                 for der in getter()[1:-1]:
                     parsed = x509.load_der_x509_certificate(bytes(der))
-                    text = parsed.signature_algorithm_oid._name.lower()
+                    digest = parsed.signature_hash_algorithm
+                    text = digest.name.lower() if digest is not None else ""
                     if "md5" in text or "sha1" in text:
                         cert.chain_issues.append(f"an intermediate is signed with {text}")
         except ssl.SSLCertVerificationError as exc:

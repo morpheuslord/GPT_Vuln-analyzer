@@ -153,7 +153,7 @@ def test_max_rows_caps_what_a_rule_reads(tmp_path: Path) -> None:
 def test_a_noisy_scanner_cannot_hide_a_second_attacker_and_the_cap_is_logged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("gva.rules.compiler.RuleCompiler.MAX_EVENT_ROWS", 50)
+    monkeypatch.setattr("gva.rules.compiler.RuleCompiler.DEFAULT_EVENT_ROWS", 50)
     noisy = [web(i, i * 0.1, "198.51.100.200", 404, f"/a{i}") for i in range(200)]
     quiet = [web(1_000 + i, 5_000 + i, "203.0.113.45", 404, "/etc/passwd") for i in range(3)]
     began = time.monotonic()

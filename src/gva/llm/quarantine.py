@@ -361,7 +361,7 @@ class Pseudonymiser:
     def __init__(self) -> None:
         self._by_value: dict[tuple[str, str], str] = {}
         self._mapping: dict[str, str] = {}
-        self._counts: dict[str, int] = {"ip": 0, "host": 0, "email": 0, "secret": 0}
+        self._counts: dict[str, int] = dict.fromkeys(("ip", "host", "email", "secret"), 0)
 
     def pseudonymise(self, text: str) -> str:
         """Redact secrets, then replace every IPv4/IPv6 address, hostname and email with a placeholder."""

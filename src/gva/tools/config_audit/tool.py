@@ -106,7 +106,8 @@ class ConfigAuditTool(Tool[ConfigAuditInput]):
         progress = ThreadProgress(ctx.progress)
         try:
             parsed = await progress.run(lambda: self._builder.parse(raw, progress=progress))
-        except Exception as exc:  # analyse() parses again and reports the failure the usual way
+        # Crash barrier around the parsers: analyse() parses again and reports the failure the usual way.
+        except (KeyError, ValueError, TypeError, AttributeError, IndexError, RecursionError) as exc:
             await ctx.progress.warning(f"config: checks could not run during collection ({type(exc).__name__})")
             return
         self._cache = (raw, parsed)

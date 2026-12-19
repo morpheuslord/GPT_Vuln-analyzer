@@ -43,7 +43,7 @@ class EpssLoader(FeedLoader):
             except (KeyError, ValueError, AttributeError):
                 self.skipped += 1
                 continue
-            if not CVE_RE.match(cve) or not (0.0 <= score <= 1.0) or not (0.0 <= pct <= 1.0):
+            if not CVE_RE.match(cve) or not 0.0 <= score <= 1.0 or not 0.0 <= pct <= 1.0:
                 self.skipped += 1
                 continue
             rows.append((cve, score, pct, date))

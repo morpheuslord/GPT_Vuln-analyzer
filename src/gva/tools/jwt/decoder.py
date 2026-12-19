@@ -111,8 +111,6 @@ class JwtDecoder:
                 parse_float=self._finite_float,
                 parse_constant=self._reject_constant,
             )
-        except JwtDecodeError:
-            raise
         except RecursionError as exc:
             raise JwtDecodeError("too_deep") from exc
         except (UnicodeDecodeError, ValueError) as exc:

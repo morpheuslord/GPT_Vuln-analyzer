@@ -134,7 +134,7 @@ class JwtTool(Tool[JwtInput]):
     def evidence_pack(
         self, report: DeterministicReport, raw: RawObservation, quarantine: Quarantine
     ) -> tuple[EvidencePack, list[DetFinding]]:
-        return JwtEvidenceBuilder(quarantine).build(report, raw)
+        return JwtEvidenceBuilder(quarantine).build(report)
 
     def instructions(self) -> str:
         return INSTRUCTIONS

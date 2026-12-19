@@ -386,7 +386,7 @@ class AttributeDictionary:
             path = f"{prefix}{info.alias or name}"
             if path in cls.EXCLUDED:
                 continue
-            target = cls._unwrap(info.annotation)
+            target = cls.unwrap(info.annotation)
             nested = isinstance(target, type) and issubclass(target, OcsfObject)
             yield AttributeEntry(
                 path=path,
@@ -398,14 +398,14 @@ class AttributeDictionary:
                 yield from cls._walk(target, f"{path}.", uid, depth + 1)
 
     @staticmethod
-    def _unwrap(annotation: Any) -> Any:
+    def unwrap(annotation: Any) -> Any:
         """``X | None`` and ``Annotated[X, ...]`` become ``X``; lists and dicts stay as their origin (leaves)."""
         while True:
             origin = typing.get_origin(annotation)
             if origin is Annotated:
                 annotation = typing.get_args(annotation)[0]
             elif origin in (typing.Union, types.UnionType):
-                options = [a for a in typing.get_args(annotation) if a is not type(None)]
+                options = [a for a in typing.get_args(annotation) if a is not types.NoneType]
                 if len(options) != 1:
                     return annotation
                 annotation = options[0]

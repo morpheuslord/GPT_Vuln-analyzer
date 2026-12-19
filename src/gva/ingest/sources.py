@@ -23,12 +23,12 @@ from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast
 from urllib.parse import unquote, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
-from gva.errors import ConfigError, ToolUnavailable
+from gva.errors import ConfigError, GVAError, ToolUnavailable
 
 if TYPE_CHECKING:
     from gva.settings import Settings
@@ -89,6 +89,9 @@ class LogSource(ABC):
     planner never listed because they lie outside the window; both feed the run's coverage.
     """
 
+    # What a read can fail with mid-stream; cloud sources add their SDK's error types.
+    READ_ERRORS: ClassVar[tuple[type[Exception], ...]] = (GVAError, OSError, ValueError, RuntimeError)
+
     def __init__(self) -> None:
         self.warnings: list[str] = []
         self.skipped: Counter[str] = Counter()
@@ -103,15 +106,21 @@ class LogSource(ABC):
         """Who the source is reading as (``GetCallerIdentity`` ARN, service account, local user)."""
 
     @abstractmethod
-    def list(self, since: datetime | None, cursor: str | None) -> AsyncIterator[ObjectRef]:
+    async def list(self, since: datetime | None, cursor: str | None) -> AsyncIterator[ObjectRef]:
         """Yield objects modified after ``since`` and sorted after ``cursor`` (the last key read)."""
+        nothing: tuple[ObjectRef, ...] = ()
+        for ref in nothing:  # an empty async generator, the same kind of method the sources define
+            yield ref
 
     @abstractmethod
-    def open(self, ref: ObjectRef) -> AsyncGenerator[bytes, None]:
+    async def open(self, ref: ObjectRef) -> AsyncGenerator[bytes, None]:
         """Yield the object's raw bytes in chunks. Decompression and size caps happen downstream.
 
         An async generator, so the reader can close it (and its connection) when it stops early.
         """
+        nothing: tuple[bytes, ...] = ()
+        for chunk in nothing:  # an empty async generator, the same kind of method the sources define
+            yield chunk
 
     @staticmethod
     async def iterate_blocking(items: Iterable[T]) -> AsyncIterator[T]:
@@ -128,12 +137,9 @@ class LogSource(ABC):
         """
         return self.identity()
 
+    @abstractmethod
     async def list_children(self, prefix: str) -> builtins.list[str]:
-        """Child "folders" directly under ``prefix`` (each ending in ``/``), for partition planning.
-
-        The default knows no hierarchy, so the planner falls back to listing everything.
-        """
-        return []
+        """Child "folders" directly under ``prefix`` (each ending in ``/``), for partition planning."""
 
 
 class LocalFolderSource(LogSource):
@@ -301,7 +307,7 @@ def _load_cloud_module(scheme: str) -> ModuleType:
     try:
         return importlib.import_module(module_name)
     except ImportError as exc:
-        missing = (exc.name or "").split(".")[0]
+        missing = (exc.name or "").split(".", maxsplit=1)[0]
         if missing not in sdk_roots:
             raise
         raise ToolUnavailable(
@@ -342,5 +348,7 @@ def source_for(
     if scheme in _CLOUD_SCHEMES:
         module = _load_cloud_module(scheme)
         factory: Callable[..., LogSource] = module.from_uri
-        return factory(text, options, prompt=prompt, static_keys=static_keys)
+        if scheme == "s3":  # only AWS can ask for an MFA code
+            return factory(text, options, prompt=prompt, static_keys=static_keys)
+        return factory(text, options, static_keys=static_keys)
     raise ConfigError(f"unsupported source scheme {scheme!r}: use a path, file://, s3://, gs:// or az://")

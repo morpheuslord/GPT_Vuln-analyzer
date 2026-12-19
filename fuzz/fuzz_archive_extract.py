@@ -55,7 +55,7 @@ def build_archive(fuzzed: atheris.FuzzedDataProvider) -> bytes:
     return tar_gz(members, declared)
 
 
-def TestOneInput(data: bytes) -> None:
+def test_one_input(data: bytes) -> None:
     fuzzed = atheris.FuzzedDataProvider(data)
     archive = build_archive(fuzzed) if fuzzed.ConsumeBool() else fuzzed.ConsumeBytes(8192)
     shutil.rmtree(DEST, ignore_errors=True)
@@ -76,5 +76,5 @@ def TestOneInput(data: bytes) -> None:
 
 
 if __name__ == "__main__":
-    atheris.Setup(sys.argv, TestOneInput)
+    atheris.Setup(sys.argv, test_one_input)
     atheris.Fuzz()

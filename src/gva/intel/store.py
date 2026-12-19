@@ -46,6 +46,29 @@ CREATE INDEX IF NOT EXISTS idx_attack_cve ON attack_cve(cve_id);
 """
 
 # Tables every reader relies on; a file without them is not a GVA intel database.
+# Complete literal statements, so no SQL is ever built from a table name.
+CLEAR_STATEMENTS: dict[str, str] = {
+    "cve": "DELETE FROM cve",
+    "kev": "DELETE FROM kev",
+    "epss": "DELETE FROM epss",
+    "cwe": "DELETE FROM cwe",
+    "attack": "DELETE FROM attack",
+    "cve_cwe": "DELETE FROM cve_cwe",
+    "cve_cpe": "DELETE FROM cve_cpe",
+    "cve_meta": "DELETE FROM cve_meta",
+    "osv": "DELETE FROM osv",
+    "osv_affected": "DELETE FROM osv_affected",
+    "capec": "DELETE FROM capec",
+    "attack_cve": "DELETE FROM attack_cve",
+    "exploitdb": "DELETE FROM exploitdb",
+}
+DELETE_BY_CVE_STATEMENTS: dict[str, str] = {
+    "cve": "DELETE FROM cve WHERE id=?",
+    "cve_meta": "DELETE FROM cve_meta WHERE id=?",
+    "cve_cwe": "DELETE FROM cve_cwe WHERE cve_id=?",
+    "cve_cpe": "DELETE FROM cve_cpe WHERE cve_id=?",
+}
+
 REQUIRED_TABLES = frozenset(
     {
         "cve",
@@ -143,13 +166,27 @@ class IntelStore:
             raise
         self.conn.execute("COMMIT")
 
+    def clear(self, table: str) -> None:
+        """Empty one table. Only the tables the feeds own are accepted."""
+        statement = CLEAR_STATEMENTS.get(table)
+        if statement is None:
+            raise ValueError(f"unknown intel table: {table}")
+        self.conn.execute(statement)
+
+    def delete_cves(self, table: str, cve_ids: Sequence[str]) -> None:
+        """Drop every row of ``table`` that belongs to the given CVE ids."""
+        statement = DELETE_BY_CVE_STATEMENTS.get(table)
+        if statement is None:
+            raise ValueError(f"table is not keyed by CVE id: {table}")
+        self.conn.executemany(statement, [(c,) for c in cve_ids])
+
     def write(self, table: str, columns: Sequence[str], rows: Iterable[Sequence[Any]], replace_all: bool) -> int:
         """Insert rows into a table, optionally clearing it first. Call inside ``transaction``.
 
         Table and column names come from loader class constants, never from feed data.
         """
         if replace_all:
-            self.conn.execute(f"DELETE FROM {table}")  # noqa: S608
+            self.clear(table)
         marks = ",".join("?" for _ in columns)
         sql = f"INSERT OR REPLACE INTO {table}({','.join(columns)}) VALUES({marks})"
         cur = self.conn.executemany(sql, rows)

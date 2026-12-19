@@ -24,6 +24,8 @@ from collections.abc import Callable
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, TypeVar
 
+from gva.errors import RECOVERABLE_ERRORS
+
 if TYPE_CHECKING:
     from gva.core.progress import ProgressReporter
 
@@ -88,7 +90,7 @@ class ThreadProgress:
         name, args, kwargs = call
         try:
             await getattr(self.reporter, name)(*args, **kwargs)
-        except Exception:  # progress must never break the work it describes
+        except RECOVERABLE_ERRORS:  # progress must never break the work it describes
             logger.exception("Could not publish %s from a worker thread", name)
 
     def _put(self, name: str, *args: Any, **kwargs: Any) -> None:

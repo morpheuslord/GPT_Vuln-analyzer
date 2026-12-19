@@ -16,7 +16,7 @@ class GeoCoverage:
 
     def build(self, data: dict[str, Any], verdicts: dict[str, dict[str, Any]]) -> Coverage:
         entries: list[dict[str, Any]] = data.get("entries", [])
-        looked_up = [e for e in entries if e["readings"] or e["errors"] or not (SPECIAL & set(e["flags"]))]
+        looked_up = [e for e in entries if e["readings"] or e["errors"] or not SPECIAL & set(e["flags"])]
         special = len(entries) - len(looked_up)
         sources = data.get("providers") or sorted({r["source"] for e in entries for r in e["readings"]})
         readings = sum(len(e["readings"]) for e in entries)

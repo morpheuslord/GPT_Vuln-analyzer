@@ -19,11 +19,11 @@ class RateStat(BaseModel):
 def rate_stat(values: Sequence[float]) -> RateStat | None:
     if not values:
         return None
-    mean = statistics.fmean(values)
+    average = statistics.fmean(values)
     if len(values) < 2:
-        return RateStat(mean=mean, low=None, high=None, n=len(values))
+        return RateStat(mean=average, low=None, high=None, n=len(values))
     half = 1.96 * statistics.stdev(values) / math.sqrt(len(values))
-    return RateStat(mean=mean, low=mean - half, high=mean + half, n=len(values))
+    return RateStat(mean=average, low=average - half, high=average + half, n=len(values))
 
 
 def ratio(numerator: float, denominator: float) -> float | None:

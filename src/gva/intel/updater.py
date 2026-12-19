@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -147,7 +148,7 @@ class IntelUpdater:
                 except IntelUnavailable as exc:
                     results[name] = SourceResult(ok=False, error=str(exc))
                     await progress.warning(f"{name}: failed ({exc})", source=name)
-                except Exception as exc:
+                except (httpx.HTTPError, sqlite3.Error, OSError, ValueError) as exc:
                     results[name] = SourceResult(ok=False, error=f"{name}: unexpected {type(exc).__name__}")
                     await progress.warning(f"{name}: failed (unexpected {type(exc).__name__})", source=name)
                 await move_to(overall, position, item=name)

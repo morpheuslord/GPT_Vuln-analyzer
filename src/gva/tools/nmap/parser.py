@@ -5,14 +5,17 @@ from __future__ import annotations
 import ipaddress
 import re
 from collections.abc import Iterable
-from xml.etree.ElementTree import Element, ParseError
+from typing import TYPE_CHECKING
 
 # defusedxml ships no type hints and the project does not pull in a stubs package for it.
 from defusedxml import DefusedXmlException
-from defusedxml.ElementTree import fromstring
+from defusedxml.ElementTree import ParseError, fromstring
 
 from gva.errors import GVAError
 from gva.tools.nmap.models import HostResult, ScanInfo, ScanResult, ScriptResult, ServiceFinding
+
+if TYPE_CHECKING:
+    from gva.xmlnode import XmlNode
 
 FIELD_CAP = 2048
 BANNER_CAP = 64 * 1024
@@ -149,7 +152,7 @@ class NmapXmlParser:
             return None
         return number if number is not None and 0 <= number <= limit else None
 
-    def _scan_info(self, root: Element) -> list[ScanInfo]:
+    def _scan_info(self, root: XmlNode) -> list[ScanInfo]:
         """What each ``<scaninfo>`` says was scanned. Unknown types or protocols are left out."""
         found: list[ScanInfo] = []
         for el in root.findall("scaninfo"):
@@ -164,7 +167,7 @@ class NmapXmlParser:
                 )
         return found
 
-    def _extra_ports(self, el: Element) -> dict[str, int]:
+    def _extra_ports(self, el: XmlNode) -> dict[str, int]:
         """Counts of the ports nmap folded into ``<extraports>``, per state."""
         states: dict[str, int] = {}
         for extra in el.findall("ports/extraports"):
@@ -182,7 +185,7 @@ class NmapXmlParser:
         return value
 
     @staticmethod
-    def _address(el: Element, warnings: list[str]) -> str | None:
+    def _address(el: XmlNode, warnings: list[str]) -> str | None:
         """The host's IP address in canonical form, or None when it has no valid one."""
         raw = next((a.get("addr") for a in el.findall("address") if a.get("addrtype") in ("ipv4", "ipv6")), None)
         try:
@@ -191,7 +194,7 @@ class NmapXmlParser:
             warnings.append("skipped a host with no valid IP address")
             return None
 
-    def _host(self, el: Element, warnings: list[str]) -> HostResult | None:
+    def _host(self, el: XmlNode, warnings: list[str]) -> HostResult | None:
         address = self._address(el, warnings)
         if address is None:
             return None
@@ -211,7 +214,7 @@ class NmapXmlParser:
                 self._add_service(host, service, warnings)
         return host
 
-    def _scripts(self, el: Element, label: str, warnings: list[str]) -> list[ScriptResult]:
+    def _scripts(self, el: XmlNode, label: str, warnings: list[str]) -> list[ScriptResult]:
         """Script results for one port, one per script id (the first wins)."""
         scripts: dict[str, ScriptResult] = {}
         for s in el.findall("script"):
@@ -226,7 +229,7 @@ class NmapXmlParser:
             scripts[sid] = ScriptResult(script_id=sid, output=output)
         return list(scripts.values())
 
-    def _service(self, address: str, el: Element, warnings: list[str]) -> ServiceFinding | None:
+    def _service(self, address: str, el: XmlNode, warnings: list[str]) -> ServiceFinding | None:
         try:
             port = int(el.get("portid", ""))
         except ValueError:

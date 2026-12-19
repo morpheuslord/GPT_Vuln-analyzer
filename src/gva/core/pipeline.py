@@ -21,12 +21,13 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast
 
+import httpx
 from pydantic import BaseModel, SecretStr
 from pydantic_ai import ModelRetry
 
 from gva.core.evidence import EvidencePack
 from gva.core.findings import BlindAnalysis, Reconciliation, Stance, VerificationStatus
-from gva.errors import GVAError
+from gva.errors import RECOVERABLE_ERRORS, GVAError
 from gva.llm.agents import ReconcileDeps
 from gva.llm.aggregate import Aggregator, ProviderOutcome
 from gva.llm.quarantine import Normaliser, Pseudonymiser, Quarantine
@@ -49,6 +50,11 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 M = TypeVar("M", bound=BaseModel)
+
+# Everything a model call can end in: our own errors, HTTP and socket failures (timeouts
+# included), answers that fail validation, the SDK's run errors (a RuntimeError) and the
+# ordinary bugs of third-party provider code. One provider failing must not sink the others.
+PROVIDER_FAILURES: tuple[type[Exception], ...] = (*RECOVERABLE_ERRORS, httpx.HTTPError)
 
 
 @dataclass(frozen=True)
@@ -359,7 +365,7 @@ class HybridPipeline:
         for raw, report in observations:
             try:
                 pack, flagged = tool.evidence_pack(report, raw, quarantine)
-            except Exception as exc:  # a tool bug here must not cost the user the deterministic findings
+            except RECOVERABLE_ERRORS as exc:  # a tool bug here must not cost the user the deterministic findings
                 log.warning("evidence pack for %s in %s failed", report.subject, tool.spec.name, exc_info=True)
                 broken.append(f"{report.subject[:80]}: evidence pack failed ({type(exc).__name__}), not sent to models")
                 evidence.append(_Evidence(raw, report, None))
@@ -408,7 +414,7 @@ class HybridPipeline:
         for provider, reconciled in (await self._settle(replies, outcomes, ctx)).items():
             try:
                 outcomes[provider] = self._outcome(provider, batches, blinds[provider], reconciled)
-            except Exception as exc:  # an answer that cannot be mapped back is that provider's failure
+            except (GVAError, LookupError, ValueError, TypeError) as exc:  # an answer that cannot be mapped back
                 await self._fail(provider, exc, outcomes, ctx)
                 continue
             await self._publish(ctx, "provider_done", f"{provider} answered", provider=provider, ok=True)
@@ -520,7 +526,7 @@ class HybridPipeline:
         async def guarded(provider: str) -> list[M] | Exception:
             try:
                 return await ask(provider)
-            except Exception as exc:  # any provider failure: HTTP error, timeout, retries exhausted
+            except PROVIDER_FAILURES as exc:  # HTTP error, timeout, retries exhausted, unusable output
                 return exc
 
         async with asyncio.TaskGroup() as group:
@@ -608,7 +614,7 @@ class HybridPipeline:
         for item in subject.items:
             try:
                 status = tool.recheck(claim, item.report, item.raw)
-            except Exception:  # a broken re-check means "cannot check", never a failed run
+            except RECOVERABLE_ERRORS:  # a broken re-check means "cannot check", never a failed run
                 log.warning("recheck in %s failed", tool.spec.name, exc_info=True)
                 status = None
             if status is not None:

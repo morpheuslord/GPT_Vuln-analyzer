@@ -15,7 +15,7 @@ REGISTRY = LoaderRegistry()
 FORMATS = list(RuleFormat)
 
 
-def TestOneInput(data: bytes) -> None:
+def test_one_input(data: bytes) -> None:
     fuzzed = atheris.FuzzedDataProvider(data)
     fmt = fuzzed.PickValueInList(FORMATS)
     text = fuzzed.ConsumeUnicodeNoSurrogates(8192)
@@ -26,5 +26,5 @@ def TestOneInput(data: bytes) -> None:
 
 
 if __name__ == "__main__":
-    atheris.Setup(sys.argv, TestOneInput)
+    atheris.Setup(sys.argv, test_one_input)
     atheris.Fuzz()

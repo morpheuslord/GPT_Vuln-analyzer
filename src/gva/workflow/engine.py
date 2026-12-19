@@ -29,7 +29,7 @@ from pydantic import SecretStr
 
 from gva.core.findings import Finding, FindingSet, Ledger
 from gva.core.results import RunResult
-from gva.core.run import EventBus, RunContext, RunEvent
+from gva.core.run import RUN_FAILURES, EventBus, RunContext, RunEvent
 from gva.core.tool import FileRoot, ToolRegistry
 from gva.core.tool import registry as default_registry
 from gva.errors import ConfigError, ExitCode, PromptRequired, ScopeViolation, ToolUnavailable
@@ -427,7 +427,7 @@ class WorkflowEngine:
         }
         try:
             result = await executor.execute(step, context, self._upstream_findings(step, prep, ledgers))
-        except Exception as exc:
+        except RUN_FAILURES as exc:
             failed = StepResult(step.id, "ok" if step.continue_on_error else "failed")
             return failed, None, exc
         if result.status == "skipped":
@@ -437,7 +437,7 @@ class WorkflowEngine:
             try:
                 # The LLM stages' events carry this step's ID, like the tool's own.
                 ledger = await stage.run(step, result.tool, result.observations, step_context(ctx, step.id))
-            except Exception as exc:
+            except RUN_FAILURES as exc:
                 # The deterministic findings of this step are lost, so this is never tolerated.
                 return StepResult(step.id, "failed", output=result.output, items=result.items), None, exc
         return result, ledger, None

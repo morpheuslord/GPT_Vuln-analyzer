@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from gva.errors import ConfigError, ToolUnavailable
+from gva.errors import RECOVERABLE_ERRORS, ConfigError, ToolUnavailable
 from gva.scope import SafetyTier
 
 if TYPE_CHECKING:
@@ -101,11 +101,12 @@ class Tool(ABC, Generic[InputT]):
 
     def llm_tools(self, report: DeterministicReport, raw: RawObservation) -> list[AgentTool[Any]]:
         """Read-only lookups the agent may call (for example ``get_stream(id)``). Default: none."""
+        del report, raw  # the default offers nothing; tools that do offer lookups read both
         return []
 
     def recheck(self, claim: Claim, report: DeterministicReport, raw: RawObservation) -> VerificationStatus | None:
         """Check an LLM-added claim deterministically. ``None`` means this tool cannot check it."""
-        return None
+        del claim, report, raw  # the default cannot check anything (None); tools that can use all three
 
     def parse_inputs(self, inputs: dict[str, Any] | BaseModel) -> InputT:
         """Validate raw inputs against ``spec.input_model``; a bad dict raises ``ConfigError``."""
@@ -240,7 +241,7 @@ class ToolRegistry:
                     continue  # this same entry point was registered by an earlier call
                 self.register(cls)
                 self._entries[entry.name] = cls
-            except Exception as err:  # a broken plugin must never take the whole CLI down
+            except RECOVERABLE_ERRORS as err:  # a broken plugin must never take the whole CLI down
                 # NotImplementedError is how unfinished tools announce themselves.
                 self._broken[entry.name] = f"{type(err).__name__}: {err}"
 
@@ -282,7 +283,7 @@ class ToolRegistry:
                 report[name] = "ok"
             except ToolUnavailable as err:
                 report[name] = str(err)
-            except Exception as err:  # a tool whose constructor blows up must not break the listing
+            except RECOVERABLE_ERRORS as err:  # a tool whose constructor blows up must not break the listing
                 report[name] = f"{type(err).__name__}: {err}"
         return dict(sorted(report.items()))
 

@@ -138,7 +138,7 @@ class RunState:
         self.cells[(row, stage)] = status
 
     @staticmethod
-    def _int(value: Any) -> int | None:
+    def as_int(value: Any) -> int | None:
         if isinstance(value, bool) or not isinstance(value, int | float):
             return None
         return max(int(value), 0)
@@ -155,8 +155,8 @@ class RunState:
                 return
             task = TaskProgress(key=key, task=name, who=who)
             self.tasks[key] = task
-        task.current = self._int(data.get("current")) or 0
-        task.total = self._int(data.get("total"))
+        task.current = self.as_int(data.get("current")) or 0
+        task.total = self.as_int(data.get("total"))
         task.unit = str(data.get("unit") or "")
         item = data.get("item")
         task.item = str(item) if item else None
@@ -182,7 +182,7 @@ class RunState:
         if failed:
             self._note(event, kind="error")
 
-    def _finding(self, event: RunEvent) -> None:
+    def _finding(self, _event: RunEvent) -> None:
         self.findings += 1
 
     def _error(self, event: RunEvent) -> None:

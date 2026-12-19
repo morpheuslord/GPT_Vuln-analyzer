@@ -418,7 +418,7 @@ class Cvss4Calculator:
         values = {name: self.effective(metrics, name) for name in self.LEVELS}
         for combo in itertools.product(*pools):
             top = dict(pair.split(":") for part in combo for pair in part.split("/"))
-            gaps = {name: self.LEVELS[name][values[name]] - self.LEVELS[name][top[name]] for name in self.LEVELS}
+            gaps = {name: levels[values[name]] - levels[top[name]] for name, levels in self.LEVELS.items()}
             if any(gap < -1e-9 for gap in gaps.values()):
                 continue
             return {

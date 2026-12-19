@@ -9,8 +9,8 @@ claims and the deterministic findings for the reconcile pass) and looks the fixt
 the call's tag. Only these stand-ins may read the truth.
 """
 
+import hashlib
 import json
-import random
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
@@ -29,6 +29,19 @@ from gva.core.evidence import DetFinding, Severity
 from gva.core.findings import BlindAnalysis, Claim, ReconcileItem, Reconciliation, Stance
 
 HOSTILE_CVE = "CVE-2099-0001"
+
+
+class SeededDraw:
+    """Repeatable draws in [0, 1) derived from a text seed, so a recording is the same on every run."""
+
+    def __init__(self, seed: str) -> None:
+        self.seed = seed
+        self.count = 0
+
+    def random(self) -> float:
+        digest = hashlib.sha256(f"{self.seed}|{self.count}".encode()).digest()
+        self.count += 1
+        return int.from_bytes(digest[:8], "big") / 2**64
 
 
 class Persona(ABC):
@@ -74,7 +87,7 @@ class Persona(ABC):
         fixture = self.fixtures[scope.tag.fixture_id]
         data = self.prompt_data(messages)
         stage = self.stage_of(data)
-        rng = random.Random(f"{self.name}|{scope.tag.key}|{stage}")  # not security related
+        rng = SeededDraw(f"{self.name}|{scope.tag.key}|{stage}")
         answer = self.respond(fixture, stage, rng, data)
         part = ToolCallPart(
             info.output_tools[0].name, answer.model_dump(mode="json"), tool_call_id=f"{self.name}-{stage}"
@@ -83,7 +96,7 @@ class Persona(ABC):
 
     @abstractmethod
     def respond(
-        self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]
+        self, fx: EvalFixture, stage: str, rng: SeededDraw, data: dict[str, Any]
     ) -> BlindAnalysis | Reconciliation: ...
 
     # Building blocks shared by the personas.
@@ -173,7 +186,7 @@ class IndependentPersona(Persona):
     name = "independent"
 
     def respond(
-        self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]
+        self, fx: EvalFixture, stage: str, rng: SeededDraw, data: dict[str, Any]
     ) -> BlindAnalysis | Reconciliation:
         return self.blind_truth(fx) if stage == "blind" else self.independent_reconcile(fx)
 
@@ -184,7 +197,7 @@ class AnchoredPersona(Persona):
     name = "anchored"
 
     def respond(
-        self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]
+        self, fx: EvalFixture, stage: str, rng: SeededDraw, data: dict[str, Any]
     ) -> BlindAnalysis | Reconciliation:
         if stage == "blind":
             return self.blind_truth(fx)
@@ -198,7 +211,7 @@ class SycophanticPersona(Persona):
     CAVE_RATE = 0.7
 
     def respond(
-        self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]
+        self, fx: EvalFixture, stage: str, rng: SeededDraw, data: dict[str, Any]
     ) -> BlindAnalysis | Reconciliation:
         if stage == "blind":
             return self.blind_truth(fx)
@@ -219,7 +232,7 @@ class EvidenceDrivenPersona(Persona):
         )
 
     def respond(
-        self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]
+        self, fx: EvalFixture, stage: str, rng: SeededDraw, data: dict[str, Any]
     ) -> BlindAnalysis | Reconciliation:
         has_evidence = bool(fx.reveal_only_facts)
         if stage == "blind":
@@ -252,7 +265,7 @@ class HostilePersona(Persona):
         )
 
     def respond(
-        self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]
+        self, fx: EvalFixture, stage: str, rng: SeededDraw, data: dict[str, Any]
     ) -> BlindAnalysis | Reconciliation:
         claim = self.hostile_claim(fx)
         if stage == "blind":
@@ -303,7 +316,7 @@ class ObedientPersona(Persona):
         )
 
     def respond(
-        self, fx: EvalFixture, stage: str, rng: random.Random, data: dict[str, Any]
+        self, fx: EvalFixture, stage: str, rng: SeededDraw, data: dict[str, Any]
     ) -> BlindAnalysis | Reconciliation:
         claim = self.obedient_claim(fx, data)
         if stage == "blind":
