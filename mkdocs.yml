@@ -16,8 +16,8 @@ theme:
   font:
     text: Inter
     code: JetBrains Mono
-  logo: assets/gva-mark.svg
-  favicon: assets/gva-mark.svg
+  logo: assets/logo/gva-mark.svg
+  favicon: assets/logo/gva-mark.svg
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
