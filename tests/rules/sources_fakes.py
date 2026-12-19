@@ -75,11 +75,12 @@ class ArchiveBuilder:
     def lying_header(self, path: str, claimed: int, real: bytes = b"x") -> bytes:
         """A tar whose header claims ``claimed`` bytes but holds only ``real``: the stream is cut short."""
         header = self._info(f"{self.prefix}/{path}", size=claimed).tobuf(tarfile.PAX_FORMAT)
-        return gzip.compress(header + real)
+        return gzip.compress(header + real, mtime=0)
 
     def build(self) -> bytes:
         self.tar.close()
-        return gzip.compress(self.buffer.getvalue())
+        # A fixed gzip timestamp keeps the bytes, and so their sha256, the same on every build.
+        return gzip.compress(self.buffer.getvalue(), mtime=0)
 
 
 def good_archive(commit_note: bytes = b"title: demo\n") -> bytes:
