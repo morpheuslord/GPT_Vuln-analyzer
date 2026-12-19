@@ -1,0 +1,18 @@
+[metadata]
+maturity = "production"
+
+[rule]
+author = ["Elastic"]
+description = "An EQL sequence rule, which needs an event-sequence engine."
+index = ["logs-fortinet_fortigate.*"]
+language = "eql"
+name = "FortiGate Configuration File Downloaded"
+risk_score = 47
+rule_id = "b7e2a04d-4f8a-4e12-8c9a-1d5e6f7a8b9c"
+severity = "medium"
+type = "eql"
+query = '''
+sequence by source.ip with maxspan=5m
+  [any where event.action == "login"]
+  [any where event.action == "download"]
+'''

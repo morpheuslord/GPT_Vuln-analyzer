@@ -1,0 +1,56 @@
+[metadata]
+creation_date = "2020/08/19"
+integration = ["okta"]
+maturity = "production"
+updated_date = "2026/09/18"
+
+[rule]
+author = ["Elastic", "Austin Songer"]
+description = """
+Identifies when an Okta user account is locked out 3 times within a 3 hour window. An adversary may attempt a brute
+force or password spraying attack to obtain unauthorized access to user accounts.
+"""
+from = "now-180m"
+index = ["filebeat-*", "logs-okta*"]
+language = "kuery"
+license = "Elastic License v2"
+name = "Attempts to Brute Force an Okta User Account"
+references = [
+    "https://developer.okta.com/docs/reference/api/system-log/",
+    "https://developer.okta.com/docs/reference/api/event-types/",
+]
+risk_score = 47
+rule_id = "e08ccd49-0380-4b2b-8d71-8000377d6e49"
+severity = "medium"
+tags = ["Use Case: Identity and Access Audit", "Tactic: Credential Access", "Data Source: Okta"]
+type = "threshold"
+query = '''
+data_stream.dataset:okta.system and event.action:user.account.lock
+'''
+
+[[rule.threat]]
+framework = "MITRE ATT&CK"
+
+[[rule.threat.technique]]
+id = "T1110"
+name = "Brute Force"
+reference = "https://attack.mitre.org/techniques/T1110/"
+
+[[rule.threat.technique.subtechnique]]
+id = "T1110.001"
+name = "Password Guessing"
+reference = "https://attack.mitre.org/techniques/T1110/001/"
+
+[[rule.threat.technique.subtechnique]]
+id = "T1110.003"
+name = "Password Spraying"
+reference = "https://attack.mitre.org/techniques/T1110/003/"
+
+[rule.threat.tactic]
+id = "TA0006"
+name = "Credential Access"
+reference = "https://attack.mitre.org/tactics/TA0006/"
+
+[rule.threshold]
+field = ["okta.actor.alternate_id"]
+value = 3

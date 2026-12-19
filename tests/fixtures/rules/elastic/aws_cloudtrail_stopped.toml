@@ -1,0 +1,31 @@
+[metadata]
+maturity = "production"
+
+[rule]
+author = ["Elastic"]
+description = "Identifies an AWS CloudTrail trail that was stopped or deleted."
+index = ["filebeat-*", "logs-aws.cloudtrail-*"]
+language = "kuery"
+name = "AWS CloudTrail Trail Stopped or Deleted"
+risk_score = 73
+rule_id = "0f6e1d3a-5c6b-4f55-9a0e-6f1c2b3d4e5f"
+severity = "high"
+type = "query"
+false_positives = ["Planned trail changes by cloud administrators."]
+query = '''
+event.dataset:aws.cloudtrail and event.provider:cloudtrail.amazonaws.com and
+  event.action:(StopLogging or DeleteTrail) and event.outcome:success
+'''
+
+[[rule.threat]]
+framework = "MITRE ATT&CK"
+
+[[rule.threat.technique]]
+id = "T1562"
+name = "Impair Defenses"
+reference = "https://attack.mitre.org/techniques/T1562/"
+
+[rule.threat.tactic]
+id = "TA0005"
+name = "Defense Evasion"
+reference = "https://attack.mitre.org/tactics/TA0005/"
