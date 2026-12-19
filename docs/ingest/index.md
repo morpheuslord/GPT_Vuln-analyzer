@@ -25,7 +25,7 @@ gva ingest az://myaccount/insights-activity-logs/ --fail-on high
    Compression is recognised by magic bytes (gzip, bzip2, xz), each object has a decompressed
    cap, and an object that expands too far is reported as a decompression bomb
    (`GVA-ING-010`) and not parsed.
-4. **Format.** Each object is matched against 25 built-in formats by its key and its first
+4. **Format.** Each object is matched against 22 built-in formats by its key and its first
    64 KiB. An object no format matches can be automapped by an LLM (see
    [automapping](automapping.md)) or is stored as raw lines.
 5. **Mapping.** Records are parsed, secrets are masked (access keys, tokens, passwords,
