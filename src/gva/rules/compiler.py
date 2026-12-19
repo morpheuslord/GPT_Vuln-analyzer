@@ -282,7 +282,8 @@ class RuleCompiler:
             merged = "".join(f", (c.e{i} OR h.e{i}) AS e{i}" for i in range(len(escalations)))
             # ASOF takes, per chain, the nearest later record of this step in one sorted pass.
             chain.append(
-                f"c{position} AS (SELECT c.subj, c.t1, h.time AS tp, h.seq AS sp, list_append(c.ids, h.record_id) AS ids{merged} "  # noqa: S608
+                f"c{position} AS (SELECT c.subj, c.t1, h.time AS tp, h.seq AS sp, "  # noqa: S608
+                f"list_append(c.ids, h.record_id) AS ids{merged} "
                 f"FROM c{position - 1} c ASOF JOIN (SELECT * FROM hit WHERE {flags[name]}) h "
                 f"ON c.subj = h.subj AND c.sp < h.seq WHERE h.time <= c.t1 + {window})"
             )

@@ -33,7 +33,6 @@ from gva.ingest.triage import (
     ERROR_TEXT,
     NETWORK_SQL,
     WEB_SQL,
-    short_uri,
     accepted,
     auth_outcome,
     base_domain,
@@ -41,6 +40,7 @@ from gva.ingest.triage import (
     entropy,
     is_private,
     is_public,
+    short_uri,
 )
 from gva.rules.model import LogSource, RuleSkipped
 

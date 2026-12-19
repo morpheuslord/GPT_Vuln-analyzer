@@ -10,6 +10,7 @@ import shutil
 import time
 from importlib import resources
 from pathlib import Path
+from typing import ClassVar
 
 import httpx
 import pytest
@@ -17,7 +18,15 @@ import pytest
 from gva.errors import ConfigError, IntelUnavailable
 from gva.intel.store import IntelStore
 from gva.rules.audit import RulesLog
-from gva.rules.sources import ALLOWED_HOSTS, MAX_LICENSE_BYTES, ExtractLimits, InstalledSource, SourceFetcher, SourceIndex, SourceManager
+from gva.rules.sources import (
+    ALLOWED_HOSTS,
+    MAX_LICENSE_BYTES,
+    ExtractLimits,
+    InstalledSource,
+    SourceFetcher,
+    SourceIndex,
+    SourceManager,
+)
 from gva.settings import Settings
 from tests.rules.sources_fakes import (
     COMMIT_A,
@@ -641,14 +650,16 @@ class TestRemoteOnlySources:
         assert (await manager.update(["demo"])).all_ok
         assert not any("attacker" in url for url in github.urls)
 
-    async def test_a_remote_list_repeating_one_id_keeps_only_the_first(
+    async def test_a_remote_list_repeating_one_id_is_refused_whole(
         self, manager: SourceManager, github: FakeGitHub
     ) -> None:
+        # A list that names one id twice is not trusted at all: the bundled list is used instead,
+        # so the second (attacker) entry can never shadow the first.
         twice = REMOTE_LIST + REMOTE_LIST.split("version = 1")[1].replace("acme/remote-one", "attacker/remote-one")
         github.add(INDEX_URL, httpx.Response(200, text=twice))
-        index, _ = await manager.load_index()
-        found = [e for e in index.sources if e.id == "remote-one"]
-        assert len(found) == 1 and "acme" in found[0].repo
+        index, origin = await manager.load_index()
+        assert origin == "bundled"
+        assert not any("attacker" in entry.repo for entry in index.sources)
 
     async def test_a_remote_list_downloads_nothing_nobody_enabled(
         self, manager: SourceManager, github: FakeGitHub
@@ -709,7 +720,13 @@ class TestRemoteOnlySources:
 
 
 class TestLicenceFile:
-    HOSTILE = ["LICENSE-/../../../etc/passwd", "LICENSE/x", "NOTICE\\..\\x", "COPYING./a", "LICENSE_\\x"]
+    HOSTILE: ClassVar[list[str]] = [
+        "LICENSE-/../../../etc/passwd",
+        "LICENSE/x",
+        "NOTICE\\..\\x",
+        "COPYING./a",
+        "LICENSE_\\x",
+    ]
 
     @pytest.mark.parametrize("name", HOSTILE)
     def test_names_with_a_slash_are_refused(self, name: str) -> None:
