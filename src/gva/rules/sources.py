@@ -788,7 +788,8 @@ class SourceManager:
     def add_user_source(self, entry: RuleSourceEntry) -> None:
         stored = self._stored_user_sources()
         listed = (self._last_index or SourceIndex.bundled()).sources
-        if any(item.id == entry.id for item in stored) or entry.id in {item.id for item in listed}:
+        taken = {item.id for item in [*listed, *self._user_entries()]}
+        if entry.id in taken:
             raise ConfigError(f"a source called '{entry.id}' already exists")
         self._save_user_sources([*stored, entry])
         self.log.event("index", f"added your source '{entry.id}' ({entry.repo})", source=entry.id, url=entry.repo)

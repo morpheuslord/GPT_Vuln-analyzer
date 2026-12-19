@@ -218,6 +218,9 @@ def update_command(
     console = Console(no_color=no_color, quiet=quiet)
     try:
         context = build_context(quiet, no_color, verbose)
+        editor = SourceEditor(context)
+        for source_id in source or []:
+            editor.known(source_id)
         report = context.update(source, latest, offline)
     except GVAError as exc:
         raise fail(console, exc) from exc
