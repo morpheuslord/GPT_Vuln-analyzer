@@ -22,7 +22,7 @@ Status words used below:
 | CII-Best-Practices | Project 18378 on bestpractices.dev, badge in the [README](https://github.com/morpheuslord/GPT_Vuln-analyzer/blob/main/README.md). Passes once the answers are submitted. | Owner action |
 | Code-Review | Pull requests with review, enforced by branch protection. | Owner action |
 | Contributors | Contributors from more than one organisation depend on the project history, not on a file. | Not yet |
-| Dangerous-Workflow | No `pull_request_target` with untrusted checkout, no script injection from event fields. Workflows pass event data through `env`. | Met |
+| Dangerous-Workflow | No workflow uses `pull_request_target`. `ci.yml` interpolates `github.base_ref` (a branch name in this repository) into shell steps; moving it into `env` is part of the workflow clean-up. | Met, with one clean-up pending |
 | Dependency-Update-Tool | `.github/dependabot.yml` covers GitHub Actions, Python and npm (`web/`). | This build |
 | Fuzzing | Atheris harnesses in `fuzz/` run through ClusterFuzzLite (`.clusterfuzzlite/` and its workflows). Hypothesis property tests live in `tests/`. | This build |
 | License | [`LICENSE`](https://github.com/morpheuslord/GPT_Vuln-analyzer/blob/main/LICENSE), MIT. | Met |
