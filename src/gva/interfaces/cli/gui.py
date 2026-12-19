@@ -25,7 +25,7 @@ from gva.interfaces.web.assets import WebAssets
 if TYPE_CHECKING:
     from gva.settings import Settings
 
-WEB_HINT = "pip install 'gpt-vuln-analyzer[web]'"
+WEB_HINT = "pip install 'gva-analyzer[web]'"
 
 
 def _echo_err(line: str) -> None:

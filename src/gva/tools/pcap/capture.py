@@ -23,7 +23,7 @@ from gva.errors import GVAError, ToolUnavailable
 from gva.tools.pcap.aggregates import CaptureAggregates, Conversation, DnsQueryStat, FanOut, PayloadSample
 from gva.tools.pcap.inputs import PcapInput
 
-INSTALL_HINT = "pip install 'gpt-vuln-analyzer[pcap]'"
+INSTALL_HINT = "pip install 'gva-analyzer[pcap]'"
 
 
 class PcapError(GVAError):

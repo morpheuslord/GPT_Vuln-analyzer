@@ -4,7 +4,7 @@
 gva ingest gs://BUCKET/PREFIX
 ```
 
-Needs `pip install "gpt-vuln-analyzer[ingest,gcp]"`.
+Needs `pip install "gva-analyzer[ingest,gcp]"`.
 
 ## Credentials
 

@@ -3,7 +3,7 @@ requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
 
 [project]
-name = "gpt-vuln-analyzer"
+name = "GVA-Analyzer"
 dynamic = ["version"]
 description = "Nmap and multi-provider LLM integrated vulnerability scanner"
 readme = "README.md"

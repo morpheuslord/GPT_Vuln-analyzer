@@ -306,7 +306,7 @@ def _load_cloud_module(scheme: str) -> ModuleType:
             raise
         raise ToolUnavailable(
             f"{scheme}:// sources need the {extra} SDK, which is not installed",
-            install_hint=f"pip install 'gpt-vuln-analyzer[{extra}]'",
+            install_hint=f"pip install 'gva-analyzer[{extra}]'",
         ) from exc
 
 

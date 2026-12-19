@@ -5,7 +5,7 @@ gva ingest s3://BUCKET/PREFIX [--profile NAME] [--region R] [--role-arn ARN]
            [--mfa-serial ARN] [--mfa-token CODE] [--external-id ID] [--static-keys]
 ```
 
-Needs `pip install "gpt-vuln-analyzer[ingest,aws]"`.
+Needs `pip install "gva-analyzer[ingest,aws]"`.
 
 ## Credentials
 

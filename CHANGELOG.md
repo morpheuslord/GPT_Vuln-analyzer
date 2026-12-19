@@ -65,7 +65,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
-- The package is now `gpt-vuln-analyzer` with a `src/gva` layout, built with hatchling, versions from git tags.
+
+- The package is now `GVA-Analyzer` on PyPI (`pip install "gva-analyzer[all]"`) with a `src/gva` layout, built with
+  hatchling, versions from git tags. The command and the import package are both `gva`.
 - Requires Python 3.11 or newer.
 - Providers are accessed through Pydantic AI (OpenAI, Anthropic, Gemini, Ollama).
 - The deliberation agent became an aggregator: no debate rounds, k-of-n agreement, verified minority claims kept.

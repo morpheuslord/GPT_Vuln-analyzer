@@ -1,10 +1,10 @@
 # Install with pip
 
-GVA needs Python 3.11 or newer. The package is published as **`gpt-vuln-analyzer`** (the name `gva` on PyPI
+GVA needs Python 3.11 or newer. The package is published as **`gva-analyzer`** (the name `gva` on PyPI
 belongs to another project); the command it installs is `gva`.
 
 ```bash
-pip install "gpt-vuln-analyzer[all]"
+pip install "gva-analyzer[all]"
 gva --version
 ```
 
@@ -25,7 +25,7 @@ dependencies are optional.
 | `all` | Everything above | |
 
 ```bash
-pip install "gpt-vuln-analyzer[web,tui]"
+pip install "gva-analyzer[web,tui]"
 ```
 
 !!! note "Optional programs"

@@ -20,7 +20,7 @@ from gva.settings import load_settings
 class TuiLauncher:
     """Checks the terminal and the extra, then builds and runs the app."""
 
-    INSTALL_HINT = "pip install 'gpt-vuln-analyzer[tui]'"
+    INSTALL_HINT = "pip install 'gva-analyzer[tui]'"
     STARTUP_LINE = "Starting the GVA terminal UI: view 2 shows a run's stages, tasks and events live; q quits."
 
     @staticmethod

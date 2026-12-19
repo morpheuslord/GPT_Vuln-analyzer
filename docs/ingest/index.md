@@ -76,4 +76,4 @@ reads it again.
 * [Log triage](log-triage.md), [Rule engine](rules.md), [Rule sources](rule-sources.md), [Rule credits](rule-credits.md)
 
 Install the extra for the stores and Sigma, plus the cloud you need:
-`pip install "gpt-vuln-analyzer[ingest,aws]"` (or `gcp`, `azure`).
+`pip install "gva-analyzer[ingest,aws]"` (or `gcp`, `azure`).

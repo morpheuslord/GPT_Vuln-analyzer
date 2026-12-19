@@ -194,7 +194,7 @@ def test_missing_sdk_install_hint(settings: Any, monkeypatch: pytest.MonkeyPatch
     monkeypatch.delitem(sys.modules, "gva.ingest.azure", raising=False)
     with pytest.raises(ToolUnavailable) as excinfo:
         source_for("az://acct123/c-1/x", settings)
-    assert "gpt-vuln-analyzer[azure]" in (excinfo.value.install_hint or "")
+    assert "gva-analyzer[azure]" in (excinfo.value.install_hint or "")
 
 
 def test_guard_violation_is_scope_violation_type() -> None:
