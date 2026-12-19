@@ -37,11 +37,11 @@
     "n8n-workflow": ">=1.100.0"
   },
   "devDependencies": {
-    "@types/node": "^22.19.0",
-    "nock": "^14.0.0",
+    "@types/node": "^26.6.12",
+    "nock": "^15.0.7",
     "n8n-workflow": "^3.6.2",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.12",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
     "yaml": "^2.9.1"
   }
 }
