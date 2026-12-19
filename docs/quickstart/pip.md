@@ -42,8 +42,8 @@ export OPENAI_API_KEY=...      # or ANTHROPIC_API_KEY, GEMINI_API_KEY
 export GVA_LLM_MODE=blind-reveal
 ```
 
-The old 2.x names (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_MODEL`, ...) keep working.
-The v3 names use a `GVA_` prefix and a double underscore for nesting, for example `GVA_OPENAI__API_KEY` and
+The old 1.x names (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_MODEL`, ...) keep working.
+The v2 names use a `GVA_` prefix and a double underscore for nesting, for example `GVA_OPENAI__API_KEY` and
 `GVA_ANTHROPIC__MODEL`. Precedence, highest first: arguments, `GVA_*` environment, legacy environment
 names, the same two kinds of names in `.env`, then `gva.toml`.
 

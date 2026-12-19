@@ -1,7 +1,7 @@
 """Strict JWT decoding, done in code only (never by a model).
 
-Ported from the v2 ``components/jwt.py``. Differences: Base64url is strict, expired tokens
-still decode (v2 swallowed them), ``alg`` comes from the header instead of being forced to
+Ported from the 1.x ``components/jwt.py``. Differences: Base64url is strict, expired tokens
+still decode (1.x swallowed them), ``alg`` comes from the header instead of being forced to
 HS256, and hostile JSON (duplicate keys, deep nesting, huge numbers) is refused.
 
 Decoding is all this module does. It never verifies, forges or re-signs a token and never

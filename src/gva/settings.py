@@ -175,7 +175,7 @@ class RulesSettings(BaseModel):
 
 
 class LegacyEnvSource(PydanticBaseSettingsSource):
-    """Reads the names GVA 2.x used and maps them onto provider settings.
+    """Reads the names GVA 1.x used and maps them onto provider settings.
 
     By default it reads the real environment. With read_dotenv=True it reads the
     values from the .env file instead, so the two can sit at different precedence levels.

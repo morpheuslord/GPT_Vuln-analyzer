@@ -56,7 +56,7 @@ Tests use vitest and nock (no real network).
 These steps need the owner's npm account and are not run by CI.
 
 1. `cd integrations/n8n`
-2. Set the version in `package.json` (for example `3.0.0`), then `npm install` to refresh the lockfile.
+2. Set the version in `package.json` (for example `2.0.0`), then `npm install` to refresh the lockfile.
 3. `npm test && npm run build` and check `npm pack --dry-run` lists only `dist`, `workflows` and this README.
 4. `npm login`
 5. `npm publish --access public` (add `--provenance` when publishing from CI with trusted publishing).

@@ -62,8 +62,8 @@ fixtures, `respx`, `moto`, and Pydantic AI's `TestModel` or `FunctionModel`. Mar
 
 ## Commits and releases
 
-Commits are single-author. Releases are cut from tags: `v3.0.0a1` publishes to TestPyPI and an `edge` image,
-`v3.0.0` publishes to PyPI and `latest`. Add your change to `CHANGELOG.md` under **Unreleased**.
+Commits are single-author. Releases are cut from tags: `v2.0.0a1` publishes to TestPyPI and an `edge` image,
+`v2.0.0` publishes to PyPI and `latest`. Add your change to `CHANGELOG.md` under **Unreleased**.
 
 The maintainer configures PyPI and TestPyPI trusted publishers once, for the `pypi` and `testpypi` GitHub environments of the
 `release.yml` workflow.

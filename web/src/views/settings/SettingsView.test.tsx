@@ -36,6 +36,9 @@ describe("SettingsView", () => {
   });
 
   it("shows what the server can do once the token is set", async () => {
+    // A version the fixtures never use, so only a view that reads the server's answer can show it.
+    const served = "9.8.7rc6";
+    server.use(http.get("*/health", () => HttpResponse.json({ ...HEALTH, version: served })));
     window.sessionStorage.setItem("gva.token", TOKEN);
     renderRoute("/settings");
     const table = await screen.findByRole("table", { name: "Model providers" });
@@ -46,13 +49,14 @@ describe("SettingsView", () => {
       "GeminiNot usable on this server",
       "Ollama (local)Usable",
     ]);
-    expect(screen.getByText("3.0.0a2")).toBeInTheDocument();
+    expect(screen.getByText(served)).toBeInTheDocument();
+    expect(screen.queryByText(HEALTH.version)).toBeNull();
     expect(screen.getByText("Working with problems")).toBeInTheDocument();
     expect(screen.getByText(CONTRACT_GAPS.providerDetails)).toBeInTheDocument();
   });
 
   it("only says that provider details need the token before one is set", async () => {
-    server.use(http.get("*/health", () => HttpResponse.json({ status: "ok", version: "3.0.0", auth_required: true })));
+    server.use(http.get("*/health", () => HttpResponse.json({ status: "ok", version: "2.0.0", auth_required: true })));
     renderRoute("/settings");
     expect(await screen.findByText("Provider details need the token.")).toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "Model providers" })).toBeNull();

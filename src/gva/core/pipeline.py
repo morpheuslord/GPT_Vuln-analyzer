@@ -6,7 +6,7 @@ the model added; A anonymises, shuffles and clusters the providers' answers into
 O is the ``Ledger`` itself. The model may add and may flag, but never deletes or lowers a
 deterministic finding.
 
-Agents get no tools in 3.0.0 (capability denial): ``Tool.llm_tools`` is kept for later
+Agents get no tools in 2.0.0 (capability denial): ``Tool.llm_tools`` is kept for later
 releases and is not wired in here, so a model reading target data can only answer.
 
 Owned by Foundation Task 9.

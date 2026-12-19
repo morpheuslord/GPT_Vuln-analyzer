@@ -1,11 +1,12 @@
 name: Release
 
-# Tag v3.0.0a1 -> TestPyPI, :edge image, GitHub pre-release.
-# Tag v3.0.0   -> PyPI, :3.0.0 / :3.0 / :3 / :latest image, GitHub release.
+# Tag v2.0.0a1 -> TestPyPI, :edge image, GitHub pre-release.
+# Tag v2.0.0   -> PyPI, :2.0.0 / :2.0 / :2 / :latest image, GitHub release, and the v2 tag moves to it.
 
 on:
   push:
-    tags: ["v*"]
+    # Version tags only: the moving major tag (v2) this workflow sets must never start a release.
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
 
 permissions:
   contents: read
@@ -15,7 +16,7 @@ env:
 
 jobs:
   meta:
-    name: Classify tag
+    name: Classify tag and find its release notes
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
@@ -30,6 +31,35 @@ jobs:
           else
             echo "final=false" >> "$GITHUB_OUTPUT"
           fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Found before anything is published, so a tag without notes stops here instead of leaving
+      # a package on (Test)PyPI with no GitHub release. A pre-release such as 2.0.0a1 uses its own
+      # section if there is one, then the section of the version it leads to (2.0.0), then Unreleased.
+      - name: Pull this version's notes out of CHANGELOG.md
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          # Prints one "## [name]" section of the changelog, without its heading.
+          section() {
+            awk -v v="$1" '
+              $0 ~ "^## \\[" v "\\]" { on = 1; next }
+              on && /^## \[/ { exit }
+              on { print }
+            ' CHANGELOG.md
+          }
+          base="${VERSION%%[a-z]*}"
+          for name in "$VERSION" "$base" Unreleased; do
+            section "$name" > notes.md
+            if grep -q '[^[:space:]]' notes.md; then exit 0; fi
+          done
+          echo "No changelog entry found for ${VERSION}: add a '## [${base}]' section to CHANGELOG.md" >&2
+          exit 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes.md
 
   dist:
     name: Build web assets, sdist and wheel
@@ -202,23 +232,9 @@ jobs:
         with:
           name: dist
           path: artifacts
-      - name: Pull this version's notes out of CHANGELOG.md
-        env:
-          VERSION: ${{ needs.meta.outputs.version }}
-        run: |
-          awk -v v="$VERSION" '
-            $0 ~ "^## \\[" v "\\]" { on = 1; next }
-            on && /^## \[/ { exit }
-            on { print }
-          ' CHANGELOG.md > notes.md
-          if [ ! -s notes.md ]; then
-            # Pre-releases usually have no section of their own: fall back to Unreleased.
-            awk '/^## \[Unreleased\]/ { on = 1; next } on && /^## \[/ { exit } on { print }' CHANGELOG.md > notes.md
-          fi
-          if [ ! -s notes.md ]; then
-            echo "No changelog entry found for ${VERSION}" >&2
-            exit 1
-          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -231,3 +247,19 @@ jobs:
             --notes-file notes.md \
             "${flags[@]}" \
             artifacts/dist/* artifacts/THIRD_PARTY_NOTICES
+      # Workflows use the action as morpheuslord/GPT_Vuln-analyzer@v2, so each final release moves the
+      # major tag to itself. Pre-releases leave it alone. A tag set with the workflow's own token starts
+      # no new run, and the tag filter above skips v2 anyway.
+      - name: Point the major tag at this release
+        if: needs.meta.outputs.final == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          major="v${VERSION%%.*}"
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${major}" --silent 2>/dev/null; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/${major}" -f sha="$GITHUB_SHA" -F force=true --silent
+          else
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${major}" -f sha="$GITHUB_SHA" --silent
+          fi
+          echo "${major} now points at ${GITHUB_REF_NAME} (${GITHUB_SHA})"

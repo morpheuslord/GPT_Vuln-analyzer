@@ -86,7 +86,7 @@ export ANTHROPIC_API_KEY=...                # or OPENAI_API_KEY, GEMINI_API_KEY;
 gva scan http --target https://example.com --llm-mode blind-reveal
 ```
 
-Copy [`.env.example`](.env.example) to `.env` for every setting. The 2.x variable names still work.
+Copy [`.env.example`](.env.example) to `.env` for every setting. The 1.x variable names still work.
 
 ## Detection rules
 
@@ -140,9 +140,9 @@ uv run mkdocs serve
 See the [contributing guide](CONTRIBUTING.md). Report vulnerabilities as described in [SECURITY.md](SECURITY.md). What the repository does for supply-chain
 security is in the [OpenSSF practices page](https://morpheuslord.github.io/GPT_Vuln-analyzer/development/openssf/).
 
-## Upgrading from 2.x
+## Upgrading from 1.x
 
-3.0 is a rewrite. The old `gpt_vuln.py` entry point, the desktop GUI, `install.sh`, `requirements.txt` and the
+2.0.0 is a rewrite. The old `gpt_vuln.py` entry point, the desktop GUI, `install.sh`, `requirements.txt` and the
 `package/` copy are gone. Everything is now the `gva` command. Your provider keys keep working under their old
 names. See the [changelog](CHANGELOG.md).
 

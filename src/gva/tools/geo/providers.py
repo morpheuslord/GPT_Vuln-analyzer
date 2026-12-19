@@ -111,7 +111,7 @@ class GeoProvider(ABC):
     def available(cls, settings: GeoSettings | None = None) -> list[GeoProvider]:
         """Every usable provider. The keyless ones are always included; keyed ones need their key.
 
-        Keys come from ``Settings.geo`` (``GVA_GEO__*`` or the 2.x names ``GEOIP_API_KEY`` and
+        Keys come from ``Settings.geo`` (``GVA_GEO__*`` or the 1.x names ``GEOIP_API_KEY`` and
         ``IP2LOCATION_API_KEY``) and stay ``SecretStr`` until a request is sent.
         """
         geoip = settings.geoip_api_key if settings is not None else None

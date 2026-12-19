@@ -126,7 +126,7 @@ accounts?" for hashes you are responsible for.
 
 ## What changed from the old `passbeaker`
 
-The 2.x `passbeaker` helper cracked a single hash with a wordlist or by brute force. In v3:
+The 1.x `passbeaker` helper cracked a single hash with a wordlist or by brute force. In 2.0.0:
 
 - brute-force generation (every combination of a character set) is gone;
 - the complexity filter is gone (NIST advises against composition rules);

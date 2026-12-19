@@ -1,7 +1,12 @@
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
+
+// findBy and waitFor give up after 1 s by default. The first test in a file also loads the view's
+// code, and on a busy CI runner that alone can take longer, so a correct test timed out. They still
+// return as soon as the element appears; only a real failure waits the full 5 s.
+configure({ asyncUtilTimeout: 5000 });
 
 afterEach(() => {
   cleanup();
