@@ -22,6 +22,7 @@ fields:
     target: virtual:web_target
     ua: col:ua
     host: col:host
+    web_host: virtual:web_host
     method: col:method
     # dns (src, as above)
     query: col:query
@@ -34,6 +35,7 @@ fields:
     outcome: virtual:auth_outcome
     user: virtual:auth_user
     ip: virtual:auth_ip
+    actor: virtual:auth_actor
     # auth and app
     message: col:message
     # app

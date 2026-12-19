@@ -13,8 +13,10 @@ fieldmap: gva
 detection:
     failed:
         outcome: failure
+        ip|re: '.'
     signed_in:
         outcome: success
+        ip|re: '.'
     condition: failed or signed_in
 correlation:
     type: temporal

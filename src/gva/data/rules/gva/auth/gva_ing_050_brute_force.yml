@@ -13,10 +13,11 @@ fieldmap: gva
 detection:
     selection:
         outcome: failure
+        actor|re: '.'
     condition: selection
 correlation:
     type: event_count
-    group_by: [ip]
+    group_by: [actor]
     timespan_s: 300
     bands:
         medium: 10
