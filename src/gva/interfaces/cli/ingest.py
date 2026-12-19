@@ -104,6 +104,41 @@ class IngestRun(ScanRun):
             )
 
 
+def rules_text() -> str:
+    """Every detection rule, its family and its options with their defaults."""
+    import json
+
+    from gva.ingest.triage import describe_rules
+
+    lines = []
+    for rule in describe_rules():
+        lines.append(f"{rule['rule_id']:<12} {rule['family']:<8} {rule['title']}")
+        options = {k: v for k, v in rule["options"].items() if k not in ("enabled", "severity")}
+        for name, value in options.items():
+            lines.append(f"{'':<22}{name} = {json.dumps(value)}")
+    return "\n".join(lines) + "\n"
+
+
+def triage_settings(settings: Any, disabled: list[str], options: list[str], formats: list[str]) -> Any:
+    """Settings with this run's ``--disable-rule``, ``--rule-option`` and ``--format-map`` on top."""
+    from gva.ingest.triage import check_settings, parse_rule_option
+
+    if not (disabled or options or formats):
+        return settings
+    triage = settings.triage.model_copy(deep=True)
+    triage.disabled_rules = [*triage.disabled_rules, *disabled]
+    for text in options:
+        rule, option, value = parse_rule_option(text)
+        triage.rules.setdefault(rule, {})[option] = value
+    for text in formats:
+        glob, sep, name = text.rpartition("=")
+        if not sep or not glob or not name:
+            raise ConfigError(f"--format-map {text[:80]!r} is not GLOB=FORMAT")
+        triage.format_overrides[glob] = name.strip()
+    check_settings(triage.disabled_rules, triage.rules)
+    return settings.model_copy(update={"triage": triage})
+
+
 def policy_text(cloud: str) -> str:
     """The least-privilege policy template GVA needs on ``cloud`` (aws, gcp or azure)."""
     name = POLICIES.get(cloud.strip().lower())
@@ -159,6 +194,21 @@ def ingest_command(
             help="Read, parse and run detections as usual, but store nothing and leave the cursor where it is.",
         ),
     ] = False,
+    disable_rule: Annotated[
+        list[str] | None,
+        typer.Option("--disable-rule", help="Switch a detection rule off, e.g. GVA-ING-024; repeatable."),
+    ] = None,
+    rule_option: Annotated[
+        list[str] | None,
+        typer.Option("--rule-option", help="Set a rule option, e.g. GVA-ING-021.medium=30; repeatable."),
+    ] = None,
+    format_map: Annotated[
+        list[str] | None,
+        typer.Option("--format-map", help="Read objects whose key matches a glob as one format: '*.log=web_access'."),
+    ] = None,
+    list_rules: Annotated[
+        bool, typer.Option("--list-rules", help="Print every detection rule with its options and exit.")
+    ] = False,
     print_policy: Annotated[
         str | None, typer.Option("--print-policy", help="Print the read-only policy for aws, gcp or azure and exit.")
     ] = None,
@@ -186,6 +236,9 @@ def ingest_command(
     console = Console(no_color=no_color, quiet=quiet)
     if print_policy is not None:
         typer.echo(policy_text(print_policy), nl=False)
+        raise typer.Exit(0)
+    if list_rules:
+        typer.echo(rules_text(), nl=False)
         raise typer.Exit(0)
     if uri is None:
         raise ConfigError("give a folder, file or bucket URI to read (or --print-policy aws|gcp|azure)")
@@ -215,6 +268,7 @@ def ingest_command(
         "dry_run": dry_run,
     }
     run = IngestRun(console, state)
+    run.settings = triage_settings(run.settings, disable_rule or [], rule_option or [], format_map or [])
     run.show_progress(progress, verbose, quiet, no_color)
     run.show_coverage(coverage, verbose, quiet)
     run.prepare_ingest(options, scope, output or [], fail_on)

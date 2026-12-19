@@ -231,6 +231,15 @@ class _Run:
         self.ingest_dir = ctx.settings.data_dir / "ingest"
         self.registry = FormatRegistry.default()
         self.forced: list[str] = [self.registry.spec(name).name for name in dict.fromkeys(inputs.formats)]
+        triage = ctx.settings.triage
+        self.triage = triage
+        # Bad triage settings fail before anything is listed or read.
+        from gva.ingest.triage import build_rules
+
+        self.triage_rules = build_rules(triage.disabled_rules, triage.rules) if triage.enabled else []
+        self.format_overrides = {glob: self.registry.spec(name).name for glob, name in triage.format_overrides.items()}
+        for name in triage.disabled_formats:
+            self.registry.spec(name)
         self.cache = SpecCache(self.ingest_dir / "specs")
         for directory in inputs.spec_dirs:
             for spec in self.cache.load_dir(directory):
@@ -643,11 +652,20 @@ class IngestTool(Tool[IngestInput]):
         return line.startswith("#") or (len(words) > 2 and all(word.replace("-", "").isalpha() for word in words))
 
     def _detect_format(self, run: _Run, sample: Sample) -> Detection:
+        from fnmatch import fnmatch
+
+        for glob, name in run.format_overrides.items():
+            if fnmatch(sample.key, glob):
+                return Detection(run.registry.spec(name), 1.0, [f"format set for {glob!r}"], "")
         if run.forced:
             best = run.registry.detect(sample, threshold=0.0, only=run.forced)
             if best.spec is not None:
                 return best
             return Detection(run.registry.spec(run.forced[0]), 0.0, ["format forced"], best.structural_key)
+        if run.triage.disabled_formats or run.triage.min_confidence != 0.6:
+            off = set(run.triage.disabled_formats)
+            allowed = [name for name in run.registry.names() if name not in off]
+            return run.registry.detect(sample, threshold=run.triage.min_confidence, only=allowed)
         return run.registry.detect(sample)
 
     @staticmethod
@@ -769,13 +787,35 @@ class IngestTool(Tool[IngestInput]):
 
         from gva.ingest.detectors import ErrorBurstDetector, FirstSeenDetector, LoggingGapDetector
         from gva.ingest.store import BaselineStore, EventStore
+        from gva.ingest.triage import FAMILIES, TriageDetector, core_enabled, core_options
 
         hits: list[DetectorHit] = []
+        off, given = run.triage.disabled_rules, run.triage.rules
         with EventStore(path, read_only=True) as store:
             inputs = self._detector_inputs(run, store)
-            detectors: list[Any] = [run.sigma, ErrorBurstDetector(), LoggingGapDetector()]
+            detectors: list[Any] = []
+            if core_enabled("sigma", off, given):
+                detectors.append(run.sigma)
+            if core_enabled("GVA-ING-001", off, given):
+                detectors.append(ErrorBurstDetector(**core_options("GVA-ING-001", given)))
+            if core_enabled("GVA-ING-002", off, given):
+                detectors.append(LoggingGapDetector(**core_options("GVA-ING-002", given)))
+            triage = TriageDetector(run.triage_rules, run.triage.max_rows)
+            families = triage.families()
+            first_seen_on = core_enabled("GVA-ING-003", off, given)
             # The stateful first-seen check runs last, against the baseline.
-            async with run.ctx.progress.task("detections", len(detectors) + 1, "detectors") as counter:
+            total = len(detectors) + len(families) + 1
+            async with run.ctx.progress.task("detections", total, "detectors") as counter:
+                for family in families:
+                    found = triage.run_family(store, family)
+                    hits.extend(found)
+                    records, rules, _ = triage.stats.get(family, (0, 0, 0))
+                    note = f"{rules} rules over {records:,} records"
+                    run.obs.detectors.append(
+                        DetectorRun(name=FAMILIES[family], hits=len(found), records=records, note=note)
+                    )
+                    await counter.advance(item=FAMILIES[family], message=f"{len(hits)} hits so far")
+                run.obs.warnings.extend(w[:400] for w in triage.warnings[:20])
                 for detector in detectors:
                     found = detector.run(store)
                     hits.extend(found)
@@ -787,7 +827,9 @@ class IngestTool(Tool[IngestInput]):
                 records, note = inputs["first seen"]
                 first = DetectorRun(name="first seen", records=records, note=note)
                 baseline_path = run.ingest_dir / "baseline.duckdb"
-                if run.inputs.dry_run and not baseline_path.is_file():
+                if not first_seen_on:
+                    first.note = "switched off in settings"
+                elif run.inputs.dry_run and not baseline_path.is_file():
                     check = "first_seen: no baseline yet; a dry run does not create one"
                     run.obs.skipped_checks.append(check)
                     first.note = "skipped: no baseline yet, and a dry run does not create one"
@@ -796,7 +838,7 @@ class IngestTool(Tool[IngestInput]):
                         with BaselineStore(baseline_path) as baseline:
                             key = self.source_key(run.inputs.uri)
                             first_seen = FirstSeenDetector(baseline, key, record=not run.inputs.dry_run)
-                            found = first_seen.run(store)
+                            found = [h for h in first_seen.run(store) if core_enabled(h.rule_id, off, given)]
                             hits.extend(found)
                             first.hits = len(found)
                             run.obs.skipped_checks.extend(first_seen.warnings[:5])

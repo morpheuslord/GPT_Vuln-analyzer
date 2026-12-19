@@ -113,6 +113,29 @@ class CoverageSettings(BaseModel):
     in_reports: bool = True
 
 
+class TriageSettings(BaseModel):
+    """Log triage rules for ``gva ingest``. Set in ``[settings.triage]`` or as ``GVA_TRIAGE__<NAME>``.
+
+    ``--disable-rule``, ``--rule-option`` and ``--format-map`` change these for one run;
+    ``gva ingest --list-rules`` prints every rule with its options and defaults.
+    """
+
+    # Run the triage rules at all (the Sigma and API rules are not affected).
+    enabled: bool = True
+    # Rule ids to switch off, e.g. ["GVA-ING-024", "GVA-ING-061"]; also accepts GVA-ING-001 to 005 and "sigma".
+    disabled_rules: list[str] = Field(default_factory=list)
+    # Per-rule options, e.g. {"GVA-ING-021" = {medium = 30, window_s = 600}}.
+    rules: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    # Object key patterns (fnmatch globs) mapped to a format name, which skips auto-detection for them.
+    format_overrides: dict[str, str] = Field(default_factory=dict)
+    # Formats auto-detection never picks (they can still be forced).
+    disabled_formats: list[str] = Field(default_factory=list)
+    # Lowest detection confidence (0-1) that counts as a known format.
+    min_confidence: float = Field(default=0.6, ge=0.0, le=1.0)
+    # Most records each rule family reads from one run's store.
+    max_rows: int = Field(default=2_000_000, ge=1)
+
+
 class LegacyEnvSource(PydanticBaseSettingsSource):
     """Reads the names GVA 2.x used and maps them onto provider settings.
 
@@ -195,6 +218,7 @@ class Settings(BaseSettings):
     scoring: ScoringSettings = Field(default_factory=ScoringSettings)
     progress: ProgressSettings = Field(default_factory=ProgressSettings)
     coverage: CoverageSettings = Field(default_factory=CoverageSettings)
+    triage: TriageSettings = Field(default_factory=TriageSettings)
 
     # None means auto: blind-reveal if any provider is usable, otherwise off.
     llm_mode: LLMMode | None = None
