@@ -34,6 +34,11 @@ jobs:
   dist:
     name: Build web assets, sdist and wheel
     runs-on: ubuntu-latest
+    # Read-only except for the provenance attestation of the built files.
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -74,6 +79,10 @@ jobs:
           if [ -f web/package.json ]; then
             unzip -l dist/*.whl | grep -q "gva/interfaces/web/static/index.html"
           fi
+      # Signed provenance for the wheel and sdist, so users can check where the files came from.
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: "dist/*"
       # Regenerated after the build: this rewrites the tracked seed copy, which no longer matters.
       # --no-sync keeps the dev group out of the environment, so the table lists only what ships.
       - name: Generate THIRD_PARTY_NOTICES
