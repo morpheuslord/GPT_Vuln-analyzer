@@ -4,6 +4,11 @@ All detectors run on a read-only connection to the run's DuckDB store. Each hit 
 deterministic finding that cites the records it matched (up to 20, with the total), a
 per-principal rollup and any ATT&CK techniques.
 
+Rules now run through one [rule engine](rules.md). It loads Sigma, GVA native, Wazuh, Elastic and
+ModSecurity rules from the GVA pack, from [upstream sources](rule-sources.md) and from your own
+folders. The 17 [log triage](log-triage.md) rules are files in the pack. Every match from a rule
+that is not GVA's own names its author, source and licence; see [rule credits](rule-credits.md).
+
 ## Sigma
 
 Sigma rules are converted to SQL by a small pySigma backend that reads fields out of each
@@ -13,10 +18,10 @@ record's masked JSON:
   `|contains`, `|startswith`, `|endswith`, `|re` (RE2, linear time), `|cidr`, numeric
   comparisons, `|exists`, `null`, field references and keyword searches are supported;
 * every literal is escaped and every field name is checked, so a rule file cannot inject SQL;
-* correlation and aggregation rules are skipped, and so is any rule that fails to convert, each
-  with its reason in the run's skipped checks.
+* correlation rules run as windowed counts in the same store; a rule that fails to convert is
+  skipped, with its reason in the run's skipped checks and the rules log.
 
-Log sources map to formats as follows:
+Log sources map to formats through `logsources.yaml` (see [rule engine](rules.md#which-logs-a-rule-applies-to)). The original four:
 
 | Sigma logsource | Format |
 | --- | --- |
@@ -30,7 +35,7 @@ SigmaHQ's GCP field names (`gcp.audit.method_name`, `gcp.audit.service_name`,
 
 ### Bundled rules
 
-GVA ships 17 rules of its own (MIT, see `src/gva/data/sigma/README.md`):
+GVA ships 17 rules of its own (MIT, see `src/gva/data/rules/gva/README.md`):
 
 * **AWS:** console sign-in without MFA; root account use; CloudTrail stopped, deleted or
   changed; GuardDuty detector deleted or disassociated; VPC Flow Logs deleted; KMS key disabled
@@ -44,11 +49,17 @@ GVA ships 17 rules of its own (MIT, see `src/gva/data/sigma/README.md`):
 ### Adding rules
 
 ```text
-gva ingest s3://trail-bucket/AWSLogs/ --sigma-dir ./sigma/rules/cloud/aws
+gva ingest s3://trail-bucket/AWSLogs/ --rules-dir ./sigma/rules/cloud/aws
 ```
 
-Rules from SigmaHQ for the log sources above run unmodified. `--sigma-dir` is repeatable;
-symbolic links and files over 1 MiB are skipped, YAML anchors are refused.
+Rules from SigmaHQ run unmodified when their fields map; the rest are skipped with a reason.
+`--rules-dir` is repeatable and `--sigma-dir` still works as an alias. Symbolic links and files
+over 1 MiB are skipped, YAML anchors are refused. To fetch SigmaHQ and others, see
+[rule sources](rule-sources.md).
+
+## Log triage rules
+
+`GVA-ING-020` to `GVA-ING-061` read network, web, DNS, sign-in and application logs. See [log triage](log-triage.md).
 
 ## Stateful detectors
 
