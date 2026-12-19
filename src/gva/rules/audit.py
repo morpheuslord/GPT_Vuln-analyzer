@@ -67,6 +67,8 @@ class RulesLog:
         self, n: int = 50, kind: str | None = None, source: str | None = None, level: str | None = None
     ) -> list[dict[str, Any]]:
         """The last ``n`` events matching the filters, oldest first, across rotated files."""
+        if n <= 0:
+            return []
         found: list[dict[str, Any]] = []
         for path in [self._backup(i) for i in range(self.backups, 0, -1)] + [self.path]:
             if not path.is_file():
@@ -86,7 +88,7 @@ class RulesLog:
                     if level and entry.get("level") != level:
                         continue
                     found.append(entry)
-        return found[-max(0, n) :] if n else []
+        return found[-n:]
 
     def _backup(self, index: int) -> Path:
         return self.path.with_name(f"{self.path.name}.{index}")

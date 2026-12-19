@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import fnmatch
 import importlib
+import os
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import ClassVar
@@ -69,6 +70,14 @@ class LoaderRegistry:
         RuleFormat.ELASTIC_TOML: "gva.rules.loaders.elastic:ElasticTomlLoader",
         RuleFormat.MODSECURITY: "gva.rules.loaders.modsecurity:ModSecurityLoader",
     }
+    # Which suffixes each format reads; kept here so picking a loader never imports the others.
+    SUFFIXES: ClassVar[dict[RuleFormat, tuple[str, ...]]] = {
+        RuleFormat.SIGMA: (".yml", ".yaml"),
+        RuleFormat.NATIVE: (".json", ".yml", ".yaml"),
+        RuleFormat.WAZUH_XML: (".xml",),
+        RuleFormat.ELASTIC_TOML: (".toml",),
+        RuleFormat.MODSECURITY: (".conf",),
+    }
     # When a suffix fits several formats, the first loader whose sniff() says yes wins, then this order.
     SUFFIX_ORDER: ClassVar[tuple[RuleFormat, ...]] = (
         RuleFormat.NATIVE,
@@ -90,16 +99,13 @@ class LoaderRegistry:
 
     def for_path(self, path: Path, text: str) -> RuleLoader | None:
         suffix = path.suffix.lower()
-        candidates = [self.for_format(fmt) for fmt in self.SUFFIX_ORDER if suffix in self._suffixes(fmt)]
+        candidates = [self.for_format(fmt) for fmt in self.SUFFIX_ORDER if suffix in self.SUFFIXES[fmt]]
         for loader in candidates:
             if loader.sniff(text):
                 return loader
         # Native rules must say so (gva: 1); everything else with a matching suffix is tried as-is.
         plain = [loader for loader in candidates if loader.format is not RuleFormat.NATIVE]
         return plain[0] if plain else None
-
-    def _suffixes(self, fmt: RuleFormat) -> tuple[str, ...]:
-        return self.for_format(fmt).suffixes
 
     def load_dir(
         self,
@@ -118,27 +124,35 @@ class LoaderRegistry:
             result.skip(root.name or str(root), "parse", "rule folder does not exist")
             return result
         count = 0
-        for path in sorted(root.rglob("*")):
-            if not path.is_file() and not path.is_symlink():
-                continue
+        for path in self._files(root):
             rel = LoaderRegistry._rel(path, root)
             if not self._wanted(rel, include, exclude):
                 continue
-            count += 1
-            if count > max_files:
-                result.skip(root.name, "parse", f"read only the first {max_files} rule files")
-                break
             if fmt is not None:
                 loader: RuleLoader | None = self.for_format(fmt)
-                if path.suffix.lower() not in loader.suffixes:  # type: ignore[union-attr]
+                if loader is not None and path.suffix.lower() not in loader.suffixes:
                     continue
             else:
                 head = "" if path.is_symlink() else self._head(path)
                 loader = self.for_path(path, head)
-                if loader is None:
-                    continue
+            if loader is None:
+                continue
+            # Only files a loader would read count towards the cap.
+            count += 1
+            if count > max_files:
+                result.skip(root.name, "parse", f"read only the first {max_files} rule files")
+                break
             result.extend(loader.load_file(path, root, provenance))
         return result
+
+    @staticmethod
+    def _files(root: Path) -> list[Path]:
+        """Every file under ``root`` in a stable order; symlinked folders are never entered."""
+        found: list[Path] = []
+        for folder, dirs, files in os.walk(root, followlinks=False):
+            dirs.sort()
+            found.extend(Path(folder) / name for name in sorted(files))
+        return found
 
     @staticmethod
     def _rel(path: Path, root: Path) -> str:
