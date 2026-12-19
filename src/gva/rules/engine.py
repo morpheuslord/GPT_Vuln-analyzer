@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from gva.ingest.store import EventStore
     from gva.rules.audit import RulesLog
     from gva.rules.catalogue import CatalogueEntry, RuleCatalogue
-    from gva.rules.compiler import CompiledRule, RuleCompiler
+    from gva.rules.compiler import RuleCompiler
 
 __all__ = ["RuleEngine", "RuleSourceStats"]
 
@@ -125,32 +125,45 @@ class RuleEngine(Detector):
         queue: list[CatalogueEntry] = []
         formats: dict[str, set[str]] = {}
         for entry in self.catalogue.entries:
-            if not entry.enabled or entry.compiled is None:
+            if not entry.enabled:
                 continue
             stats = self._stats(entry.spec)
-            if not self._has_data(entry.compiled, present, total):
+            if entry.pending:
+                # A lazy catalogue has not compiled this rule yet; only a rule whose log source has data is worth it.
+                resolved = self.compiler.catalog.resolve(entry.spec.logsource)
+                if resolved is None or not self._has_data(entry.spec, list(resolved.formats), present, total):
+                    stats.no_data += 1
+                    continue
+                self.catalogue.compile_entry(entry)
+            if entry.compiled is None:
+                stats.skipped += entry.reason.startswith("cannot run")
+                continue
+            names = entry.compiled.formats
+            if not self._has_data(entry.spec, names, present, total):
                 stats.no_data += 1
                 continue
             stats.applicable += 1
             queue.append(entry)
-            wanted = {"*"} if self._reads_everything(entry.compiled) else set(entry.compiled.formats)
+            wanted = {"*"} if self._reads_everything(entry.spec, names) else set(names)
             formats.setdefault(entry.spec.provenance.source_id, set()).update(wanted)
         for source_id, wanted in formats.items():
             self.stats[source_id].records = total if "*" in wanted else sum(present.get(name, 0) for name in wanted)
         queue.sort(key=lambda entry: (-int(entry.spec.level), entry.spec.id))
+        if self.catalogue.lazy:
+            self.catalogue.finish_compiling()
         return queue
 
-    def _reads_everything(self, compiled: CompiledRule) -> bool:
+    def _reads_everything(self, spec: RuleSpec, formats: list[str]) -> bool:
         """Rules that read a GVA family (or name no format) are chosen by record class, not by format."""
-        if not compiled.formats:
+        if not formats:
             return True
-        entry = self.compiler.catalog.resolve(compiled.spec.logsource)
+        entry = self.compiler.catalog.resolve(spec.logsource)
         return entry is not None and entry.family is not None
 
-    def _has_data(self, compiled: CompiledRule, present: dict[str, int], total: int) -> bool:
-        if self._reads_everything(compiled):
+    def _has_data(self, spec: RuleSpec, formats: list[str], present: dict[str, int], total: int) -> bool:
+        if self._reads_everything(spec, formats):
             return total > 0
-        return any(name in present for name in compiled.formats)
+        return any(name in present for name in formats)
 
     def _stats(self, spec: RuleSpec) -> RuleSourceStats:
         source = spec.provenance.source_id

@@ -23,6 +23,7 @@ from gva.rules.sources import (
     MAX_LICENSE_BYTES,
     ExtractLimits,
     InstalledSource,
+    RuleSpecCache,
     SourceFetcher,
     SourceIndex,
     SourceManager,
@@ -339,12 +340,42 @@ class TestInstall:
             "rules/web/deep/two.yml",
             "LICENSE",
             "manifest.json",
+            "specs-cache.json",
         }
         (installed,) = manager.installed()
         assert installed.root == root and installed.commit == COMMIT_A and installed.files_kept == 3
         assert installed.archive_sha256 == hashlib.sha256(good_archive()).hexdigest()
         assert installed.license_sha256 == hashlib.sha256(LICENSE_TEXT).hexdigest()
         assert list(sources_dir(manager).glob("demo/.tmp-*")) == []
+
+    async def test_update_saves_the_parsed_rules_next_to_the_install(self, manager: SourceManager) -> None:
+        await manager.update()
+        (installed,) = manager.installed()
+        cache = RuleSpecCache.path(installed)
+        assert cache.parent == installed.root and cache.is_file()
+        (folder,) = manager.cached_specs(installed)
+        assert sorted(rule.local_id for rule in folder.rules) == ["one", "two"]
+
+    async def test_a_cache_for_another_commit_or_folder_mapping_is_refused(self, manager: SourceManager) -> None:
+        await manager.update()
+        (installed,) = manager.installed()
+        other_commit = installed.model_copy(update={"commit": COMMIT_B})
+        assert manager.cached_specs(other_commit) == []
+        remapped = installed.model_copy(update={"entry": make_entry(folders=[{"path": "rules", "format": "sigma"}])})
+        assert manager.cached_specs(remapped) == []
+
+    async def test_an_unreadable_or_oversize_cache_is_ignored_and_logged(
+        self, manager: SourceManager, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        await manager.update()
+        (installed,) = manager.installed()
+        RuleSpecCache.path(installed).write_text("[1, 2", encoding="utf-8")
+        assert manager.cached_specs(installed) == []
+        await manager.update(offline=True)  # re-indexing writes a good one again
+        assert len(manager.cached_specs(installed)) == 1
+        monkeypatch.setattr("gva.rules.sources.MAX_SPEC_CACHE_BYTES", 5)
+        assert manager.cached_specs(installed) == []
+        assert any("larger than" in e["message"] for e in manager.log.tail(20, kind="load"))
 
     async def test_every_step_is_logged_with_its_details(self, manager: SourceManager) -> None:
         await manager.update(["demo"])
