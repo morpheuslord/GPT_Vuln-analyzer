@@ -1,0 +1,22 @@
+title: Console login failure
+id: 5c2d3b0a-1f6e-4c1a-9c0e-0b1d9e0a7c11
+status: stable
+description: Someone failed to sign in to the console.
+author: Jane Analyst, Example Team
+references:
+  - https://example.com/failed-login
+tags:
+  - attack.credential-access
+  - attack.t1110
+  - attack.t1562.008
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    eventName: ConsoleLogin
+    errorMessage|contains: Failed authentication
+  condition: selection
+falsepositives:
+  - Users who mistype passwords
+level: informational
