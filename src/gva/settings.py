@@ -132,7 +132,7 @@ class TriageSettings(BaseModel):
     disabled_formats: list[str] = Field(default_factory=list)
     # Lowest detection confidence (0-1) that counts as a known format.
     min_confidence: float = Field(default=0.6, ge=0.0, le=1.0)
-    # Most records each rule family reads from one run's store.
+    # Most records each family relation (network, web, dns, auth, app) reads from one run's store.
     max_rows: int = Field(default=2_000_000, ge=1)
 
 
@@ -160,7 +160,7 @@ class RulesSettings(BaseModel):
     overrides: dict[str, dict[str, Any]] = Field(default_factory=dict)
     # Lowest rule level that runs: info, low, medium, high or critical.
     min_level: str = "info"
-    # Most records one rule reads.
+    # Most records one rule reads or returns: caps an event rule's matches and a correlation rule's input.
     max_rows: int = Field(default=2_000_000, ge=1)
     # Seconds all rules together may take in one run; 0 means no limit.
     time_budget_s: int = Field(default=0, ge=0)

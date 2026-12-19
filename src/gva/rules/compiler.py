@@ -31,11 +31,12 @@ from gva.rules.fields import (
     ALL_COLUMNS,
     EVENT_COLUMNS,
     FAMILY_COLUMNS,
-    RELATIONS,
+    FAMILY_ROWS,
     UDFS,
     VIRTUAL_FIELDS,
     FieldCatalog,
     LogSourceEntry,
+    relation_sql,
 )
 from gva.rules.model import CorrelationType, RuleSkipped, RuleSpec
 
@@ -54,7 +55,7 @@ class CompiledRule(BaseModel):
 class _Plan:
     """Everything the SQL builders need about one rule, resolved once."""
 
-    def __init__(self, spec: RuleSpec, entry: LogSourceEntry, catalog: FieldCatalog) -> None:
+    def __init__(self, spec: RuleSpec, entry: LogSourceEntry, catalog: FieldCatalog, rows: int = FAMILY_ROWS) -> None:
         self.spec = spec
         self.entry = entry
         self.catalog = catalog
@@ -63,7 +64,7 @@ class _Plan:
         self.unmapped = entry.unmapped if self.fieldmap == entry.fieldmap else "none"
         if self.fieldmap not in catalog.maps:
             raise RuleSkipped("map", f"unknown field map {self.fieldmap[:60]}")
-        self.relation = RELATIONS[entry.family or "events"]
+        self.relation = relation_sql(entry.family or "events", rows)
         self.backend = backend_class()()
         self.backend.field_resolver = self.field
 
@@ -77,7 +78,8 @@ class _Plan:
         elif ref.kind == "virtual":
             needed = set(re.findall(r"[a-z_]+", re.sub(r"'[^']*'", "", VIRTUAL_FIELDS[ref.path].sql))) & ALL_COLUMNS
         else:
-            needed = set()
+            # raw: and ocsf: read a column of that name, which only the events table has.
+            needed = {ref.kind}
         if missing := sorted(needed - set(available)):
             raise RuleSkipped("compile", f"field {name[:60]} needs {missing[0]}, which this log source does not have")
         return ref.sql()
@@ -95,8 +97,13 @@ class RuleCompiler:
     MAX_CORRELATION_ROWS = 2_000_000
     MAX_RECORDS = 20
 
-    def __init__(self, catalog: FieldCatalog) -> None:
+    def __init__(self, catalog: FieldCatalog, max_rows: int | None = None, family_rows: int = FAMILY_ROWS) -> None:
+        """``max_rows`` bounds what one rule reads or returns; ``family_rows`` bounds each family relation."""
         self.catalog = catalog
+        self.family_rows = max(1, family_rows)
+        if max_rows is not None:
+            self.MAX_EVENT_ROWS = min(self.MAX_EVENT_ROWS, max(1, max_rows))
+            self.MAX_CORRELATION_ROWS = min(self.MAX_CORRELATION_ROWS, max(1, max_rows))
 
     # -- public ----------------------------------------------------------------------------
 
@@ -112,7 +119,7 @@ class RuleCompiler:
             raise RuleSkipped("map", f"unsupported logsource {spec.logsource.label()}")
         from sigma.exceptions import SigmaError
 
-        plan = _Plan(spec, entry, self.catalog)
+        plan = _Plan(spec, entry, self.catalog, self.family_rows)
         try:
             sql = self._correlation(plan) if spec.correlation is not None else self._event(plan)
         except RuleSkipped:
