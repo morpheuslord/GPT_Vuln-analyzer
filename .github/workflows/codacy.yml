@@ -1,0 +1,88 @@
+name: Codacy
+
+# Codacy analysis uploaded to GitHub code scanning. The Codacy CLI writes one SARIF file with a
+# run per tool; GitHub code scanning refuses several runs that share a category in one upload,
+# so the file is split into one file per tool and each is uploaded on its own with its own
+# category (codacy-<tool>).
+#
+# CODACY_PROJECT_TOKEN (repository secret) is optional: without it the CLI runs its tools with
+# their default configuration; with it, the repository's Codacy settings are used.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyse:
+    runs-on: ubuntu-latest
+    outputs:
+      tools: ${{ steps.split.outputs.tools }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the Codacy analysis CLI
+        uses: codacy/codacy-analysis-cli-action@v4
+        with:
+          project-token: ${{ secrets.CODACY_PROJECT_TOKEN }}
+          verbose: true
+          output: results.sarif
+          format: sarif
+          gh-code-scanning-compat: true
+          # Report everything; the build is not failed on findings.
+          max-allowed-issues: 2147483647
+          upload: false
+      - name: Split the SARIF file into one file per tool
+        id: split
+        run: |
+          mkdir -p sarif
+          if [ ! -s results.sarif ]; then
+            echo "tools=[]" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          count=$(jq '.runs | length' results.sarif)
+          tools="[]"
+          for i in $(seq 0 $((count - 1))); do
+            name=$(jq -r ".runs[$i].tool.driver.name // \"tool$i\"" results.sarif | tr -c 'A-Za-z0-9_-' '-' | tr 'A-Z' 'a-z' | sed 's/-*$//')
+            [ -n "$name" ] || name="tool$i"
+            if [ -f "sarif/$name.sarif" ]; then name="$name-$i"; fi
+            jq "{\"\$schema\": .\"\$schema\", version: .version, runs: [.runs[$i]]}" results.sarif > "sarif/$name.sarif"
+            tools=$(jq -c --arg n "$name" '. + [$n]' <<< "$tools")
+          done
+          echo "tools=$tools" >> "$GITHUB_OUTPUT"
+          ls -l sarif
+      - uses: actions/upload-artifact@v4
+        if: steps.split.outputs.tools != '[]'
+        with:
+          name: codacy-sarif
+          path: sarif/
+          retention-days: 7
+
+  upload:
+    needs: analyse
+    if: needs.analyse.outputs.tools != '[]' && needs.analyse.outputs.tools != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        tool: ${{ fromJSON(needs.analyse.outputs.tools) }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: codacy-sarif
+          path: sarif
+      - name: Upload ${{ matrix.tool }} results
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: sarif/${{ matrix.tool }}.sarif
+          category: codacy-${{ matrix.tool }}
