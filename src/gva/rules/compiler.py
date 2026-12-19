@@ -200,9 +200,14 @@ class RuleCompiler:
         escalated = self._level_case(self._escalations(plan))
         return (
             f"WITH base AS ({plan.relation}) "  # noqa: S608
-            f"SELECT record_id, time, {self._subject(plan, [])} AS subject, {escalated} AS escalated_level "
+            f"SELECT record_id, time, subject, escalated_level FROM ("
+            f"SELECT record_id, time, {self._subject(plan, [])} AS subject, {escalated} AS escalated_level, "
+            f"row_number() OVER (PARTITION BY {self._subject(plan, [])} ORDER BY time NULLS LAST, record_id) AS nth "
             f"FROM base WHERE ({where}){self._filters(plan)} "
-            f"ORDER BY time NULLS LAST, record_id LIMIT {self.MAX_EVENT_ROWS}"
+            # The cap takes every subject's first record before any subject's second, so one noisy
+            # source cannot push a quieter one out of the result.
+            f"ORDER BY nth, time NULLS LAST, record_id LIMIT {self.MAX_EVENT_ROWS}) "
+            f"ORDER BY time NULLS LAST, record_id"
         )
 
     # -- correlation rules -----------------------------------------------------------------
@@ -224,7 +229,7 @@ class RuleCompiler:
         if corr.type is CorrelationType.VALUE_COUNT:
             value = f", CAST({plan.field(corr.field or '')} AS VARCHAR) AS val"
             extra = " AND val IS NOT NULL"
-            aggregate = "array_length(list_distinct(list(val) %s))"
+            aggregate = "count(DISTINCT val) %s"
         elif corr.type is CorrelationType.VALUE_SUM:
             value = f", TRY_CAST({plan.field(corr.field or '')} AS DOUBLE) AS val"
             extra = " AND val IS NOT NULL"
@@ -270,29 +275,35 @@ class RuleCompiler:
         esc_columns = "".join(f", COALESCE({test}, FALSE) AS e{i}" for i, (_, test) in enumerate(escalations))
         carried = "".join(f", e{i}" for i in range(len(escalations)))
         chain = [
-            f"c1 AS (SELECT subj, time AS t1, time AS tp, record_id AS rp, record_id AS anchor, "  # noqa: S608
-            f"[record_id] AS ids{carried} FROM hit WHERE {flags[steps[0]]})"
+            f"c1 AS (SELECT subj, time AS t1, time AS tp, seq AS sp, [record_id] AS ids{carried} "  # noqa: S608
+            f"FROM hit WHERE {flags[steps[0]]})"
         ]
         for position, name in enumerate(steps[1:], start=2):
             merged = "".join(f", (c.e{i} OR h.e{i}) AS e{i}" for i in range(len(escalations)))
+            # ASOF takes, per chain, the nearest later record of this step in one sorted pass.
             chain.append(
-                f"c{position} AS (SELECT c.subj, c.t1, h.time AS tp, h.record_id AS rp, c.anchor, "  # noqa: S608
-                f"list_append(c.ids, h.record_id) AS ids{merged} "
-                f"FROM c{position - 1} c JOIN hit h ON h.subj = c.subj AND h.{flags[name]} "
-                f"AND h.time <= c.t1 + {window} AND (h.time, h.record_id) > (c.tp, c.rp) "
-                f"QUALIFY row_number() OVER (PARTITION BY c.subj, c.anchor ORDER BY h.time, h.record_id) = 1)"
+                f"c{position} AS (SELECT c.subj, c.t1, h.time AS tp, h.seq AS sp, list_append(c.ids, h.record_id) AS ids{merged} "  # noqa: S608
+                f"FROM c{position - 1} c ASOF JOIN (SELECT * FROM hit WHERE {flags[name]}) h "
+                f"ON c.subj = h.subj AND c.sp < h.seq WHERE h.time <= c.t1 + {window})"
             )
         last = f"c{len(steps)}"
         esc_agg = self._level_case([(level, f"bool_or(e{i})") for i, (level, _) in enumerate(escalations)])
-        severity, floor = self._band_case(plan, "count(*)")
+        severity, floor = self._band_case(plan, "g.peak")
         return (
             f"WITH base AS ({plan.relation}), "  # noqa: S608
-            f"hit AS (SELECT * FROM (SELECT record_id, time, {subject} AS subj{flag_columns}{esc_columns} "
+            f"pool AS (SELECT * FROM (SELECT record_id, time, {subject} AS subj{flag_columns}{esc_columns} "
             f"FROM base WHERE time IS NOT NULL{self._filters(plan)}) WHERE {any_flag} "
             f"ORDER BY time, record_id LIMIT {self.MAX_CORRELATION_ROWS}), "
-            f"{', '.join(chain)} "
-            f"SELECT subj AS subject, count(*) AS peak, {severity} AS severity, min(t1) AS first_time, "
-            f"max(tp) AS last_time, list_sort(list_distinct(flatten(list(ids))))[1:{self.MAX_RECORDS}] AS record_ids, "
-            f"array_length(list_distinct(flatten(list(ids)))) AS total, {esc_agg} AS escalated_level "
-            f"FROM {last} GROUP BY subj HAVING count(*) >= {floor} ORDER BY subj"
+            f"hit AS (SELECT *, row_number() OVER (PARTITION BY subj ORDER BY time, record_id) AS seq "
+            f"FROM pool), "
+            # Chains share records, so the distinct records are counted from one row per (subject, record).
+            f"{', '.join(chain)}, "
+            f"used AS (SELECT subj, rid FROM (SELECT DISTINCT subj, unnest(ids) AS rid FROM {last})), "
+            f"seen AS (SELECT subj, count(*) AS total, list_sort(list(rid))[1:{self.MAX_RECORDS}] AS record_ids "
+            f"FROM used GROUP BY subj), "
+            f"made AS (SELECT subj, count(*) AS peak, min(t1) AS first_time, max(tp) AS last_time, "
+            f"{esc_agg} AS escalated_level FROM {last} GROUP BY subj) "
+            f"SELECT g.subj AS subject, g.peak AS peak, {severity} AS severity, g.first_time, g.last_time, "
+            f"s.record_ids, s.total, g.escalated_level FROM made g JOIN seen s ON s.subj = g.subj "
+            f"WHERE g.peak >= {floor} ORDER BY g.subj"
         )
