@@ -26,7 +26,6 @@ import dns.asyncresolver
 import dns.exception
 import dns.name
 import dns.resolver
-import duckdb
 import httpx
 from pydantic import BaseModel, Field, ValidationError
 
@@ -46,9 +45,18 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# DuckDB only comes with the ingest extra. Without it nothing can raise a DuckDB error, so there
+# is nothing to catch, and the CLI must still start.
+try:
+    from duckdb import Error as DuckDBError
+except ImportError:
+    DATABASE_FAILURES: tuple[type[Exception], ...] = ()
+else:
+    DATABASE_FAILURES = (DuckDBError,)
+
 # A run can fail in any tool, provider call or database write; interfaces report all of it as a
 # failed run instead of crashing.
-RUN_FAILURES: tuple[type[Exception], ...] = (*RECOVERABLE_ERRORS, httpx.HTTPError, duckdb.Error, ExceptionGroup)
+RUN_FAILURES: tuple[type[Exception], ...] = (*RECOVERABLE_ERRORS, httpx.HTTPError, *DATABASE_FAILURES, ExceptionGroup)
 
 EventKind = Literal[
     "run_started",
