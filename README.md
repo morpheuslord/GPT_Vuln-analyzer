@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/gva-logo-dark.svg">
+    <img src="docs/assets/logo/gva-logo-light.svg" alt="GVA" height="72">
+  </picture>
+</p>
+
 # GVA: hybrid deterministic and LLM security triage
 
 [![CI](https://github.com/morpheuslord/GPT_Vuln-analyzer/actions/workflows/ci.yml/badge.svg)](https://github.com/morpheuslord/GPT_Vuln-analyzer/actions/workflows/ci.yml)
