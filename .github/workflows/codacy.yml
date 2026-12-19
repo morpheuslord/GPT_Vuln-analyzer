@@ -1,9 +1,9 @@
 name: Codacy
 
-# Codacy analysis uploaded to GitHub code scanning. The Codacy CLI writes one SARIF file with a
-# run per tool; GitHub code scanning refuses several runs that share a category in one upload,
-# so the file is split into one file per tool and each is uploaded on its own with its own
-# category (codacy-<tool>).
+# Codacy analysis uploaded to GitHub code scanning, one job per tool so they run side by side and
+# each uploads its own SARIF under its own category (codacy-<tool>). Only the tools that add
+# something here are run: Trivy (no patterns without a token), the deprecated Pylint 1.9, PMD
+# (Java/Apex) and remark-lint (same checks as markdownlint) are left out. Paths are in .codacy.yml.
 #
 # CODACY_PROJECT_TOKEN (repository secret) is optional: without it the CLI runs its tools with
 # their default configuration; with it, the repository's Codacy settings are used.
@@ -22,14 +22,22 @@ permissions:
 jobs:
   analyse:
     runs-on: ubuntu-latest
-    outputs:
-      tools: ${{ steps.split.outputs.tools }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [bandit, pylintpython3, eslint-9, lizard, markdownlint]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Run the Codacy analysis CLI
+      - name: Run ${{ matrix.tool }} through the Codacy analysis CLI
         uses: codacy/codacy-analysis-cli-action@562ee3e92b8e92df8b67e0a5ff8aa8e261919c08 # v4.4.7
         with:
           project-token: ${{ secrets.CODACY_PROJECT_TOKEN }}
+          tool: ${{ matrix.tool }}
           verbose: true
           output: results.sarif
           format: sarif
@@ -37,52 +45,15 @@ jobs:
           # Report everything; the build is not failed on findings.
           max-allowed-issues: 2147483647
           upload: false
-      - name: Split the SARIF file into one file per tool
-        id: split
+      - name: Check there is something to upload
+        id: found
         run: |
-          mkdir -p sarif
-          if [ ! -s results.sarif ]; then
-            echo "tools=[]" >> "$GITHUB_OUTPUT"
-            exit 0
+          if [ -s results.sarif ] && [ "$(jq '.runs | length' results.sarif)" -gt 0 ]; then
+            echo "upload=true" >> "$GITHUB_OUTPUT"
           fi
-          count=$(jq '.runs | length' results.sarif)
-          tools="[]"
-          for i in $(seq 0 $((count - 1))); do
-            name=$(jq -r ".runs[$i].tool.driver.name // \"tool$i\"" results.sarif | tr -c 'A-Za-z0-9_-' '-' | tr 'A-Z' 'a-z' | sed 's/-*$//')
-            [ -n "$name" ] || name="tool$i"
-            if [ -f "sarif/$name.sarif" ]; then name="$name-$i"; fi
-            jq "{\"\$schema\": .\"\$schema\", version: .version, runs: [.runs[$i]]}" results.sarif > "sarif/$name.sarif"
-            tools=$(jq -c --arg n "$name" '. + [$n]' <<< "$tools")
-          done
-          echo "tools=$tools" >> "$GITHUB_OUTPUT"
-          ls -l sarif
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: steps.split.outputs.tools != '[]'
-        with:
-          name: codacy-sarif
-          path: sarif/
-          retention-days: 7
-
-  upload:
-    needs: analyse
-    if: needs.analyse.outputs.tools != '[]' && needs.analyse.outputs.tools != ''
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      security-events: write
-      actions: read
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix:
-        tool: ${{ fromJSON(needs.analyse.outputs.tools) }}
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: codacy-sarif
-          path: sarif
       - name: Upload ${{ matrix.tool }} results
+        if: steps.found.outputs.upload == 'true'
         uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3.39.7
         with:
-          sarif_file: sarif/${{ matrix.tool }}.sarif
+          sarif_file: results.sarif
           category: codacy-${{ matrix.tool }}

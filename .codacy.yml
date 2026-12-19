@@ -1,0 +1,10 @@
+# Paths the Codacy analysis skips. Tests, docs and generated output are checked by the test suite,
+# ruff and mypy instead; scanning them only slows the job down and buries real findings.
+exclude_paths:
+  - "tests/**"
+  - "docs/**"
+  - "site/**"
+  - "web/node_modules/**"
+  - "web/dist/**"
+  - "reports/**"
+  - "research_notes/**"
