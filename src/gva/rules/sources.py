@@ -67,7 +67,9 @@ SPDX_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+-]*(?: (?:AND|OR|WITH) [A-Za-z0-9
 COMMIT_SHA = re.compile(r"^[0-9a-f]{40}$")
 REPO_PART = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
 BRANCH_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
-LICENSE_NAME = re.compile(r"^(LICEN[CS]E|NOTICE|COPYING)([._-].*)?$", re.IGNORECASE)
+LICENSE_NAME = re.compile(r"^(LICEN[CS]E|NOTICE|COPYING)([._-][^/\\]*)?$", re.IGNORECASE)
+# A real licence text is a few tens of kB; anything bigger is not hashed.
+MAX_LICENSE_BYTES = 1_000_000
 MANIFEST = "manifest.json"
 MAX_INDEX_BYTES = 1_000_000
 MAX_PATH_DEPTH = 16
@@ -628,9 +630,13 @@ class SourceFetcher(FeedLoader):
 
     def _licence_hash(self, entry: RuleSourceEntry, root: Path) -> str | None:
         """sha256 of the licence file as downloaded; warns when it differs from the one the list was written against."""
-        path = root / entry.license_file
-        if not path.is_file():
+        path = (root / entry.license_file).resolve()
+        if not path.is_relative_to(root.resolve()) or not path.is_file():
             message = f"{entry.id}: no {entry.license_file} in the archive"
+            self.log.event("extract", message, level="warning", source=entry.id)
+            return None
+        if path.stat().st_size > MAX_LICENSE_BYTES:
+            message = f"{entry.id}: {entry.license_file} is larger than {size_text(MAX_LICENSE_BYTES)}, not hashed"
             self.log.event("extract", message, level="warning", source=entry.id)
             return None
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -740,14 +746,19 @@ class SourceManager:
                 self.log.event("index", message, level="error", url=url)
         bundled = SourceIndex.bundled()
         origin: Literal["remote", "bundled"] = "remote" if remote else "bundled"
-        index = self.with_user_sources(self._trust_remote(bundled, remote) if remote else bundled)
+        if remote:
+            trusted = self._trust_remote(bundled, remote)
+            self._cache_remote_only(trusted, bundled)
+        else:
+            trusted = self._listed()
+        index = self.with_user_sources(trusted)
         self.log.event("index", f"source list from {origin}: {len(index.sources)} sources", count=len(index.sources))
         self._last_index = index
         return index, origin
 
     def with_user_sources(self, base: SourceIndex | None = None) -> SourceIndex:
-        """``base`` (the bundled list by default) plus the user's own sources. Needs no network."""
-        base = base or SourceIndex.bundled()
+        """``base`` (the listed sources by default) plus the user's own sources. Needs no network."""
+        base = base or self._listed()
         known = {entry.id for entry in base.sources}
         extra: list[RuleSourceEntry] = []
         for entry in self._user_entries():
@@ -759,6 +770,45 @@ class SourceManager:
             extra.append(entry)
         return SourceIndex(version=1, sources=[*base.sources, *extra])
 
+    @property
+    def remote_cache_path(self) -> Path:
+        return self.rules_dir / "remote_sources.json"
+
+    def _listed(self) -> SourceIndex:
+        """The bundled list plus the sources the last remote list offered, so they can be enabled and used offline."""
+        bundled = SourceIndex.bundled()
+        known = {entry.id for entry in bundled.sources}
+        try:
+            stored = json.loads(self.remote_cache_path.read_text(encoding="utf-8")).get("sources", [])
+            if not isinstance(stored, list):
+                raise ValueError("sources must be a list")
+        except FileNotFoundError:
+            return bundled
+        except (OSError, ValueError, AttributeError) as exc:
+            self.log.event("index", f"ignoring unreadable {self.remote_cache_path.name}: {exc}", level="warning")
+            return bundled
+        extra: list[RuleSourceEntry] = []
+        for n, item in enumerate(stored, 1):
+            try:
+                entry = RuleSourceEntry.from_data(item, f"{self.remote_cache_path.name} #{n}")
+            except ConfigError as exc:
+                self.log.event("index", f"cached source refused: {exc}", level="error")
+                continue
+            if entry.id not in known:
+                known.add(entry.id)
+                # Whatever the file says, a cached source is never on unless the user switched it on.
+                extra.append(entry.model_copy(update={"enabled_by_default": False}))
+        return SourceIndex(version=1, sources=[*bundled.sources, *extra])
+
+    def _cache_remote_only(self, trusted: SourceIndex, bundled: SourceIndex) -> None:
+        """Keep the sources only the remote list knows, for ``_listed``. A failed write only costs the offline view."""
+        shipped = {entry.id for entry in bundled.sources}
+        only = [json.loads(entry.model_dump_json()) for entry in trusted.sources if entry.id not in shipped]
+        try:
+            self._write_atomic(self.remote_cache_path, json.dumps({"sources": only}, indent=2))
+        except OSError as exc:
+            self.log.event("index", f"could not keep the remote source list: {exc}", level="warning")
+
     def _trust_remote(self, bundled: SourceIndex, remote: SourceIndex) -> SourceIndex:
         """The bundled list with what a remote list may change laid over it.
 
@@ -768,6 +818,7 @@ class SourceManager:
         A source only the remote list knows is shown but stays off until the user enables it.
         """
         shipped = {entry.id: entry for entry in bundled.sources}
+        mine = {entry.id for entry in self._user_entries()}
         merged: list[RuleSourceEntry] = []
         for entry in bundled.sources:
             offered = next((item for item in remote.sources if item.id == entry.id), None)
@@ -781,6 +832,10 @@ class SourceManager:
             merged.append(entry.model_copy(update={name: getattr(offered, name) for name in REMOTE_MAY_CHANGE}))
         for offered in remote.sources:
             if offered.id in shipped:
+                continue
+            if offered.id in mine or any(item.id == offered.id for item in merged):
+                message = f"the remote source list offered '{offered.id}', which is already taken, and was ignored"
+                self.log.event("index", message, level="warning", source=offered.id)
                 continue
             message = f"new source available, run `gva rules source enable {offered.id}`"
             self.log.event("index", message, source=offered.id, url=offered.repo)
@@ -975,7 +1030,8 @@ class SourceManager:
                     )
                 installed = await fetcher.fetch(entry, commit)
             loaded, skipped = await asyncio.to_thread(self._index, installed)
-            note = self._emptied(entry, installed, loaded, offline)
+            if rolled_back := self._emptied(entry, installed, loaded, offline):
+                return SourceUpdate(id=entry.id, ok=False, message=rolled_back)
             self._record_snapshot(installed, loaded, skipped)
         except (IntelUnavailable, ConfigError, OSError) as exc:
             message = f"{entry.id}: update failed, keeping what was installed: {exc}"
@@ -988,20 +1044,24 @@ class SourceManager:
             files_kept=installed.files_kept,
             rules_loaded=loaded,
             rules_skipped=skipped,
-            message=f"{loaded} rules ready, {skipped} skipped{note}",
+            message=f"{loaded} rules ready, {skipped} skipped",
         )
 
     def _emptied(self, entry: RuleSourceEntry, installed: InstalledSource, loaded: int, offline: bool) -> str:
-        """Warn when a new install loads no rules although the copy it follows did (files kept, none valid)."""
+        """Roll back a new install that loads no rules when the copy before it did; returns the message, or ''."""
         if loaded or offline:
             return ""
         history = InstalledSource.history(self.rules_dir / "sources" / entry.id)
         before = [item for item in history if item.commit != installed.commit]
         if not before or not any(self._index(item)[0] for item in before):
             return ""
-        message = f"{entry.id}: {installed.commit[:12]} loads no rules, though the previous install did"
-        self.log.event("install", message, level="warning", source=entry.id)
-        return "; WARNING: no rule loads from this commit, the previous install still has rules (see the log)"
+        shutil.rmtree(installed.root)
+        message = (
+            f"{installed.commit[:12]} loads no rules, though the previous install did; "
+            f"rolled back to {before[0].commit[:12]}"
+        )
+        self.log.event("install", f"{entry.id}: {message}", level="error", source=entry.id)
+        return message
 
     def _index(self, installed: InstalledSource) -> tuple[int, int]:
         """Read every installed rule once to count what loads and what is skipped (and why), and log it."""

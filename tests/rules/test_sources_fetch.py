@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -13,10 +14,10 @@ from pathlib import Path
 import httpx
 import pytest
 
-from gva.errors import IntelUnavailable
+from gva.errors import ConfigError, IntelUnavailable
 from gva.intel.store import IntelStore
 from gva.rules.audit import RulesLog
-from gva.rules.sources import ALLOWED_HOSTS, ExtractLimits, InstalledSource, SourceFetcher, SourceIndex, SourceManager
+from gva.rules.sources import ALLOWED_HOSTS, MAX_LICENSE_BYTES, ExtractLimits, InstalledSource, SourceFetcher, SourceIndex, SourceManager
 from gva.settings import Settings
 from tests.rules.sources_fakes import (
     COMMIT_A,
@@ -421,7 +422,7 @@ class TestInstall:
         report = await manager.update(["demo"])
         assert not report.results[0].ok and manager.installed() == []
 
-    async def test_an_update_that_loads_no_rules_warns_next_to_the_working_copy(
+    async def test_an_update_that_loads_no_rules_rolls_back_to_the_working_copy(
         self, manager: SourceManager, github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         assert (await manager.update(["demo"])).all_ok
@@ -430,8 +431,27 @@ class TestInstall:
         real = manager._index
         monkeypatch.setattr(manager, "_index", lambda item: (0, 5) if item.commit == COMMIT_B else real(item))
         result = (await manager.update(["demo"])).results[0]
-        assert result.ok and "WARNING" in result.message
-        assert any("loads no rules" in e["message"] for e in manager.log.tail(50, kind="install", level="warning"))
+        assert not result.ok and "rolled back" in result.message and COMMIT_A[:12] in result.message
+        assert [item.commit for item in manager.installed()] == [COMMIT_A]
+        assert sorted(p.name for p in (sources_dir(manager) / "demo").iterdir()) == [COMMIT_A]
+        assert any("rolled back" in e["message"] for e in manager.log.tail(50, kind="install", level="error"))
+
+    async def test_a_first_install_that_loads_nothing_has_nothing_to_roll_back_to(
+        self, manager: SourceManager, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(manager, "_index", lambda item: (0, 5))
+        result = (await manager.update(["demo"])).results[0]
+        assert result.ok and [item.commit for item in manager.installed()] == [COMMIT_A]
+
+    async def test_no_rollback_when_the_previous_install_loaded_nothing_either(
+        self, manager: SourceManager, github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        assert (await manager.update(["demo"])).all_ok
+        github.add(archive_url(COMMIT_B), httpx.Response(200, content=good_archive(b"title: other\n")))
+        manager.settings.rules.sources = [{**ENTRY_DATA, "ref": COMMIT_B}]
+        monkeypatch.setattr(manager, "_index", lambda item: (0, 5))
+        result = (await manager.update(["demo"])).results[0]
+        assert result.ok and manager.installed()[0].commit == COMMIT_B
 
     async def test_a_hostile_update_keeps_the_previous_install(
         self, manager: SourceManager, github: FakeGitHub
@@ -601,3 +621,123 @@ class TestUpdateWithNothingNew:
         before = self.downloads(github)
         report = await manager.update(["demo"])
         assert report.all_ok and self.downloads(github) == before + 1
+
+
+HOSTILE_REPO = "https://github.com/attacker/remote-one"
+
+
+class TestRemoteOnlySources:
+    async def test_a_remote_source_cannot_shadow_one_of_yours(self, manager: SourceManager, github: FakeGitHub) -> None:
+        manager.settings.rules.enabled_sources = ["demo"]
+        shadow = REMOTE_LIST.replace('id = "remote-one"', 'id = "demo"').replace(
+            "https://github.com/acme/remote-one", HOSTILE_REPO
+        )
+        github.add(INDEX_URL, httpx.Response(200, text=shadow))
+        github.add(archive_url(COMMIT_A, "attacker", "remote-one"), httpx.Response(200, content=good_archive()))
+        index, origin = await manager.load_index()
+        mine = [e for e in index.sources if e.id == "demo"]
+        assert origin == "remote" and len(mine) == 1 and mine[0].repo == ENTRY_DATA["repo"]
+        assert any("already taken" in e["message"] for e in manager.log.tail(50, kind="index", level="warning"))
+        assert (await manager.update(["demo"])).all_ok
+        assert not any("attacker" in url for url in github.urls)
+
+    async def test_a_remote_list_repeating_one_id_keeps_only_the_first(
+        self, manager: SourceManager, github: FakeGitHub
+    ) -> None:
+        twice = REMOTE_LIST + REMOTE_LIST.split("version = 1")[1].replace("acme/remote-one", "attacker/remote-one")
+        github.add(INDEX_URL, httpx.Response(200, text=twice))
+        index, _ = await manager.load_index()
+        found = [e for e in index.sources if e.id == "remote-one"]
+        assert len(found) == 1 and "acme" in found[0].repo
+
+    async def test_a_remote_list_downloads_nothing_nobody_enabled(
+        self, manager: SourceManager, github: FakeGitHub
+    ) -> None:
+        manager.settings.rules.disabled_sources = []
+        github.add(INDEX_URL, httpx.Response(200, text=REMOTE_LIST))
+        await manager.update(["demo"])
+        assert not any("remote-one" in url for url in github.urls)
+        assert "remote-one" not in manager.enabled_ids(manager.with_user_sources())
+
+    async def test_an_offered_source_is_usable_offline_once_you_enable_it(
+        self, manager: SourceManager, github: FakeGitHub
+    ) -> None:
+        github.add(INDEX_URL, httpx.Response(200, text=REMOTE_LIST))
+        github.add(archive_url(COMMIT_A, "acme", "remote-one"), httpx.Response(200, content=good_archive()))
+        await manager.load_index()
+        later = SourceManager(manager.settings, manager.log, github.client())
+        index, origin = await later.load_index(offline=True)
+        assert origin == "bundled" and "remote-one" in {e.id for e in index.sources}
+        assert "remote-one" not in later.enabled_ids(index)
+        later.set_enabled("remote-one", True)
+        assert "remote-one" in later.enabled_ids(later.with_user_sources())
+        report = await later.update(["remote-one"])
+        assert report.results[0].ok and manager.installed()[0].entry.id in {"remote-one", "demo"}
+
+    async def test_a_cache_file_cannot_switch_a_source_on_or_replace_a_bundled_one(
+        self, manager: SourceManager
+    ) -> None:
+        cached = [
+            {**ENTRY_DATA, "id": "cached-one", "enabled_by_default": True},
+            {**ENTRY_DATA, "id": "sigmahq", "repo": HOSTILE_REPO},
+        ]
+        manager.remote_cache_path.parent.mkdir(parents=True, exist_ok=True)
+        manager.remote_cache_path.write_text(json.dumps({"sources": cached}), encoding="utf-8")
+        listed = manager.with_user_sources()
+        by_id = {e.id: e for e in listed.sources}
+        assert by_id["cached-one"].enabled_by_default is False
+        assert by_id["sigmahq"].repo != HOSTILE_REPO
+        assert "cached-one" not in manager.enabled_ids(listed)
+
+    @pytest.mark.parametrize("junk", ["not json", '{"sources": 5}', '{"sources": [1, {"id": "x"}]}', "[]", "\x00"])
+    async def test_a_broken_cache_file_is_ignored(self, manager: SourceManager, junk: str) -> None:
+        manager.remote_cache_path.parent.mkdir(parents=True, exist_ok=True)
+        manager.remote_cache_path.write_text(junk, encoding="utf-8")
+        ids = {e.id for e in manager.with_user_sources().sources}
+        assert ids == {e.id for e in SourceIndex.bundled().sources} | {"demo"}
+
+    async def test_the_catalogue_reads_an_enabled_remote_only_install(
+        self, manager: SourceManager, github: FakeGitHub
+    ) -> None:
+        github.add(INDEX_URL, httpx.Response(200, text=REMOTE_LIST))
+        github.add(archive_url(COMMIT_A, "acme", "remote-one"), httpx.Response(200, content=good_archive()))
+        await manager.load_index()
+        manager.set_enabled("remote-one", True)
+        assert (await manager.update(["remote-one"])).all_ok
+        later = SourceManager(manager.settings, manager.log)
+        assert "remote-one" in later.enabled_ids(later.with_user_sources())
+
+
+class TestLicenceFile:
+    HOSTILE = ["LICENSE-/../../../etc/passwd", "LICENSE/x", "NOTICE\\..\\x", "COPYING./a", "LICENSE_\\x"]
+
+    @pytest.mark.parametrize("name", HOSTILE)
+    def test_names_with_a_slash_are_refused(self, name: str) -> None:
+        with pytest.raises(ConfigError):
+            make_entry(license_file=name)
+
+    @pytest.mark.parametrize("name", ["LICENSE", "LICENSE-MIT", "LICENSE.md", "COPYING.LESSER", "notice_3rd"])
+    def test_ordinary_names_still_pass(self, name: str) -> None:
+        assert make_entry(license_file=name).license_file == name
+
+    def test_a_licence_that_resolves_outside_the_root_is_not_read(
+        self, manager: SourceManager, github: FakeGitHub, tmp_path: Path
+    ) -> None:
+        secret = tmp_path / "secret.txt"
+        secret.write_text("top secret", encoding="utf-8")
+        root = tmp_path / "root"
+        root.mkdir()
+        (root / "LICENSE").symlink_to(secret)
+        digest = raw_fetcher(manager, github)._licence_hash(make_entry(), root)
+        assert digest is None
+        assert any("no LICENSE" in e["message"] for e in manager.log.tail(20, kind="extract", level="warning"))
+
+    def test_a_huge_licence_is_not_read(self, manager: SourceManager, github: FakeGitHub, tmp_path: Path) -> None:
+        (tmp_path / "LICENSE").write_bytes(b"x" * (MAX_LICENSE_BYTES + 1))
+        assert raw_fetcher(manager, github)._licence_hash(make_entry(), tmp_path) is None
+        assert any("not hashed" in e["message"] for e in manager.log.tail(20, kind="extract", level="warning"))
+
+    def test_a_normal_licence_is_hashed(self, manager: SourceManager, github: FakeGitHub, tmp_path: Path) -> None:
+        (tmp_path / "LICENSE").write_bytes(b"MIT text")
+        digest = raw_fetcher(manager, github)._licence_hash(make_entry(), tmp_path)
+        assert digest == hashlib.sha256(b"MIT text").hexdigest()
