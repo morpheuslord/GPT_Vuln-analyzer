@@ -152,13 +152,18 @@ async def test_s3_nested_prefix_without_trailing_slash_is_listed(s3: Any, settin
 
 async def test_s3_nothing_newer_than_since_says_so(s3: Any, settings: Settings) -> None:
     now = lf.now_utc()
-    for key, _moment in hourly_flow_logs(s3, 3, now - timedelta(hours=30)):
-        assert key
+    written = hourly_flow_logs(s3, 3, now - timedelta(hours=30))
+    # Date folders older than the window's first day are never listed, so how many objects get
+    # listed depends on the hour this runs at; count the ones that sit in a listed folder.
+    listed = sum(1 for _key, moment in written if moment.date() >= (now - timedelta(hours=24)).date())
     obs, coverage, report = await ingest(settings, uri=f"s3://{BUCKET}/AWSLogs/", since="24h", dry_run=True)
     assert obs.objects_read == 0 and report.findings == []
     assert coverage.empty_reason is not None
     assert coverage.empty_reason.startswith("no S3 objects newer than ")
-    assert coverage.empty_reason.endswith(f"UTC under s3://{BUCKET}/AWSLogs/ (3 S3 objects listed, all outside it)")
+    assert obs.objects_listed == listed
+    assert coverage.empty_reason.endswith(
+        f"UTC under s3://{BUCKET}/AWSLogs/ ({listed} S3 objects listed, all outside it)"
+    )
     assert coverage.summary.startswith("Nothing analysed: no S3 objects")
 
 
@@ -319,7 +324,9 @@ async def test_each_cloud_format_is_detected_with_coverage(
     assert v["formats"] == f"{fmt} (1 file, {records} {'record' if records == 1 else 'records'})"
     assert v["records parsed"] == str(records) and coverage.sample
     assert all(line.startswith(f"{fmt}: ") for line in coverage.sample)
-    assert coverage.stored is (not dry_run) and len(obs.detectors) == 9
+    # error bursts, logging gaps, one line per rule source and the first-seen check
+    assert coverage.stored is (not dry_run) and len(obs.detectors) == 3 + len(obs.rule_sources)
+    assert obs.rule_sources
 
 
 async def test_preview_dry_run_coverage(folder: Path, settings: Settings) -> None:

@@ -234,5 +234,8 @@ def test_subject_and_hit_limits() -> None:
         DetectorHit(
             rule_id="x", rule_source="gva", title="t", severity=Severity.LOW, subject="s", record_ids=["r"] * 21
         )
-    with pytest.raises(ValidationError):
-        DetectorHit(rule_id="x", rule_source="llm", title="t", severity=Severity.LOW, subject="s")  # type: ignore[arg-type]
+    # The rule source is the id of any rule source now, so a downloaded rule pack can name itself.
+    hit = DetectorHit(rule_id="x", rule_source="sigmahq", title="t", severity=Severity.LOW, subject="s")
+    assert hit.rule_source == "sigmahq" and hit.attribution() == ""
+    credited = hit.model_copy(update={"rule_pack": "SigmaHQ", "rule_author": "Jane", "rule_license": "DRL-1.1"})
+    assert credited.attribution() == "Rule: t by Jane, SigmaHQ (DRL-1.1)"

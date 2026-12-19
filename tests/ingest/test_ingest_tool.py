@@ -376,6 +376,8 @@ async def test_failed_automap_is_tried_once_per_structure(monkeypatch: pytest.Mo
 def watched(settings: Settings, **changes: Any) -> tuple[RunContext, list[RunEvent]]:
     events: list[RunEvent] = []
     ctx = make_ctx(settings, **changes)
+    # The detectors now finish within one throttle window; report every step so each one is seen.
+    ctx.progress.min_interval = 0.0
     ctx.events.subscribe(events.append)
     return ctx, events
 
@@ -448,7 +450,8 @@ async def test_dry_run_progress_stores_nothing(monkeypatch: pytest.MonkeyPatch, 
     stored = last(events, "records stored")
     assert stored.data["current"] == 0 and stored.message == "dry run: nothing stored"
     assert last(events, "records parsed").data["current"] == 9
-    assert last(events, "detections").data["current"] == 9
+    # error bursts, logging gaps, the gva rule source and first seen
+    assert last(events, "detections").data["current"] == 4
     await collect(settings, ctx=ctx, dry_run=True, dry_run_detect=False)
     assert last(events, "detections")  # only the first run's detections
 
