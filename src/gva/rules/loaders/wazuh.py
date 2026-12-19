@@ -353,8 +353,12 @@ class WazuhXmlLoader(RuleLoader):
     }
     # Tags that say nothing GVA needs, or that only matter to Wazuh's own alerting.
     HARMLESS: ClassVar[frozenset[str]] = frozenset(
-        {"description", "info", "options", "mitre", "group", "category", "decoded_as", "var"}
+        {"description", "info", "options", "mitre", "group", "category", "var"}
     )
+    # <decoded_as> names a Wazuh decoder. These decoders are the program name itself, so they become a program test.
+    PROGRAM_DECODERS: ClassVar[frozenset[str]] = frozenset({"sshd", "sudo", "su"})
+    # Decoders whose whole job the rule's log source already does (a web access line is a web access line).
+    LOGSOURCE_DECODERS: ClassVar[frozenset[str]] = frozenset({"web-accesslog"})
     PARENT_TAGS: ClassVar[frozenset[str]] = frozenset({"if_sid", "if_group", "if_matched_sid", "if_matched_group"})
     # Group name -> log source. The first group of a rule that appears here decides.
     LOGSOURCES: ClassVar[dict[str, LogSource]] = {
@@ -482,6 +486,8 @@ class WazuhXmlLoader(RuleLoader):
                 rule.same.append(self.SAME_TAGS[tag])
             elif tag == "same_field":
                 rule.same.append(self._field_name(text))
+            elif tag == "decoded_as":
+                self._read_decoder(texts, text, child)
             elif tag in self.TEXT_TAGS:
                 gva_field, default = self.TEXT_TAGS[tag]
                 self._add(texts, (tag, gva_field, child.get("type", default)), text, child)
@@ -494,6 +500,13 @@ class WazuhXmlLoader(RuleLoader):
                 raise _Unsupported(f"uses <{tag}>, which GVA cannot evaluate")
         rule.groups = list(dict.fromkeys(rule.groups))
         rule.own = self._own_clause(rule.id, texts)
+
+    def _read_decoder(self, texts: dict[tuple[str, str, str], list[str]], name: str, child: Element) -> None:
+        """A decoder GVA does not have would silently widen the rule to every line, so refuse it instead."""
+        if name in self.PROGRAM_DECODERS:
+            self._add(texts, ("decoded_as", "program", "osmatch"), "^" + name + "$", child)
+        elif name not in self.LOGSOURCE_DECODERS:
+            raise _Unsupported(f"needs the {name[:40]!r} decoder, which GVA does not have")
 
     @staticmethod
     def _add(

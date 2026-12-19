@@ -201,7 +201,7 @@ class RuleCompiler:
         if corr.type is CorrelationType.VALUE_COUNT:
             value = f", CAST({plan.field(corr.field or '')} AS VARCHAR) AS val"
             extra = " AND val IS NOT NULL"
-            aggregate = "len(list_distinct(list(val)))"
+            aggregate = "count(DISTINCT val)"
         elif corr.type is CorrelationType.VALUE_SUM:
             value = f", TRY_CAST({plan.field(corr.field or '')} AS DOUBLE) AS val"
             extra = " AND val IS NOT NULL"
