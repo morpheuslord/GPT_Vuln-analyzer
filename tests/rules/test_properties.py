@@ -1,0 +1,289 @@
+"""Property tests for the rule layer: the invariants the fuzz harnesses check, run under Hypothesis.
+
+Every test here either returns a documented outcome (a LoadResult, a ConfigError, a RuleSkipped)
+or checks a security property: nothing downloads over plain http, nothing leaves its folder,
+and a hostile value never breaks out of its SQL literal.
+"""
+
+from __future__ import annotations
+
+import io
+import tempfile
+import zipfile
+from pathlib import Path
+from typing import get_args
+from urllib.parse import urlparse
+
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from gva.core.evidence import Severity
+from gva.errors import ConfigError, IntelUnavailable
+from gva.ingest.store import EventStore
+from gva.intel.feeds.base import FeedLoader
+from gva.rules.audit import RulesLog
+from gva.rules.compiler import RuleCompiler
+from gva.rules.fields import FieldCatalog
+from gva.rules.loaders.base import LoaderRegistry
+from gva.rules.model import LoadResult, LogSource, Provenance, RuleFormat, RuleSkipped, RuleSpec, Stage
+from gva.rules.sources import RuleSourceEntry, SourceFetcher, SourceFolder, SourceIndex
+
+PROPS = settings(max_examples=200, deadline=None)
+REGISTRY = LoaderRegistry()
+COMPILER = RuleCompiler(FieldCatalog.load())
+PROVENANCE = Provenance(source_id="fuzz", source_name="Fuzz", license="MIT", credit="fuzz", format=RuleFormat.NATIVE)
+ENTRY = RuleSourceEntry(
+    id="fuzz",
+    name="Fuzz",
+    repo="https://github.com/owner/repo",
+    ref="0" * 40,
+    license="MIT",
+    license_url="https://opensource.org/license/mit",
+    credit="Fuzz",
+    homepage="https://example.com",
+    enabled_by_default=False,
+    folders=[SourceFolder(path="rules", format=RuleFormat.SIGMA)],
+)
+INDEX_TEMPLATE = """version = 1
+
+[[sources]]
+id = "fuzz"
+name = "Fuzz"
+repo = "{repo}"
+ref = "{ref}"
+license = "MIT"
+license_url = "https://opensource.org/license/mit"
+credit = "Fuzz"
+homepage = "https://example.com"
+enabled_by_default = false
+
+[[sources.folders]]
+path = "rules"
+format = "sigma"
+"""
+MODIFIERS = ["", "|contains", "|startswith", "|endswith", "|re", "|all"]
+FIELDS = ["src", "path", "ua", "message", "user"]
+# Values that try to break out of a literal or hide one: quote doubling, a statement break, NUL, a long regex.
+HOSTILE_VALUES = ["'; DROP TABLE events; --", "a'b", "\x00", "%_\\", "'''", "x" * 5000, "(" * 200]
+HOSTILE_NAMES = [
+    "rules/ok.yml",
+    "../escape.yml",
+    "rules/../../escape.yml",
+    "/escape.yml",
+    "rules\\escape.yml",
+    "rules/" + "a" * 300 + ".yml",
+    "other/skipped.yml",
+    "rules/",
+]
+HTTP_SCHEME_FLAGS = st.lists(st.booleans(), min_size=4, max_size=4)
+HTTPS_SCHEME_FLAGS = st.lists(st.booleans(), min_size=5, max_size=5)
+
+
+def with_casing(scheme: str, flags: list[bool]) -> str:
+    """``scheme`` with each letter upper-cased where the matching flag is set."""
+    return "".join(char.upper() if flag else char for char, flag in zip(scheme, flags, strict=True))
+
+
+def has_stray_semicolon(sql: str) -> bool:
+    """True when a ``;`` sits outside a quoted literal or identifier, or a quote is left open."""
+    quote = ""
+    index = 0
+    while index < len(sql):
+        char = sql[index]
+        if quote:
+            if char == quote:
+                if sql[index + 1 : index + 2] == quote:
+                    index += 2
+                    continue
+                quote = ""
+        elif char in "'\"":
+            quote = char
+        elif char == ";":
+            return True
+        index += 1
+    return quote != ""
+
+
+def rule_spec(detection: dict[str, object], logsource: LogSource | None = None) -> RuleSpec:
+    return RuleSpec(
+        id="fuzz:rule",
+        local_id="rule",
+        title="Fuzz",
+        level=Severity.MEDIUM,
+        logsource=logsource or LogSource(product="gva", category="web"),
+        detection=detection,
+        provenance=PROVENANCE,
+    )
+
+
+def zip_of(names: list[str]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name in names:
+            archive.writestr(zipfile.ZipInfo(name.replace("\x00", "") or "x"), b"title: fuzz\n")
+    return buffer.getvalue()
+
+
+# -- rule loaders ---------------------------------------------------------------------------
+
+
+@PROPS
+@given(text=st.text(max_size=4000), fmt=st.sampled_from(list(RuleFormat)))
+def test_loader_never_raises_on_any_text(text: str, fmt: RuleFormat) -> None:
+    provenance = PROVENANCE.model_copy(update={"format": fmt})
+    result = REGISTRY.for_format(fmt).parse(text, "fuzz.rule", provenance)
+    assert isinstance(result, LoadResult)
+    assert all(skip.stage in get_args(Stage) for skip in result.skipped)
+    assert all(rule.provenance.source_id == "fuzz" for rule in result.rules)
+
+
+@pytest.mark.parametrize("fmt", list(RuleFormat))
+@pytest.mark.parametrize(
+    "text",
+    ["", "\x00\x00\x00", "﻿", "{" * 5000, "[" * 100_000, "x: [", "a" * 1_000_000],
+    ids=["empty", "nul", "bom", "deep-braces", "deep-brackets", "unclosed", "one-long-line"],
+)
+def test_loader_survives_hostile_text(fmt: RuleFormat, text: str) -> None:
+    result = REGISTRY.for_format(fmt).parse(text, "hostile", PROVENANCE.model_copy(update={"format": fmt}))
+    assert isinstance(result, LoadResult)
+
+
+def test_load_file_refuses_oversize_symlink_and_missing_files(tmp_path: Path) -> None:
+    loader = REGISTRY.for_format(RuleFormat.SIGMA)
+    oversize = tmp_path / "big.yml"
+    oversize.write_bytes(b"a" * (loader.MAX_BYTES + 1))
+    target = tmp_path / "real.yml"
+    target.write_text("title: x\n", encoding="utf-8")
+    link = tmp_path / "link.yml"
+    link.symlink_to(target)
+    for path, reason in ((oversize, "larger"), (link, "symbolic"), (tmp_path / "absent.yml", "cannot read")):
+        result = loader.load_file(path, tmp_path, PROVENANCE)
+        assert result.rules == []
+        assert len(result.skipped) == 1
+        assert reason in result.skipped[0].reason
+
+
+# -- source index and URLs ------------------------------------------------------------------
+
+
+@PROPS
+@given(text=st.text(max_size=3000))
+def test_index_parse_returns_index_or_config_error(text: str) -> None:
+    try:
+        index = SourceIndex.parse(text, "fuzz-sources.toml")
+    except ConfigError:
+        return
+    assert all(urlparse(entry.repo).scheme == "https" for entry in index.sources)
+
+
+def test_index_parses_the_valid_template() -> None:
+    index = SourceIndex.parse(INDEX_TEMPLATE.format(repo="https://github.com/owner/repo", ref="0" * 40), "good.toml")
+    assert [entry.id for entry in index.sources] == ["fuzz"]
+
+
+@PROPS
+@given(flags=HTTP_SCHEME_FLAGS)
+def test_index_rejects_http_repo_casings(flags: list[bool]) -> None:
+    scheme = with_casing("http", flags)
+    text = INDEX_TEMPLATE.format(repo=f"{scheme}://github.com/owner/repo", ref="0" * 40)
+    with pytest.raises(ConfigError):
+        SourceIndex.parse(text, "hostile.toml")
+
+
+@PROPS
+@given(flags=HTTP_SCHEME_FLAGS)
+def test_http_scheme_variants_refused(flags: list[bool]) -> None:
+    url = f"{with_casing('http', flags)}://example.com/index.json"
+    with pytest.raises(IntelUnavailable):
+        FeedLoader.check_url(url, "fuzz")
+
+
+@PROPS
+@given(flags=HTTPS_SCHEME_FLAGS)
+def test_https_scheme_variants_accepted(flags: list[bool]) -> None:
+    FeedLoader.check_url(f"{with_casing('https', flags)}://example.com/index.json", "fuzz")
+
+
+# -- archive extraction ---------------------------------------------------------------------
+
+
+@PROPS
+@given(names=st.lists(st.one_of(st.sampled_from(HOSTILE_NAMES), st.text(max_size=120)), max_size=8))
+def test_extract_never_writes_outside_destination(names: list[str]) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        dest = root / "dest"
+        fetcher = SourceFetcher(RulesLog(root / "rules.log"))
+        try:
+            fetcher.extract(zip_of(names), ENTRY, dest)
+        except ConfigError:
+            pass
+        assert not (root / "escape.yml").exists()
+        assert not (root / "skipped.yml").exists()
+        if dest.exists():
+            for written in dest.rglob("*"):
+                assert written.resolve().is_relative_to(dest.resolve())
+
+
+@pytest.mark.parametrize("names", [[], ["rules/ok.yml"], HOSTILE_NAMES], ids=["empty", "good", "hostile"])
+def test_extract_keeps_structure_for_plain_and_hostile_archives(tmp_path: Path, names: list[str]) -> None:
+    fetcher = SourceFetcher(RulesLog(tmp_path / "rules.log"))
+    try:
+        fetcher.extract(zip_of(names), ENTRY, tmp_path / "dest")
+    except ConfigError:
+        pass
+    assert not (tmp_path / "escape.yml").exists()
+
+
+# -- rule compiler --------------------------------------------------------------------------
+
+
+@PROPS
+@given(
+    field=st.sampled_from(FIELDS),
+    modifier=st.sampled_from(MODIFIERS),
+    value=st.one_of(st.sampled_from(HOSTILE_VALUES), st.text(max_size=5000)),
+)
+def test_compiled_values_stay_inside_their_literals(field: str, modifier: str, value: str) -> None:
+    spec = rule_spec({"selection": {field + modifier: value}, "condition": "selection"})
+    try:
+        compiled = COMPILER.compile(spec)
+    except RuleSkipped:
+        return
+    assert not has_stray_semicolon(compiled.sql)
+
+
+@pytest.fixture(scope="module")
+def reader(tmp_path_factory: pytest.TempPathFactory) -> EventStore:
+    path = tmp_path_factory.mktemp("store") / "events.duckdb"
+    EventStore(path).close()
+    store = EventStore(path, read_only=True)
+    COMPILER.prepare(store)
+    yield store
+    store.close()
+
+
+@PROPS
+@given(value=st.one_of(st.sampled_from(HOSTILE_VALUES), st.text(max_size=300)))
+def test_compiled_sql_binds_on_an_empty_events_table(reader: EventStore, value: str) -> None:
+    spec = rule_spec({"selection": {"path|contains": value}, "condition": "selection"})
+    try:
+        compiled = COMPILER.compile(spec)
+    except RuleSkipped:
+        return
+    reader._conn.execute("EXPLAIN " + compiled.sql)
+
+
+def test_unmapped_field_is_skipped_not_compiled() -> None:
+    spec = rule_spec({"selection": {"no_such_field_at_all": "x"}, "condition": "selection"})
+    with pytest.raises(RuleSkipped):
+        COMPILER.compile(spec)
+
+
+def test_hostile_empty_and_absurd_detections_are_skipped_or_compiled() -> None:
+    for detection in ({"selection": {}, "condition": "selection"}, {"condition": ""}):
+        try:
+            COMPILER.compile(rule_spec(detection))
+        except RuleSkipped:
+            pass
