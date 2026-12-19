@@ -4,6 +4,7 @@ Nothing here needs Scapy, so these run whether or not the ``pcap`` extra is inst
 """
 
 import builtins
+import importlib
 from pathlib import Path
 
 import pytest
@@ -24,7 +25,15 @@ def hide_scapy(monkeypatch: pytest.MonkeyPatch) -> None:
             raise ImportError(f"No module named {name!r}")
         return real(name, *a, **k)
 
+    real_import_module = importlib.import_module
+
+    def fake_import_module(name: str, *a: object, **k: object):
+        if name == "scapy" or name.startswith("scapy."):
+            raise ImportError(f"No module named {name!r}")
+        return real_import_module(name, *a, **k)
+
     monkeypatch.setattr(builtins, "__import__", fake)
+    monkeypatch.setattr(importlib, "import_module", fake_import_module)
     monkeypatch.setattr(PcapTool, "_module_present", staticmethod(lambda module: module != "scapy"))
 
 
@@ -56,13 +65,13 @@ def test_reader_without_scapy_raises_tool_unavailable(monkeypatch: pytest.Monkey
 
 
 def test_reader_survives_scapy_failing_to_load(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    real = builtins.__import__
+    real = importlib.import_module
 
     def broken(name: str, *a: object, **k: object):
         if name == "scapy.all":
             raise OSError("no route table")
         return real(name, *a, **k)
 
-    monkeypatch.setattr(builtins, "__import__", broken)
+    monkeypatch.setattr(importlib, "import_module", broken)
     with pytest.raises(ToolUnavailable):
         CaptureReader(PcapInput(path=tmp_path / "x.pcap"))

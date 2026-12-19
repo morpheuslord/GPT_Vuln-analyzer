@@ -15,11 +15,14 @@ import time
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
-from typing import Any, Protocol, TypeVar, runtime_checkable
+from typing import Any, Final, Protocol, TypeVar, runtime_checkable
 
 from gva.errors import IntelUnavailable
 
 T = TypeVar("T")
+
+# What KEV and EPSS lookups answer when there is no data to answer from.
+UNKNOWN: Final = None
 
 
 @runtime_checkable
@@ -55,19 +58,24 @@ class NullIntel:
     """Intel used when no snapshot exists: knows nothing, so every lookup is False or None."""
 
     def has_cve(self, cve_id: str) -> bool:
+        del cve_id  # required by the IntelLookup protocol's signature
         return False
 
     def has_cwe(self, cwe_id: str) -> bool:
+        del cwe_id  # required by the IntelLookup protocol's signature
         return False
 
     def has_attack(self, technique_id: str) -> bool:
+        del technique_id  # required by the IntelLookup protocol's signature
         return False
 
     def kev(self, cve_id: str) -> bool | None:
-        return None
+        del cve_id  # required by the IntelLookup protocol's signature
+        return UNKNOWN
 
     def epss(self, cve_id: str) -> float | None:
-        return None
+        del cve_id  # required by the IntelLookup protocol's signature
+        return UNKNOWN
 
     def snapshot_age_days(self) -> float | None:
         return None

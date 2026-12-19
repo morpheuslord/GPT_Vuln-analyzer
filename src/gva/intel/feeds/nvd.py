@@ -51,7 +51,7 @@ class NvdLoader(FeedLoader):
     }
     primary: ClassVar[str] = "cve"
     # Tables keyed by a CVE id column, so one CVE's rows can be dropped before it is re-inserted.
-    cve_key: ClassVar[dict[str, str]] = {"cve": "id", "cve_meta": "id", "cve_cwe": "cve_id", "cve_cpe": "cve_id"}
+    cve_tables: ClassVar[tuple[str, ...]] = ("cve", "cve_meta", "cve_cwe", "cve_cpe")
 
     def __init__(
         self,
@@ -209,7 +209,7 @@ class NvdLoader(FeedLoader):
             with store.transaction():
                 if since is None:
                     for table in self.columns:
-                        store.conn.execute(f"DELETE FROM {table}")  # noqa: S608
+                        store.clear(table)
                 first = True
                 pages = 0
                 await pager.start()
@@ -285,8 +285,8 @@ class NvdLoader(FeedLoader):
     def _store_page(self, store: IntelStore, rows: Rows, upsert: bool) -> int:
         dropped = [r[0] for r in rows["cve"]] + self.rejected
         if upsert or self.rejected:
-            for table, key in self.cve_key.items():
-                store.conn.executemany(f"DELETE FROM {table} WHERE {key}=?", [(c,) for c in dropped])  # noqa: S608
+            for table in self.cve_tables:
+                store.delete_cves(table, dropped)
         self.rejected = []
         for table, cols in self.columns.items():
             store.write(table, cols, rows[table], replace_all=False)

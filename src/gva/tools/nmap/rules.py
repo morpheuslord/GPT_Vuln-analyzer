@@ -165,11 +165,13 @@ class ServiceRuleSet:
         for script in service.scripts:
             ref = [refs[f"nse:{script.script_id}"]]
             sid, out = script.script_id, script.output
-            if (
-                (sid.endswith("-brute") and "valid credentials" in out.lower())
-                or (sid == "ftp-anon" and "login allowed" in out.lower())
-                or (sid == "http-default-accounts" and "credentials" in out.lower())
-            ):
+            lowered = out.lower()
+            default_access = (
+                (sid.endswith("-brute") and "valid credentials" in lowered)
+                or (sid == "ftp-anon" and "login allowed" in lowered)
+                or (sid == "http-default-accounts" and "credentials" in lowered)
+            )
+            if default_access:
                 title = f"Default or anonymous access ({sid})"
                 found.append(self._finding("003", title, service, Severity.HIGH, 0.9, ref))
             elif _VULN_SCRIPT.search(sid):

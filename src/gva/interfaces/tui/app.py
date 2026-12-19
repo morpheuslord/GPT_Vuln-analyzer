@@ -16,7 +16,7 @@ from textual.widgets import Footer, TabbedContent, TabPane
 from textual.worker import Worker
 
 from gva.core.results import Diff, RunResult
-from gva.core.run import EventBus, RunEvent
+from gva.core.run import RUN_FAILURES, EventBus, RunEvent
 from gva.errors import PromptRequired
 from gva.interfaces.tui.backend import TuiBackend
 from gva.interfaces.tui.launch import LaunchView
@@ -246,7 +246,7 @@ class GvaTuiApp(App[None]):
                 reason = "The run stopped because it needs an MFA code. Enter one to run it again."
                 self.call_later(self.ask_for_mfa, request, True, reason)
             return
-        except Exception as exc:
+        except RUN_FAILURES as exc:
             self.progress.fail(request.redact(str(exc)) or type(exc).__name__)
             return
         finally:
@@ -255,7 +255,7 @@ class GvaTuiApp(App[None]):
         self.result = result
         try:
             self.diff = self.backend.diff(result)
-        except Exception as exc:
+        except RUN_FAILURES as exc:
             self.diff = None
             message = Safe.clean(f"Could not compare with the previous run: {exc}", 300, oneline=True)
             self.notify(message, severity="warning", markup=False)

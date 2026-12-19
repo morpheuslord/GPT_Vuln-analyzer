@@ -11,14 +11,14 @@ kept in ``hypotheses`` with that status; anything else -> ``LLM_ONLY_UNVERIFIED`
 ``hypotheses``, needing review when HIGH or worse.
 
 Provider labels are anonymised (``model-A``, ``model-B``...) in an order shuffled with
-``random.Random(seed)``. ``possible_sycophancy`` is ``changed_from_blind and not cited_fact_ids``.
+a deterministic hash of the seed. ``possible_sycophancy`` is ``changed_from_blind and not cited_fact_ids``.
 
 Owned by Foundation Task 9.
 """
 
 from __future__ import annotations
 
-import random
+import hashlib
 import re
 from collections import Counter
 from statistics import fmean
@@ -124,8 +124,8 @@ class Aggregator:
     def labels(self, providers: Iterable[str]) -> dict[str, str]:
         """Provider key -> anonymous label, in a seeded shuffle that ignores the input order."""
         order = sorted(set(providers))
-        # Not for security: the shuffle only has to be reproducible per run.
-        random.Random(self.seed).shuffle(order)  # noqa: S311
+        # Not for security: the order only has to be reproducible per run and independent of the input.
+        order.sort(key=lambda provider: hashlib.sha256(f"{self.seed}:{provider}".encode()).digest())
         return {provider: self._label(position) for position, provider in enumerate(order)}
 
     def aggregate(

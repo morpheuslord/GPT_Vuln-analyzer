@@ -9,7 +9,7 @@ import { renderRoute } from "@/test/render";
 import { HYPOTHESES_NOTE } from "./HypothesesPanel";
 
 const { server } = mockServer();
-beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 

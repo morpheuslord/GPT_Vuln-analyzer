@@ -267,7 +267,8 @@ class ParserSelector:
                 continue
             try:
                 record = parser.parse_line(line, line_no, source)
-            except Exception:  # a format bug must not stop the whole file
+            # Crash barrier: a bug in one format's parser must not stop the whole file.
+            except (ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError):
                 record = None
             if record is not None or line.startswith("#"):
                 return record

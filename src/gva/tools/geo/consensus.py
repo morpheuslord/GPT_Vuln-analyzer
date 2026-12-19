@@ -22,7 +22,8 @@ class GeoConsensus:
     @staticmethod
     def distance_km(a: GeoReading, b: GeoReading) -> float:
         """Great-circle distance between two readings that both have coordinates."""
-        assert a.lat is not None and a.lon is not None and b.lat is not None and b.lon is not None  # noqa: S101
+        if a.lat is None or a.lon is None or b.lat is None or b.lon is None:
+            raise ValueError("both readings need coordinates")
         p1, p2 = math.radians(a.lat), math.radians(b.lat)
         dphi, dlam = p2 - p1, math.radians(b.lon - a.lon)
         h = math.sin(dphi / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dlam / 2) ** 2

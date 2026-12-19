@@ -13,7 +13,7 @@ import builtins
 import re
 from collections.abc import AsyncGenerator, AsyncIterator
 from datetime import datetime
-from typing import Any, NoReturn
+from typing import Any, ClassVar, NoReturn
 
 import google.auth
 from google.api_core import exceptions as api_errors
@@ -25,7 +25,7 @@ from pydantic import SecretStr
 from gva.errors import ConfigError, GVAError
 from gva.ingest.guard import ReadOnlyGuard
 from gva.ingest.planner import KeyPlanner
-from gva.ingest.sources import SKIP_OLDER, LogSource, ObjectRef, Prompt, SourceOptions
+from gva.ingest.sources import SKIP_OLDER, LogSource, ObjectRef, SourceOptions
 
 READ_ONLY_SCOPE = "https://www.googleapis.com/auth/devstorage.read_only"
 RANGE_SIZE = 4 * 1024 * 1024
@@ -52,6 +52,12 @@ class ReadOnlyAuthorizedSession(AuthorizedSession):
 
 class GCSSource(LogSource):
     """Lists and streams objects under ``gs://bucket/prefix``."""
+
+    READ_ERRORS: ClassVar[tuple[type[Exception], ...]] = (
+        *LogSource.READ_ERRORS,
+        GoogleAuthError,
+        api_errors.GoogleAPIError,
+    )
 
     def __init__(
         self,
@@ -168,14 +174,16 @@ class GCSSource(LogSource):
                 pass
             return sorted(str(p) for p in listing.prefixes)
 
-        return await asyncio.to_thread(prefixes)
+        try:
+            return await asyncio.to_thread(prefixes)
+        except (GoogleAuthError, api_errors.GoogleAPIError) as exc:
+            self.raise_translated(exc)
 
 
 def from_uri(
     uri: str,
     options: SourceOptions,
     *,
-    prompt: Prompt | None = None,
     static_keys: tuple[SecretStr, SecretStr] | None = None,
 ) -> GCSSource:
     """Build a ``GCSSource`` from ``gs://bucket/prefix``. GCS never needs a prompt or static keys."""

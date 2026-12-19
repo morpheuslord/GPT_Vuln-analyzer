@@ -4,19 +4,20 @@ Compiled SQL must bind on DuckDB and keep every value inside its quoted literal.
 compiler will not handle raises RuleSkipped, which is the documented outcome and not a crash.
 """
 
+import importlib
 import shutil
 import sys
 import tempfile
 from pathlib import Path
 
 import atheris
+from hostile import HOSTILE_VALUES as HOSTILE
+from hostile import has_stray_semicolon
 
 # DuckDB imports numpy itself when a Python function is registered and, inside the packaged
 # fuzzer, reports any failure only as "numpy is not installed". Importing it here first means a
 # broken bundle fails with numpy's own error, which names the module that is missing.
-import numpy  # noqa: F401
-from hostile import HOSTILE_VALUES as HOSTILE
-from hostile import has_stray_semicolon
+importlib.import_module("numpy")
 
 with atheris.instrument_imports():
     import duckdb
@@ -46,7 +47,7 @@ LOGSOURCES = [
 ]
 
 
-def TestOneInput(data: bytes) -> None:
+def test_one_input(data: bytes) -> None:
     fuzzed = atheris.FuzzedDataProvider(data)
     # A made-up field name is usually unmapped, which must be a skip.
     field = fuzzed.PickValueInList(FIELDS) if fuzzed.ConsumeBool() else fuzzed.ConsumeUnicodeNoSurrogates(40)
@@ -67,13 +68,13 @@ def TestOneInput(data: bytes) -> None:
     if has_stray_semicolon(compiled.sql):
         raise RuntimeError(f"compiled SQL has a stray ';' or an open quote: {compiled.sql[:300]!r}")
     try:
-        READER._conn.execute("EXPLAIN " + compiled.sql)
+        READER.explain(compiled.sql)
     except duckdb.Error as exc:
         raise RuntimeError(f"compiled SQL does not bind on DuckDB: {exc}") from exc
 
 
 if __name__ == "__main__":
-    atheris.Setup(sys.argv, TestOneInput)
+    atheris.Setup(sys.argv, test_one_input)
     try:
         atheris.Fuzz()
     finally:

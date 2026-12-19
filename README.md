@@ -43,7 +43,7 @@ misconfigurations, API authorisation flaws, suspicious log activity.
 ## Tools
 
 | Tool | What it triages |
-|---|---|
+| --- | --- |
 | `nmap` | Service scans, version-to-CVE candidates with KEV and EPSS |
 | `dns`, `subdomains` | Records, SPF, DMARC, DKIM, DNSSEC, zone transfers, takeover fingerprints |
 | `tls`, `http`, `jwt` | Protocols and chains, headers, cookies, CSP and CORS, RFC 8725 token checks |

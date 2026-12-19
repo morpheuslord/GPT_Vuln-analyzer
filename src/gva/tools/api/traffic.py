@@ -145,7 +145,7 @@ class TrafficReader:
             segments = [s for s in e.path.split("/") if s and not VERSION_SEGMENT.match(s)]
             resource = segments[-1] if segments else ""
             rows = e.body_json if isinstance(e.body_json, list) else [e.body_json]
-            if e.method == "POST" or e.method == "GET":
+            if e.method in {"POST", "GET"}:
                 for row in rows:
                     if isinstance(row, dict) and row.get("id") is not None:
                         owned[resource][e.identity].add(str(row["id"]))

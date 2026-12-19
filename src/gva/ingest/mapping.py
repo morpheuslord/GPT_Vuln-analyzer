@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import math
 import re
 
 # The regex parser's own modules: typeshed stubs only their deprecated aliases (sre_parse,
@@ -184,13 +185,20 @@ class ValueTransformer:
         """Return the converted value. Raises ``TransformError`` when it cannot be converted."""
         if value is None:
             return None
-        handler = getattr(self, f"_t_{rule.transform}")
         try:
-            return handler(value, rule, year)
+            return self._convert(rule, value, year)
         except TransformError:
             raise
         except (ValueError, TypeError, OverflowError) as exc:
             raise TransformError(f"{rule.transform}: {str(exc)[:120]}") from None
+
+    def _convert(self, rule: FieldMap, value: Any, year: int | None) -> Any:
+        """Call the ``_t_*`` handler for the rule, giving it only the inputs it reads."""
+        if rule.transform == "map":
+            return self._t_map(value, rule.value_map)
+        if rule.transform == "syslog_time":
+            return self._t_syslog_time(value, year)
+        return getattr(self, f"_t_{rule.transform}")(value)
 
     @staticmethod
     def text(value: Any) -> str:
@@ -198,19 +206,19 @@ class ValueTransformer:
             return value
         return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
-    def _t_none(self, value: Any, rule: FieldMap, year: int | None) -> Any:
+    def _t_none(self, value: Any) -> Any:
         return value
 
-    def _t_str(self, value: Any, rule: FieldMap, year: int | None) -> str:
+    def _t_str(self, value: Any) -> str:
         return self.text(value)
 
-    def _t_lower(self, value: Any, rule: FieldMap, year: int | None) -> str:
+    def _t_lower(self, value: Any) -> str:
         return self.text(value).lower()
 
-    def _t_upper(self, value: Any, rule: FieldMap, year: int | None) -> str:
+    def _t_upper(self, value: Any) -> str:
         return self.text(value).upper()
 
-    def _t_int(self, value: Any, rule: FieldMap, year: int | None) -> int:
+    def _t_int(self, value: Any) -> int:
         if isinstance(value, bool):
             raise TransformError("int: a boolean is not a number")
         if isinstance(value, int):
@@ -220,15 +228,15 @@ class ValueTransformer:
             raise TransformError("int: not a whole number")
         return int(number)
 
-    def _t_float(self, value: Any, rule: FieldMap, year: int | None) -> float:
+    def _t_float(self, value: Any) -> float:
         if isinstance(value, bool):
             raise TransformError("float: a boolean is not a number")
         number = float(str(value).strip())
-        if number != number or number in (float("inf"), float("-inf")):
+        if not math.isfinite(number):
             raise TransformError("float: not a finite number")
         return number
 
-    def _t_bool(self, value: Any, rule: FieldMap, year: int | None) -> bool:
+    def _t_bool(self, value: Any) -> bool:
         if isinstance(value, bool):
             return value
         text = self.text(value).strip().lower()
@@ -238,7 +246,7 @@ class ValueTransformer:
             return False
         raise TransformError("bool: not a yes/no value")
 
-    def _t_ip(self, value: Any, rule: FieldMap, year: int | None) -> str:
+    def _t_ip(self, value: Any) -> str:
         text = self.text(value).strip()
         if text.startswith("[") and "]" in text:  # "[::1]:443"
             text = text[1 : text.index("]")]
@@ -246,27 +254,27 @@ class ValueTransformer:
             text = text.split(":", 1)[0]
         return str(ipaddress.ip_address(text))
 
-    def _t_map(self, value: Any, rule: FieldMap, year: int | None) -> Any:
-        table = rule.value_map or {}
+    def _t_map(self, value: Any, value_map: dict[str, JsonValue] | None) -> Any:
+        table = value_map or {}
         key = self.text(value)
         if key not in table:
             raise TransformError("map: value not in value_map")
         return table[key]
 
-    def _t_epoch_s(self, value: Any, rule: FieldMap, year: int | None) -> int:
-        return self.check_time(round(self._t_float(value, rule, year) * 1000))
+    def _t_epoch_s(self, value: Any) -> int:
+        return self.check_time(round(self._t_float(value) * 1000))
 
-    def _t_epoch_ms(self, value: Any, rule: FieldMap, year: int | None) -> int:
-        return self.check_time(round(self._t_float(value, rule, year)))
+    def _t_epoch_ms(self, value: Any) -> int:
+        return self.check_time(round(self._t_float(value)))
 
-    def _t_iso8601(self, value: Any, rule: FieldMap, year: int | None) -> int:
+    def _t_iso8601(self, value: Any) -> int:
         return self.check_time(self.ms(self.parse_iso(self.text(value))))
 
-    def _t_w3c_datetime(self, value: Any, rule: FieldMap, year: int | None) -> int:
+    def _t_w3c_datetime(self, value: Any) -> int:
         # "2026-12-16 10:00:00" or "2026-12-16\t10:00:00"; W3C logs are UTC.
         return self.check_time(self.ms(self.parse_iso(" ".join(self.text(value).split()))))
 
-    def _t_clf_time(self, value: Any, rule: FieldMap, year: int | None) -> int:
+    def _t_clf_time(self, value: Any) -> int:
         match = self.CLF.match(self.text(value).strip().strip("[]"))
         if match is None:
             raise TransformError("clf_time: expected 10/Oct/2000:13:55:36 -0700")
@@ -279,11 +287,11 @@ class ValueTransformer:
         moment = datetime(int(year_text), month, int(day), int(hour), int(minute), int(second), tzinfo=zone)
         return self.check_time(self.ms(moment))
 
-    def _t_syslog_time(self, value: Any, rule: FieldMap, year: int | None) -> int:
+    def _t_syslog_time(self, value: Any, year: int | None) -> int:
         text = " ".join(self.text(value).split())
         match = self.SYSLOG.match(text)
         if match is None:  # RFC 5424 uses ISO 8601
-            return self._t_iso8601(text, rule, year)
+            return self._t_iso8601(text)
         if year is None:
             raise TransformError("syslog_time: the line has no year and the object has no date")
         month = self.MONTHS.get(match[1].lower())
@@ -301,14 +309,14 @@ class ValueTransformer:
         "%d/%b/%Y:%H:%M:%S %z",
     )
 
-    def _t_auto_time(self, value: Any, rule: FieldMap, year: int | None) -> int:
+    def _t_auto_time(self, value: Any) -> int:
         """Epoch seconds or milliseconds, ISO 8601, or a common app or web server layout (UTC if no zone)."""
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             number = float(value)
             return self.check_time(round(number if number > 1e11 else number * 1000))
         text = " ".join(self.text(value).strip().strip("[]").split())
         if re.fullmatch(r"\d{9,13}(?:\.\d+)?", text):
-            return self._t_auto_time(float(text), rule, year)
+            return self._t_auto_time(float(text))
         try:
             return self.check_time(self.ms(self.parse_iso(text.replace(",", "."))))
         except ValueError:
@@ -467,7 +475,7 @@ class CompiledMapping:
         if self.spec.origin != "builtin":
             # Patterns from models and users are checked, but long lines stay the worst case for
             # any backtracking engine, so untrusted patterns see shorter lines.
-            parser.MAX_LINE = 8 * 1024  # type: ignore[misc]
+            parser.max_line = 8 * 1024
         return parser
 
     def map(self, record: ParsedRecord, year: int | None = None) -> MappedRecord:
@@ -634,7 +642,7 @@ def is_object_path(model: type[OcsfObject], path: str) -> bool:
         info = next((f for name, f in fields.items() if (f.alias or name) == part), None)
         if info is None:
             return False
-        current = AttributeDictionary._unwrap(info.annotation)
+        current = AttributeDictionary.unwrap(info.annotation)
     return isinstance(current, type) and issubclass(current, OcsfObject)
 
 

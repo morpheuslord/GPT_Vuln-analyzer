@@ -71,14 +71,14 @@ class TemplateMiner:
         self._overflow: _Cluster | None = None
 
     @staticmethod
-    def _mask(token: str) -> str:
+    def mask(token: str) -> str:
         """Values become wildcards up front; words that merely hold a digit (``ssh2``, ``http2``) stay."""
         is_value = NUMERIC_TOKEN.match(token) or HEX_TOKEN.match(token) or token.startswith(("0x", "/"))
         return WILDCARD if is_value else token
 
     def add(self, message: str, line_no: int = 0) -> int:
         """Place one message in a template and return the template's cluster index."""
-        tokens = [self._mask(t) for t in message.split()[: self.MAX_TOKENS]] or [""]
+        tokens = [self.mask(t) for t in message.split()[: self.MAX_TOKENS]] or [""]
         cluster = self._place(tokens, line_no)
         cluster.count += 1
         if len(cluster.examples) < self.MAX_EXAMPLES:
@@ -238,7 +238,7 @@ class TemplateCache:
     @staticmethod
     def matches(pattern: str, example: str) -> bool:
         """True when ``example`` fits ``pattern`` once digits are masked the way the miner does it."""
-        masked = " ".join(TemplateMiner._mask(t) for t in example.split())
+        masked = " ".join(TemplateMiner.mask(t) for t in example.split())
         regex = r"\s+".join(r"\S+" if tok == WILDCARD else re.escape(tok) for tok in pattern.split())
         return bool(regex) and re.fullmatch(regex, masked) is not None
 

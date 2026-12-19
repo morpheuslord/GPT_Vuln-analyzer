@@ -40,7 +40,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from gva import __version__
 from gva.errors import ConfigError, IntelUnavailable
-from gva.intel.feeds.base import FeedLoader, FeedSource, Rows, size_text
+from gva.intel.feeds.base import FeedSource, HttpsFetcher, size_text
 from gva.intel.store import FETCHED_SUFFIX, IntelStore, Snapshot
 from gva.rules.audit import RulesLog
 from gva.rules.loaders.base import LoaderRegistry
@@ -142,7 +142,7 @@ class SourceFolder(BaseModel):
         """Does this repository path sit inside the folder and pass its include and exclude globs?"""
         if not repo_path.startswith(self.path + "/"):
             return False
-        return LoaderRegistry._wanted(repo_path[len(self.path) + 1 :], self.include, self.exclude)
+        return LoaderRegistry.is_wanted(repo_path[len(self.path) + 1 :], self.include, self.exclude)
 
 
 class RuleSourceEntry(BaseModel):
@@ -445,8 +445,8 @@ class _CappedReader(io.RawIOBase):
         return len(data)
 
 
-class SourceFetcher(FeedLoader):
-    """Downloads one pinned archive and unpacks the mapped folders. Built on ``FeedLoader`` for the https rules."""
+class SourceFetcher(HttpsFetcher):
+    """Downloads one pinned archive and unpacks the mapped folders. Built on ``HttpsFetcher`` for the https rules."""
 
     source: ClassVar[FeedSource] = FeedSource(
         name="rules",
@@ -455,8 +455,6 @@ class SourceFetcher(FeedLoader):
         max_expanded_bytes=500_000_000,
         kind="json",
     )
-    columns: ClassVar[dict[str, tuple[str, ...]]] = {}
-    primary: ClassVar[str] = ""
 
     def __init__(
         self, client: httpx.AsyncClient, log: RulesLog, rules_dir: Path, limits: ExtractLimits | None = None
@@ -469,7 +467,7 @@ class SourceFetcher(FeedLoader):
     @staticmethod
     def check_url(url: str, name: str) -> None:
         """https only (any letter case), and only the GitHub hosts. Called for the first url and every redirect hop."""
-        FeedLoader.check_url(url, name)
+        HttpsFetcher.check_url(url, name)
         parsed = urlparse(url)
         try:
             port = parsed.port
@@ -477,9 +475,6 @@ class SourceFetcher(FeedLoader):
             port = -1
         if (parsed.hostname or "").lower() not in ALLOWED_HOSTS or parsed.username or port not in (None, 443):
             raise IntelUnavailable(f"{name}: refusing host {parsed.hostname!r}; only GitHub hosts are allowed")
-
-    def parse(self, payload: bytes) -> Rows:
-        raise IntelUnavailable("rules: this loader unpacks archives, it does not parse feeds")
 
     async def download(self, url: str, *, max_bytes: int, headers: dict[str, str] | None = None, **info: Any) -> bytes:
         """One logged download: the log gets the url, size, sha256 and time, or the reason it was refused."""
@@ -516,7 +511,7 @@ class SourceFetcher(FeedLoader):
         self.log.event("fetch", f"{entry.id}: {entry.branch} is at {sha[:12]}", source=entry.id, commit=sha, url=url)
         return sha
 
-    async def fetch(self, entry: RuleSourceEntry, commit: str) -> InstalledSource:  # type: ignore[override]
+    async def fetch(self, entry: RuleSourceEntry, commit: str) -> InstalledSource:
         """Download ``commit`` and install its mapped folders. Any failure keeps the previous install."""
         if not COMMIT_SHA.fullmatch(commit):
             raise IntelUnavailable(f"{entry.id}: not a full commit sha")

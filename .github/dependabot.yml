@@ -10,6 +10,15 @@ updates:
       github-actions:
         patterns: ["*"]
 
+  # The image digests pinned in the Dockerfiles; without these entries they would never move.
+  - package-ecosystem: docker
+    directories: ["/", "/.clusterfuzzlite"]
+    schedule:
+      interval: weekly
+    groups:
+      docker-images:
+        patterns: ["*"]
+
   - package-ecosystem: uv
     directory: "/"
     schedule:
@@ -22,6 +31,15 @@ updates:
     directory: "/web"
     schedule:
       interval: weekly
+    ignore:
+      # eslint-plugin-jsx-a11y 6.10.2 only supports ESLint up to 9; lift this once it supports 10.
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@eslint/js"
+        update-types: ["version-update:semver-major"]
+      # typescript-eslint 8 supports TypeScript below 6.1; lift this once it supports 7.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       web-dependencies:
         patterns: ["*"]

@@ -53,7 +53,7 @@ def build_document(fuzzed: atheris.FuzzedDataProvider) -> str:
     )
 
 
-def TestOneInput(data: bytes) -> None:
+def test_one_input(data: bytes) -> None:
     fuzzed = atheris.FuzzedDataProvider(data)
     text = build_document(fuzzed) if fuzzed.ConsumeBool() else fuzzed.ConsumeUnicodeNoSurrogates(8192)
     try:
@@ -72,5 +72,5 @@ def TestOneInput(data: bytes) -> None:
 
 
 if __name__ == "__main__":
-    atheris.Setup(sys.argv, TestOneInput)
+    atheris.Setup(sys.argv, test_one_input)
     atheris.Fuzz()

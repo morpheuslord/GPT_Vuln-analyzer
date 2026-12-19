@@ -63,7 +63,7 @@ class TlsChecker:
         else:
             self.out.skip("certificate: no certificate details were available")
         self._stapling_and_hsts(obs, refs)
-        self._vulnerabilities(obs, refs)
+        self._vulnerabilities(obs)
         if obs.engine == "builtin":
             self.out.finding(
                 "TLS-ENGINE-LIMITED",
@@ -416,7 +416,7 @@ class TlsChecker:
 
     # ------------------------------------------------------ named vulns
 
-    def _vulnerabilities(self, obs: TlsObservation, refs: dict[str, str | None]) -> None:
+    def _vulnerabilities(self, obs: TlsObservation) -> None:
         for name, result in obs.vulnerabilities.items():
             fid = self.out.fact(
                 f"tls.vuln.{name}", "tls.vuln", {"vulnerable": result.vulnerable, "detail": result.detail[:200]}

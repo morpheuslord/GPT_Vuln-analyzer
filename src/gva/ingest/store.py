@@ -207,8 +207,7 @@ class EventStore:
         return offered
 
     def _insert(self, batch: list[tuple[Any, ...]]) -> None:
-        placeholders = ", ".join("?" * 14)
-        self._conn.executemany(f"INSERT OR IGNORE INTO events VALUES ({placeholders})", batch)  # noqa: S608
+        self._conn.executemany("INSERT OR IGNORE INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", batch)
 
     def read_only(self) -> EventStore:
         """Close this (writing) connection and reopen the file read-only."""
@@ -232,6 +231,10 @@ class EventStore:
             getattr(types, returns),
             null_handling="special" if special_nulls else "default",
         )
+
+    def explain(self, sql: str) -> None:
+        """Ask DuckDB to plan ``sql`` without running it; raises DuckDB's error when it does not bind."""
+        self.query(f"EXPLAIN {sql}")
 
     def count(self) -> int:
         return int(self.query("SELECT count(*) AS n FROM events")[0]["n"])
@@ -257,33 +260,27 @@ class EventStore:
     def rollups(self, principals: list[str] | None = None, limit: int = 25) -> list[PrincipalRollup]:
         """Per-principal counts, for the named principals or the busiest ``limit`` ones."""
         limit = max(1, min(limit, 500))
-        errors = ", ".join("?" * len(ERROR_CODES))
-        where = "principal IS NOT NULL"
-        params: list[Any] = list(ERROR_CODES)
-        if principals is not None:
-            if not principals:
-                return []
-            where += f" AND principal IN ({', '.join('?' * len(principals))})"
-            params += principals
-        sql = f"""
+        if principals is not None and not principals:
+            return []
+        sql = """
             SELECT principal,
                    count(*) AS events,
-                   count(*) FILTER (WHERE error_code IN ({errors})) AS errors,
+                   count(*) FILTER (WHERE list_contains(?::VARCHAR[], error_code)) AS errors,
                    count(DISTINCT operation) AS operations,
                    list_sort(list_distinct(list(region) FILTER (WHERE region IS NOT NULL)))[1:20] AS regions,
                    list_sort(list_distinct(list(src_ip) FILTER (WHERE src_ip IS NOT NULL)))[1:20] AS src_ips,
                    min(time) AS first,
                    max(time) AS last
-            FROM events WHERE {where}
-            GROUP BY principal ORDER BY events DESC, principal LIMIT {int(limit)}
-        """  # noqa: S608 - only placeholders and an int are formatted in
+            FROM events WHERE principal IS NOT NULL AND (? OR list_contains(?::VARCHAR[], principal))
+            GROUP BY principal ORDER BY events DESC, principal LIMIT ?
+        """
+        params: list[Any] = [list(ERROR_CODES), principals is None, principals or [], limit]
         return [PrincipalRollup.model_validate(row) for row in self.query(sql, params)]
 
 
 class QueryCatalog:
     """The only queries an LLM may run against the store: fixed SQL, typed parameters, capped rows."""
 
-    COLUMNS = "record_id, time, format, class_uid, principal, operation, service, src_ip, region, error_code"
     MAX_LIMIT = 50
     MAX_TEXT = 512
     QUERIES: ClassVar[dict[str, tuple[str, tuple[str, ...], str]]] = {
@@ -323,28 +320,47 @@ class QueryCatalog:
         return [{k: _json(v) for k, v in row.items()} for row in rows]
 
     def _run(self, name: str, value: str, limit: int) -> list[dict[str, Any]]:
-        order = f"ORDER BY time DESC NULLS LAST, record_id LIMIT {int(limit)}"
-        errors = ", ".join("?" * len(ERROR_CODES))
-        select = f"SELECT {self.COLUMNS} FROM events"  # noqa: S608 - constant column list
+        codes = list(ERROR_CODES)
         if name == "record":
-            return self.store.query(f"{select} WHERE record_id = ?", [value])
+            return self.store.query(
+                "SELECT record_id, time, format, class_uid, principal, operation, service, src_ip, region, error_code "
+                "FROM events WHERE record_id = ?",
+                [value],
+            )
         if name == "events_for_principal":
-            return self.store.query(f"{select} WHERE principal = ? {order}", [value])
+            return self.store.query(
+                "SELECT record_id, time, format, class_uid, principal, operation, service, src_ip, region, error_code "
+                "FROM events WHERE principal = ? ORDER BY time DESC NULLS LAST, record_id LIMIT ?",
+                [value, limit],
+            )
         if name == "errors_for_principal":
-            sql = f"{select} WHERE principal = ? AND error_code IN ({errors}) {order}"
-            return self.store.query(sql, [value, *ERROR_CODES])
+            return self.store.query(
+                "SELECT record_id, time, format, class_uid, principal, operation, service, src_ip, region, error_code "
+                "FROM events WHERE principal = ? AND list_contains(?::VARCHAR[], error_code) "
+                "ORDER BY time DESC NULLS LAST, record_id LIMIT ?",
+                [value, codes, limit],
+            )
         if name == "events_for_operation":
-            return self.store.query(f"{select} WHERE operation = ? {order}", [value])
+            return self.store.query(
+                "SELECT record_id, time, format, class_uid, principal, operation, service, src_ip, region, error_code "
+                "FROM events WHERE operation = ? ORDER BY time DESC NULLS LAST, record_id LIMIT ?",
+                [value, limit],
+            )
         if name == "events_from_ip":
-            return self.store.query(f"{select} WHERE src_ip = ? {order}", [value])
+            return self.store.query(
+                "SELECT record_id, time, format, class_uid, principal, operation, service, src_ip, region, error_code "
+                "FROM events WHERE src_ip = ? ORDER BY time DESC NULLS LAST, record_id LIMIT ?",
+                [value, limit],
+            )
         if name == "principal_summary":
             return [rollup.model_dump(mode="json") for rollup in self.store.rollups([value])]
-        sql = f"""
-            SELECT operation, count(*) AS events, count(*) FILTER (WHERE error_code IN ({errors})) AS errors
-            FROM events WHERE principal = ? AND operation IS NOT NULL
-            GROUP BY operation ORDER BY events DESC, operation LIMIT {self.MAX_LIMIT}
-        """  # noqa: S608 - placeholders only
-        return self.store.query(sql, [*ERROR_CODES, value])
+        return self.store.query(
+            "SELECT operation, count(*) AS events, "
+            "count(*) FILTER (WHERE list_contains(?::VARCHAR[], error_code)) AS errors "
+            "FROM events WHERE principal = ? AND operation IS NOT NULL "
+            "GROUP BY operation ORDER BY events DESC, operation LIMIT ?",
+            [codes, value, self.MAX_LIMIT],
+        )
 
 
 def _json(value: Any) -> JsonValue:
@@ -395,17 +411,13 @@ class BaselineStore:
     def seen(self, source_key: str, kind: str, values: set[str]) -> set[str]:
         """The subset of ``values`` this source has shown before."""
         self._kind(kind)
-        found: set[str] = set()
-        items = sorted(values)
-        for start in range(0, len(items), 500):
-            chunk = items[start : start + 500]
-            marks = ", ".join("?" * len(chunk))
-            rows = self._conn.execute(
-                f"SELECT value FROM baseline WHERE source_key = ? AND kind = ? AND value IN ({marks})",  # noqa: S608
-                [source_key, kind, *chunk],
-            ).fetchall()
-            found.update(row[0] for row in rows)
-        return found
+        if not values:
+            return set()
+        rows = self._conn.execute(
+            "SELECT value FROM baseline WHERE source_key = ? AND kind = ? AND list_contains(?::VARCHAR[], value)",
+            [source_key, kind, sorted(values)],
+        ).fetchall()
+        return {row[0] for row in rows}
 
     def record(self, source_key: str, kind: str, values: set[str], at: datetime) -> None:
         self._kind(kind)

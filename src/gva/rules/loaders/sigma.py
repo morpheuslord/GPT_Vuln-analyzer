@@ -57,6 +57,9 @@ class SigmaLoader(RuleLoader):
     # Ids that are not UUIDs are swapped for a UUID derived from them before pySigma sees the rule.
     ID_SPACE: ClassVar[uuid.UUID] = uuid.UUID("6f1f3c52-3d0e-5a3e-9a43-67a7b1d0c0de")
 
+    def sniff(self, text: str) -> bool:
+        return "detection:" in text or "correlation:" in text
+
     def parse(self, text: str, where: str, provenance: Provenance) -> LoadResult:
         from sigma.collection import SigmaCollection
         from sigma.correlations import SigmaCorrelationRule
@@ -275,9 +278,9 @@ class SigmaLoader(RuleLoader):
     def _triple(source: Any) -> tuple[Any, Any, Any]:
         return source.product, source.service, source.category
 
-    def _rename(self, token: str, key: str) -> str:
-        if token == "them":  # noqa: S105  # nosec B105 - a Sigma condition word, not a secret
+    def _rename(self, word: str, key: str) -> str:
+        if word == "them":
             return f"{key}__*"
-        if token in self.CONDITION_WORDS or token.isdigit():
-            return token
-        return f"{key}__{token}"
+        if word in self.CONDITION_WORDS or word.isdigit():
+            return word
+        return f"{key}__{word}"

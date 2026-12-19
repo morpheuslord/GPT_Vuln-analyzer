@@ -236,7 +236,9 @@ class CorsEvaluator:
                 remediation="Send Vary: Origin whenever the allowed origin depends on the request.",
             )
         pre = by_name.get("preflight")
-        if pre and pre.error is None and pre.acam and ("*" in pre.acam or (pre.reflected and creds["preflight"])):
+        if pre is None or pre.error is not None or not pre.acam:
+            return  # no usable preflight answer to judge
+        if "*" in pre.acam or (pre.reflected and creds["preflight"]):
             self.out.finding(
                 "CORS-PREFLIGHT-WILD-METHODS",
                 "Fetch Standard",

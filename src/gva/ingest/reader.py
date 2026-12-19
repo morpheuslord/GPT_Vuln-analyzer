@@ -241,7 +241,7 @@ class ObjectReader:
         except (zlib.error, OSError, EOFError, lzma.LZMAError) as exc:
             result.truncated = True
             result.error = self._describe_error(result, exc)
-        except Exception as exc:  # SDK errors mid-stream: keep what was read, report the rest
+        except source.READ_ERRORS as exc:  # SDK errors mid-stream: keep what was read, report the rest
             result.truncated = True
             result.error = f"read failed: {type(exc).__name__}: {str(exc)[:200]}"
         if inflater is not None and inflater.more:
@@ -345,7 +345,7 @@ class ObjectReader:
             result.error = "parquet objects need the ingest extra (duckdb)"
             result.text = ""
             return
-        except Exception as exc:  # any reader error on a hostile or broken file
+        except (OSError, ValueError) as exc:  # a hostile or broken file (duckdb errors arrive as ValueError)
             result.error = f"unreadable parquet data: {type(exc).__name__}"
             result.text = ""
             return
@@ -392,5 +392,7 @@ def parquet_text(data: bytes, limit: int) -> tuple[str, bool]:
                         return "\n".join(lines) + "\n", True
                     lines.append(line)
         return ("\n".join(lines) + "\n") if lines else "", False
+    except duckdb.Error as exc:
+        raise ValueError("duckdb could not read the parquet data") from exc
     finally:
         os.unlink(name)

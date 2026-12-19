@@ -152,7 +152,7 @@ def install_stand_in_loader(monkeypatch: Any) -> None:
         result = LoadResult()
         for path in sorted(root.rglob("*.yml")) if root.is_dir() else []:
             rel = str(path.relative_to(root))
-            if not self._wanted(rel, include or ["**/*"], exclude or []):
+            if not self.is_wanted(rel, include or ["**/*"], exclude or []):
                 continue
             if path.name.startswith("bad"):
                 result.skip(rel, "parse", "stand-in loader: bad rule")

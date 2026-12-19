@@ -64,21 +64,13 @@ class FeedSource(BaseModel):
     kind: Literal["json", "csv", "csv-gz", "xml", "xml-zip", "json-zip"]
 
 
-class FeedLoader(ABC):
-    """One intel source. Subclasses set ``source``, ``columns`` and implement ``parse``."""
+class HttpsFetcher:
+    """The https-only, size-capped download shared by the feed loaders and the rule source fetcher."""
 
     source: ClassVar[FeedSource]
-    # table -> column order for every table this feed owns and replaces.
-    columns: ClassVar[dict[str, tuple[str, ...]]]
-    # The table whose row count becomes ``Snapshot.records``.
-    primary: ClassVar[str]
-    # Incremental feeds upsert instead of clearing their tables first.
-    replace_all: ClassVar[bool] = True
 
-    def __init__(self, client: httpx.AsyncClient, url_override: str | None = None) -> None:
+    def __init__(self, client: httpx.AsyncClient) -> None:
         self.client = client
-        self.url = url_override or self.source.url
-        self.skipped = 0
         # The updater swaps in a live reporter; on its own a loader reports to nobody.
         self.progress = ProgressReporter(None, "")
 
@@ -128,6 +120,22 @@ class FeedLoader(ABC):
             except httpx.HTTPError as exc:
                 raise IntelUnavailable(f"{name}: network error ({type(exc).__name__})") from exc
         raise IntelUnavailable(f"{name}: too many redirects")
+
+
+class FeedLoader(HttpsFetcher, ABC):
+    """One intel source. Subclasses set ``source``, ``columns`` and implement ``parse``."""
+
+    # table -> column order for every table this feed owns and replaces.
+    columns: ClassVar[dict[str, tuple[str, ...]]]
+    # The table whose row count becomes ``Snapshot.records``.
+    primary: ClassVar[str]
+    # Incremental feeds upsert instead of clearing their tables first.
+    replace_all: ClassVar[bool] = True
+
+    def __init__(self, client: httpx.AsyncClient, url_override: str | None = None) -> None:
+        super().__init__(client)
+        self.url = url_override or self.source.url
+        self.skipped = 0
 
     async def fetch(self) -> bytes:
         """Download the feed and undo its compression, within the expansion cap."""

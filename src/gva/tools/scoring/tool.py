@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
@@ -371,7 +372,8 @@ class ScoreTool(Tool[ScoreInput]):
                     candidates[cpe] = matcher.match(cpe)[:MAX_CANDIDATES_PER_CPE]
                     await matched.advance(item=cpe)
             obs.candidates = candidates
-        except Exception as exc:  # a damaged snapshot must read as "unknown", never crash the run
+        # A damaged snapshot must read as "unknown", never crash the run.
+        except (sqlite3.Error, IntelUnavailable, OSError, ValueError, KeyError, TypeError) as exc:
             obs.intel_available = False
             obs.intel_problem = f"intel snapshot could not be read ({type(exc).__name__})"
             obs.records = {cve: self._unknown(cve, "intel snapshot unreadable") for cve in self._all_cves(obs.items)}

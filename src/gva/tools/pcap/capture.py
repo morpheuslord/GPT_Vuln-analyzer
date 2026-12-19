@@ -13,6 +13,9 @@ remembers why it stopped, so a cut-off file is reported instead of passing silen
 from __future__ import annotations
 
 import gzip
+import importlib
+import ipaddress
+import struct
 import zlib
 from collections import Counter
 from pathlib import Path
@@ -114,18 +117,26 @@ class CaptureReader:
     MAX_TRACKED_ADDRESSES = 1_000_000
     MAX_WARNINGS = 20
     MAX_PACKET_WARNINGS = 5  # undecodable packets warned one by one; the rest are summed up at the end
-    # Compared against parsed addresses only; nothing ever binds to these.
-    UNSPECIFIED: ClassVar[frozenset[str]] = frozenset({"0.0.0.0", "::"})  # noqa: S104  (a lookup set, not a bind)
+    # Crash barriers around Scapy: a damaged file or an odd packet is counted, never fatal. Scapy's own
+    # exception type is added at run time, because Scapy is an optional install.
+    READ_ERRORS: ClassVar[tuple[type[Exception], ...]] = (OSError, EOFError, ValueError, struct.error, zlib.error)
+    PACKET_ERRORS: ClassVar[tuple[type[Exception], ...]] = (
+        ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError, struct.error,
+    )  # fmt: skip
+    LOAD_ERRORS: ClassVar[tuple[type[Exception], ...]] = (OSError, ValueError, AttributeError, RuntimeError, KeyError)
 
     def __init__(self, inputs: PcapInput, *, progress: ThreadProgress | None = None) -> None:
         # Progress shows the file name and counts; no address, port or payload goes out this way.
         self.progress = progress or ThreadProgress()
         try:
-            import scapy.all  # noqa: F401  # registers every layer and link type
+            importlib.import_module("scapy.all")  # registers every layer and link type
+            scapy_error: type[Exception] = importlib.import_module("scapy.error").Scapy_Exception
         except ImportError as exc:
             raise ToolUnavailable(f"The pcap tool needs Scapy. Install it with: {INSTALL_HINT}", INSTALL_HINT) from exc
-        except Exception as exc:  # Scapy can fail on odd hosts (routes, interfaces); never crash on that
+        except self.LOAD_ERRORS as exc:  # Scapy can fail on odd hosts (routes, interfaces); never crash on that
             raise ToolUnavailable(f"Scapy failed to load ({type(exc).__name__}).", INSTALL_HINT) from exc
+        self._read_errors = (*self.READ_ERRORS, scapy_error)
+        self._packet_errors = (*self.PACKET_ERRORS, scapy_error)
         self.inputs = inputs
         self._reset()
 
@@ -199,7 +210,7 @@ class CaptureReader:
                     pkt = next(iterator)
                 except StopIteration:
                     break
-                except Exception as exc:  # a damaged tail keeps what was read so far
+                except self._read_errors as exc:  # a damaged tail keeps what was read so far
                     self._truncate(f"capture damaged after packet {index}: {type(exc).__name__}")
                     break
                 if index >= self.inputs.max_packets:
@@ -208,7 +219,7 @@ class CaptureReader:
                 index += 1
                 try:
                     self._fold(pkt, index)
-                except Exception as exc:  # one odd packet is counted, not fatal
+                except self._packet_errors as exc:  # one odd packet is counted, not fatal
                     self._fold_errors += 1
                     self.agg.unparsed_packets += 1
                     if self._fold_errors <= self.MAX_PACKET_WARNINGS:
@@ -361,7 +372,11 @@ class CaptureReader:
             self.agg.arp_requests += 1
         if ip == str(arp.pdst):
             self.agg.arp_gratuitous += 1
-        if ip in self.UNSPECIFIED:
+        try:
+            probe = ipaddress.ip_address(ip).is_unspecified
+        except ValueError:
+            probe = False  # not an IP at all: keep it as a binding, as before
+        if probe:
             return  # ARP probes (RFC 5227) claim no address, so they bind nothing
         macs = self._arp.get(ip)
         if macs is None:

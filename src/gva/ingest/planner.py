@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from gva.errors import ConfigError
+from gva.errors import ConfigError, GVAError
 
 ListChildren = Callable[[str], Awaitable[list[str]]]
 
@@ -104,7 +104,7 @@ class KeyPlanner:
                 return [root]
             try:
                 children = await list_children(prefix)
-            except Exception as exc:  # any SDK or OS error: listing everything is still correct
+            except (GVAError, OSError, ValueError, RuntimeError) as exc:  # listing everything is still correct
                 self.warnings.append(f"could not plan by date ({type(exc).__name__}); listing everything")
                 return [root]
             for child in sorted(children, reverse=True):

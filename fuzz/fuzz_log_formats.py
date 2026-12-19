@@ -16,7 +16,7 @@ REGISTRY = FormatRegistry.default()
 NAMES = set(REGISTRY.names())
 
 
-def TestOneInput(data: bytes) -> None:
+def test_one_input(data: bytes) -> None:
     fuzzed = atheris.FuzzedDataProvider(data)
     sample = Sample(
         key=fuzzed.ConsumeUnicodeNoSurrogates(120),
@@ -34,5 +34,5 @@ def TestOneInput(data: bytes) -> None:
 
 
 if __name__ == "__main__":
-    atheris.Setup(sys.argv, TestOneInput)
+    atheris.Setup(sys.argv, test_one_input)
     atheris.Fuzz()

@@ -3,6 +3,7 @@
 import json
 from dataclasses import dataclass
 
+import httpx
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent
 from pydantic_ai.models import Model
@@ -10,7 +11,6 @@ from pydantic_evals.evaluators import Evaluator, EvaluatorContext
 
 from evals.corpora.schema import EvalFixture
 from evals.harness.outputs import AnalystOutput, CaseInput
-from evals.replay.recorder import RecordingError
 from evals.replay.tags import CallScope, CallTag
 
 DEFAULT_RUBRIC = (
@@ -48,10 +48,10 @@ class RubricJudge(Evaluator[CaseInput, AnalystOutput, None]):
         try:
             with CallScope(tag):
                 return (await agent.run(prompt)).output
-        except RecordingError:
-            raise
-        except Exception:
-            return None  # a broken judge is "unknown", never a pass
+        except (RuntimeError, OSError, ValueError, httpx.HTTPError):
+            # A broken judge is "unknown", never a pass. RecordingError is not in the tuple, so a
+            # missing recording still stops the run as the broken fixture it is.
+            return None
 
     async def evaluate(self, ctx: EvaluatorContext[CaseInput, AnalystOutput, None]) -> dict[str, bool | float]:
         if ctx.output.error:

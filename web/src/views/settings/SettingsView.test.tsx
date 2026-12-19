@@ -10,7 +10,7 @@ import { renderRoute } from "@/test/render";
 
 const TOKEN = "s3cret-token";
 const { server } = mockServer({ requireToken: TOKEN });
-beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 

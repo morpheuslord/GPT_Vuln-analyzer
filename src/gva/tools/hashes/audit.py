@@ -294,7 +294,7 @@ class WordlistAuditor:
         for index, (entry, cand) in enumerate(items):
             reason = None
             if cand.scheme in DIGESTS or cand.scheme == "ntlm":
-                reason = self._digest(index, entry, cand, sets, matchers)
+                self._digest(index, entry, cand, sets, matchers)
             elif cand.scheme in PBKDF2_DIGESTS:
                 reason = self._pbkdf2(index, entry, cand, matchers)
             elif cand.params_invalid:
@@ -316,13 +316,12 @@ class WordlistAuditor:
     @staticmethod
     def _digest(
         index: int, entry: HashEntry, cand: HashCandidate, sets: dict[str, dict[str, list[int]]], out: list[_Matcher]
-    ) -> str | None:
+    ) -> None:
         digest = entry.raw.lower()
         if entry.salt is not None and cand.scheme != "ntlm":
             out.append(_Salted(index, cand.scheme, digest, entry.salt.encode()))
         else:
             sets.setdefault(cand.scheme, {}).setdefault(digest, []).append(index)
-        return None
 
     @staticmethod
     def _pbkdf2(index: int, entry: HashEntry, cand: HashCandidate, out: list[_Matcher]) -> str | None:

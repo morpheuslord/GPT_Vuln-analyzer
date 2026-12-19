@@ -11,11 +11,11 @@
 #   docker run --rm --user root --cap-drop ALL --cap-add NET_RAW --cap-add NET_ADMIN gva scan nmap ...
 # They also need --allow-intrusive and a scope file that allows it.
 
-ARG PYTHON_VERSION=3.12
-ARG NODE_VERSION=22
+# Base images are pinned by digest (Dependabot's docker updates bump them), so a rebuilt upstream tag
+# cannot change what goes into the image. uv comes from its own pinned image instead of pip.
 
 # ---- Stage 1: build the web UI (skipped when the repo has no web/ folder) ----
-FROM node:${NODE_VERSION}-slim AS web
+FROM node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS web
 WORKDIR /app
 RUN --mount=type=bind,source=.,target=/ctx \
     mkdir -p /app/src/gva/interfaces/web/static \
@@ -25,20 +25,24 @@ RUN --mount=type=bind,source=.,target=/ctx \
        fi
 
 # ---- Stage 2: build the wheel ----
-FROM python:${PYTHON_VERSION}-slim AS build
+FROM python:3.12-slim@sha256:83a3d520b9b3bb2e3e81f8fec33f263e4f51c64f08673e16aba0830a2d4a5a4b AS build
 # There is no .git inside the build context, so the version is passed in.
 ARG GVA_VERSION=3.0.0.dev0
 ENV SETUPTOOLS_SCM_PRETEND_VERSION=${GVA_VERSION} \
     UV_LINK_MODE=copy
-RUN pip install --no-cache-dir uv
+COPY --from=ghcr.io/astral-sh/uv:0.11.21@sha256:ff07b86af50d4d9391d9daf4ff89ce427bc544f9aae87057e69a1cc0aa369946 /uv /bin/uv
 WORKDIR /src
-COPY pyproject.toml README.md LICENSE ./
+COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
 COPY --from=web /app/src/gva/interfaces/web/static ./src/gva/interfaces/web/static
-RUN uv build --wheel --out-dir /dist
+# The runtime installs the dependencies from this hash-locked list (taken from uv.lock), then the wheel
+# alone, so every package that lands in the image is checked against a known hash.
+RUN uv build --wheel --out-dir /dist \
+    && uv export --frozen --all-extras --no-dev --no-emit-project --format requirements-txt \
+        --output-file /dist/requirements.txt
 
 # ---- Stage 3: runtime ----
-FROM python:${PYTHON_VERSION}-slim AS runtime
+FROM python:3.12-slim@sha256:83a3d520b9b3bb2e3e81f8fec33f263e4f51c64f08673e16aba0830a2d4a5a4b AS runtime
 # testssl.sh is pinned to a release and its tarball checksum. The build refuses to go on when the
 # checksum is empty or does not match. When you change TESTSSL_VERSION, change TESTSSL_SHA256 with it:
 #   curl -fsSL https://github.com/testssl/testssl.sh/archive/refs/tags/v<version>.tar.gz | sha256sum
@@ -67,10 +71,11 @@ RUN if [ -z "${TESTSSL_SHA256}" ]; then \
     && ln -s /opt/testssl/testssl.sh /usr/local/bin/testssl.sh \
     && rm /tmp/testssl.tgz
 
-RUN pip install --no-cache-dir uv
+COPY --from=ghcr.io/astral-sh/uv:0.11.21@sha256:ff07b86af50d4d9391d9daf4ff89ce427bc544f9aae87057e69a1cc0aa369946 /uv /bin/uv
 COPY --from=build /dist /dist
-RUN uv pip install --system --no-cache "$(ls /dist/*.whl)[all]" \
-    && rm -rf /dist
+RUN uv pip install --system --no-cache --require-hashes -r /dist/requirements.txt \
+    && uv pip install --system --no-cache --no-deps /dist/*.whl \
+    && rm -rf /dist /bin/uv
 
 RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin gva \
     && mkdir -p /data /work \

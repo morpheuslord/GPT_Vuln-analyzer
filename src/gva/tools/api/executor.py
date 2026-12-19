@@ -249,7 +249,8 @@ class ReplayExecutor:
         self.last_text = ""
         try:
             self.policy.check(req, identity)
-            assert identity is not None  # noqa: S101 - check() already refused a missing identity
+            if identity is None:
+                raise ReplayRefused(f"unknown identity {req.identity}")
             auth = self._auth_header(identity)
             url = self.inputs.base_url.rstrip("/") + req.path
             host = httpx.URL(url).host

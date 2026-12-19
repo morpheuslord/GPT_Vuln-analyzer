@@ -3,7 +3,7 @@
 ## Supported versions
 
 | Version | Supported |
-|---|---|
+| --- | --- |
 | 3.x | Yes, security fixes are released as patch versions |
 | 2.x | No, please upgrade to 3.x |
 

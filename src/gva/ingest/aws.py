@@ -19,9 +19,10 @@ import builtins
 import re
 from collections.abc import AsyncGenerator, AsyncIterator
 from datetime import datetime
-from typing import Any, NoReturn
+from typing import Any, ClassVar, NoReturn
 
 import boto3  # type: ignore[import-untyped]
+import botocore.session  # type: ignore[import-untyped]
 from botocore.exceptions import (  # type: ignore[import-untyped]
     BotoCoreError,
     ClientError,
@@ -140,7 +141,7 @@ class AwsSessionFactory:
             return options.role_arn, options.mfa_serial, options.external_id, base
         if options.profile is None or self.static_keys is not None:
             return None, None, None, base
-        config: dict[str, Any] = base._session.get_scoped_config()
+        config: dict[str, Any] = botocore.session.Session(profile=options.profile).get_scoped_config()
         if not (config.get("role_arn") and config.get("mfa_serial")):
             return None, None, None, base  # boto3 handles plain profiles, SSO and roles without MFA
         source_profile = config.get("source_profile")
@@ -177,6 +178,8 @@ class AwsSessionFactory:
 
 class S3Source(LogSource):
     """Lists and streams objects under ``s3://bucket/prefix`` through a guarded session."""
+
+    READ_ERRORS: ClassVar[tuple[type[Exception], ...]] = (*LogSource.READ_ERRORS, BotoCoreError, ClientError)
 
     def __init__(
         self,

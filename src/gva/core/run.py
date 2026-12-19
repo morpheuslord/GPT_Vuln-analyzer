@@ -26,12 +26,14 @@ import dns.asyncresolver
 import dns.exception
 import dns.name
 import dns.resolver
+import duckdb
+import httpx
 from pydantic import BaseModel, Field, ValidationError
 
 from gva.core.results import RunResult
 from gva.core.tool import ToolRegistry
 from gva.core.tool import registry as default_registry
-from gva.errors import ConfigError, GVAError, PromptRequired, ToolUnavailable
+from gva.errors import RECOVERABLE_ERRORS, ConfigError, GVAError, PromptRequired, ToolUnavailable
 from gva.llm.providers import ProviderRegistry
 from gva.settings import LLMMode
 
@@ -43,6 +45,10 @@ if TYPE_CHECKING:
     from gva.settings import Settings
 
 logger = logging.getLogger(__name__)
+
+# A run can fail in any tool, provider call or database write; interfaces report all of it as a
+# failed run instead of crashing.
+RUN_FAILURES: tuple[type[Exception], ...] = (*RECOVERABLE_ERRORS, httpx.HTTPError, duckdb.Error, ExceptionGroup)
 
 EventKind = Literal[
     "run_started",
@@ -108,7 +114,7 @@ class EventBus:
                 result = cb(event)
                 if inspect.isawaitable(result):
                     await result
-            except Exception:
+            except RECOVERABLE_ERRORS:
                 logger.exception("Event subscriber failed on %s event", event.kind)
 
 

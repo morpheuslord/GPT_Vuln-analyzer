@@ -8,7 +8,9 @@ In n8n: Settings, Community Nodes, Install, `n8n-nodes-gva`.
 
 Start GVA somewhere n8n can reach it, with a token for any non-loopback bind:
 
-    GVA_API_TOKEN=change-me gva serve --host 0.0.0.0
+```bash
+GVA_API_TOKEN=change-me gva serve --host 0.0.0.0
+```
 
 ## Credential
 
@@ -17,7 +19,7 @@ Create a "GVA API" credential with the server's base URL and the API token. The 
 ## Operations
 
 | Resource | Operation | API call | Notes |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Run | Run Tool | `POST /scans` | tool, target, inputs JSON, LLM mode, providers, allow intrusive |
 | Run | Run Workflow | `POST /workflows/runs` | server file path or YAML text |
 | Run | Get Run | `GET /runs/{id}` | optionally waits for the run to finish |
@@ -40,10 +42,12 @@ Both run `integrations/workflows/cloudtrail-daily-triage.yaml` and `integrations
 
 ## Development
 
-    npm install
-    npm test
-    npm run build
-    npm run lint:workflows
+```bash
+npm install
+npm test
+npm run build
+npm run lint:workflows
+```
 
 Tests use vitest and nock (no real network).
 

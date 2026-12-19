@@ -205,8 +205,8 @@ class RuleEngine(Detector):
     def _note_cap(self, spec: RuleSpec, stats: RuleSourceStats, rows: list[dict[str, Any]]) -> None:
         """Say so when a rule's rows were cut by the compiler's row cap or by ``max_rows``."""
         cap = self.max_rows if len(rows) > self.max_rows else None
-        if cap is None and spec.correlation is None and len(rows) >= self.compiler.MAX_EVENT_ROWS:
-            cap = self.compiler.MAX_EVENT_ROWS
+        if cap is None and spec.correlation is None and len(rows) >= self.compiler.event_rows:
+            cap = self.compiler.event_rows
         if cap is None:
             return
         stats.capped += 1

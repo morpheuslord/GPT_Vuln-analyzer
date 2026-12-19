@@ -24,12 +24,11 @@ from pydantic_ai.models import Model
 
 from evals.corpora.schema import EvalFixture
 from evals.harness.outputs import AnalystOutput, Condition
-from evals.replay.recorder import RecordingError
 from evals.replay.tags import CallScope, CallTag
 from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack, Fact
 from gva.core.findings import BlindAnalysis
 from gva.core.pipeline import HybridPipeline
-from gva.core.run import EventBus, RunContext
+from gva.core.run import RUN_FAILURES, EventBus, RunContext
 from gva.core.tool import RawObservation, Tool, ToolSpec
 from gva.intel.lookup import NullIntel
 from gva.intel.standards import Standards
@@ -217,9 +216,9 @@ class ConditionRunner:
             )
             with scope, factory.override_model(self.model):
                 out.ledger = await pipeline.run(tool, [tool.observation()], ctx)
-        except RecordingError:
-            raise
-        except Exception as err:  # a harness or pipeline bug on one case must not stop the whole run
+        except RUN_FAILURES as err:
+            # A harness or pipeline bug on one case must not stop the whole run. A missing
+            # recording is re-raised below from scope.failure, so it still stops it.
             if scope.failure is not None:
                 raise scope.failure from err
             out.error = f"{type(err).__name__}: {err}"[:500]

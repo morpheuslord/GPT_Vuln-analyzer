@@ -802,7 +802,7 @@ class IngestTool(Tool[IngestInput]):
         off, given = catalogue.disabled, catalogue.overrides
         settings = run.ctx.settings
         with EventStore(path, read_only=True) as store:
-            inputs = self._detector_inputs(run, store)
+            inputs = self._detector_inputs(store)
             detectors: list[Any] = []
             if core_enabled("GVA-ING-001", off, given):
                 detectors.append(ErrorBurstDetector(**core_options("GVA-ING-001", given)))
@@ -874,24 +874,21 @@ class IngestTool(Tool[IngestInput]):
             subjects = sorted({hit.subject for hit in hits})
             rollups: list[PrincipalRollup] = store.rollups(subjects) if subjects else []
             cited: list[str] = list(dict.fromkeys(rid for hit in hits for rid in hit.record_ids))[:MAX_CITED_RECORDS]
-            for start in range(0, len(cited), 200):
-                chunk = cited[start : start + 200]
-                marks = ", ".join("?" * len(chunk))
-                for row in store.query(
-                    "SELECT record_id, time, format, principal, operation, src_ip, region, error_code, line "  # noqa: S608
-                    f"FROM events WHERE record_id IN ({marks})",
-                    chunk,
-                ):
-                    line = row.pop("line") or ""
-                    moment = row.pop("time")
-                    summary = RecordSummary(time=moment.replace(tzinfo=UTC).isoformat() if moment else None, **row)
-                    run.obs.records_cited[summary.record_id] = summary
-                    if line:
-                        run.spans[summary.record_id] = line[:SPAN_CHARS]
+            for row in store.query(
+                "SELECT record_id, time, format, principal, operation, src_ip, region, error_code, line "
+                "FROM events WHERE list_contains(?::VARCHAR[], record_id)",
+                [cited],
+            ):
+                line = row.pop("line") or ""
+                moment = row.pop("time")
+                summary = RecordSummary(time=moment.replace(tzinfo=UTC).isoformat() if moment else None, **row)
+                run.obs.records_cited[summary.record_id] = summary
+                if line:
+                    run.spans[summary.record_id] = line[:SPAN_CHARS]
         run.obs.hits = [hit.model_dump(mode="json") for hit in hits]
         run.obs.rollups = [rollup.model_dump(mode="json") for rollup in rollups]
 
-    def _detector_inputs(self, run: _Run, store: EventStore) -> dict[str, tuple[int, str]]:
+    def _detector_inputs(self, store: EventStore) -> dict[str, tuple[int, str]]:
         """How many stored records each detector can look at, with a short note on what it reads."""
         row = store.query(
             "SELECT count(*) FILTER (WHERE principal IS NOT NULL AND error_code IS NOT NULL) AS errors, "
@@ -1088,10 +1085,9 @@ class IngestTool(Tool[IngestInput]):
             return []
         store_path = Path(path)
         tools: list[AgentTool[Any]] = []
-        for name in QueryCatalog.QUERIES:
+        for name, (key, _, summary) in QueryCatalog.QUERIES.items():
             function = self._query_function(name, store_path)
-            key = QueryCatalog.QUERIES[name][0]
-            description = f"{QueryCatalog.QUERIES[name][2]} Read-only; the argument is the {key}."
+            description = f"{summary} Read-only; the argument is the {key}."
             tools.append(PydanticTool(function, takes_ctx=False, name=name, description=description))
         return tools
 
@@ -1198,10 +1194,9 @@ class IngestTool(Tool[IngestInput]):
             if any(h.subject == subject for h in hits):
                 return VerificationStatus.VERIFIED
             tamper = list(LoggingGapDetector.RESTARTS)
-            marks = ", ".join("?" * len(tamper))
             rows = store.query(
-                "SELECT count(*) AS n FROM events WHERE (principal = ? OR src_ip = ?) "  # noqa: S608
-                f"AND lower(operation) IN ({marks})",
-                [subject, subject, *tamper],
+                "SELECT count(*) AS n FROM events WHERE (principal = ? OR src_ip = ?) "
+                "AND list_contains(?::VARCHAR[], lower(operation))",
+                [subject, subject, tamper],
             )
             return VerificationStatus.REFUTED if rows and rows[0]["n"] == 0 else None

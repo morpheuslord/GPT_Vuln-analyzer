@@ -13,7 +13,7 @@ const { api, server } = mockServer();
 const seen: Request[] = [];
 
 beforeAll(() => {
-  server.listen({ onUnhandledRequest: "error" });
+  server.listen({ onUnhandledFrame: "error" });
   server.events.on("request:start", ({ request }) => {
     seen.push(request.clone());
   });

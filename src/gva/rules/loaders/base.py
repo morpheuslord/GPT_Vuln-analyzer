@@ -30,9 +30,9 @@ class RuleLoader(ABC):
     def parse(self, text: str, where: str, provenance: Provenance) -> LoadResult:
         """Rules found in ``text``; ``where`` names the file in messages. Never raises for bad input."""
 
+    @abstractmethod
     def sniff(self, text: str) -> bool:
         """Whether ``text`` looks like this format when the suffix alone cannot tell."""
-        return False
 
     def parse_files(self, files: list[tuple[str, str]], provenance: Provenance) -> LoadResult:
         """Several files of one folder at once, as ``(where, text)`` pairs.
@@ -146,7 +146,7 @@ class LoaderRegistry:
         batches: dict[RuleFormat, list[tuple[str, str]]] = {}
         for path in self._files(root):
             rel = RuleLoader.relative(path, root)
-            if not self._wanted(rel, include, exclude):
+            if not self.is_wanted(rel, include, exclude):
                 continue
             if fmt is not None:
                 chosen = self.for_format(fmt)
@@ -188,7 +188,7 @@ class LoaderRegistry:
         return sorted(found, key=lambda path: path.relative_to(root).as_posix())
 
     @staticmethod
-    def _wanted(rel: str, include: list[str], exclude: list[str]) -> bool:
+    def is_wanted(rel: str, include: list[str], exclude: list[str]) -> bool:
         def hit(patterns: list[str]) -> bool:
             # "**/*.yml" should also match a file at the top of the folder.
             return any(

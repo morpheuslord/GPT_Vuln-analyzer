@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from gva.core.evidence import DeterministicReport, DetFinding, EvidencePack
-from gva.core.tool import RawObservation
 from gva.llm.quarantine import Quarantine
 
 INSTRUCTIONS = (
@@ -22,7 +21,7 @@ class JwtEvidenceBuilder:
     def __init__(self, quarantine: Quarantine) -> None:
         self.quarantine = quarantine
 
-    def build(self, report: DeterministicReport, raw: RawObservation) -> tuple[EvidencePack, list[DetFinding]]:
+    def build(self, report: DeterministicReport) -> tuple[EvidencePack, list[DetFinding]]:
         """String values of header and claim facts are attacker text; they go through quarantine as spans.
 
         Per the span convention, each span is keyed by the ID of the fact that carries it.

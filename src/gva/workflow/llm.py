@@ -7,6 +7,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Protocol
 
 from gva.core.findings import Ledger
+from gva.core.run import RUN_FAILURES
 from gva.errors import GVAError
 from gva.settings import LLMMode
 
@@ -113,7 +114,7 @@ class StepLlmStage:
             label = f"{step.id}[{start // size}]"
             try:
                 ledger = await self._pipeline.run(tool, chunk, step_ctx)
-            except Exception as exc:
+            except RUN_FAILURES as exc:
                 merged.errors[label] = f"{type(exc).__name__}: {exc}"
                 # Only the error's type: its text can quote a provider's answer or a credential.
                 await ctx.progress.warning(

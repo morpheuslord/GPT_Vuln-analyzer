@@ -40,8 +40,7 @@ from gva.rules.model import (
 )
 
 if TYPE_CHECKING:
-    # Only a type for annotations; every document is parsed with defusedxml.
-    from xml.etree.ElementTree import Element  # nosec B405
+    from gva.xmlnode import XmlNode
 
 __all__ = ["OsPattern", "WazuhXmlLoader"]
 
@@ -444,7 +443,7 @@ class WazuhXmlLoader(RuleLoader):
 
     def _read_rule(
         self,
-        element: Element,
+        element: XmlNode,
         outer: list[str],
         variables: dict[str, str],
         where: str,
@@ -467,7 +466,7 @@ class WazuhXmlLoader(RuleLoader):
             rule.problem = str(exc)
         return rule
 
-    def _read_children(self, rule: _WazuhRule, element: Element, variables: dict[str, str]) -> None:
+    def _read_children(self, rule: _WazuhRule, element: XmlNode, variables: dict[str, str]) -> None:
         texts: dict[tuple[str, str, str], list[str]] = {}  # (tag, gva field, type) -> pattern texts
         for child in element:
             tag = child.tag
@@ -502,7 +501,7 @@ class WazuhXmlLoader(RuleLoader):
         rule.groups = list(dict.fromkeys(rule.groups))
         rule.own = self._own_clause(rule.id, texts)
 
-    def _read_decoder(self, texts: dict[tuple[str, str, str], list[str]], name: str, child: Element) -> None:
+    def _read_decoder(self, texts: dict[tuple[str, str, str], list[str]], name: str, child: XmlNode) -> None:
         """A decoder GVA does not have would silently widen the rule to every line, so refuse it instead."""
         if name in self.PROGRAM_DECODERS:
             self._add(texts, ("decoded_as", "program", "osmatch"), "^" + name + "$", child)
@@ -511,7 +510,7 @@ class WazuhXmlLoader(RuleLoader):
 
     @staticmethod
     def _add(
-        texts: dict[tuple[str, str, str], list[str]], key: tuple[str, str, str], text: str, child: Element
+        texts: dict[tuple[str, str, str], list[str]], key: tuple[str, str, str], text: str, child: XmlNode
     ) -> None:
         if child.get("negate", "no").lower() == "yes":
             raise _Unsupported(f"negated <{child.tag}>")
@@ -615,7 +614,7 @@ class WazuhXmlLoader(RuleLoader):
     # ---- small helpers ------------------------------------------------------------------------
 
     @staticmethod
-    def _text(element: Element) -> str:
+    def _text(element: XmlNode) -> str:
         return "".join(element.itertext()).strip()
 
     @staticmethod
