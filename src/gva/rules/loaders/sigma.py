@@ -11,7 +11,6 @@ from pydantic import ValidationError
 
 from gva.core.evidence import Severity
 from gva.errors import ConfigError
-from gva.ingest.detectors import SigmaDetector
 from gva.ingest.mapping import YamlGuard
 from gva.rules.loaders.base import RuleLoader
 from gva.rules.model import (
@@ -43,6 +42,15 @@ class SigmaLoader(RuleLoader):
     }
     # Sigma comparison operators turned into "lowest value that triggers"; GT needs one more than its count.
     OPERATOR_OFFSET: ClassVar[dict[str, int]] = {"GTE": 0, "GT": 1}
+    # Sigma's level names as GVA severities.
+    LEVELS: ClassVar[dict[str, Severity]] = {
+        "informational": Severity.INFO,
+        "low": Severity.LOW,
+        "medium": Severity.MEDIUM,
+        "high": Severity.HIGH,
+        "critical": Severity.CRITICAL,
+    }
+    ATTACK_ID: ClassVar[re.Pattern[str]] = re.compile(r"^t\d{4}(?:\.\d{3})?$")
     CONDITION_WORDS: ClassVar[frozenset[str]] = frozenset({"and", "or", "not", "of", "all"})
     TOKEN: ClassVar[re.Pattern[str]] = re.compile(r"[\w*]+")
     MAX_ID = 160
@@ -151,7 +159,7 @@ class SigmaLoader(RuleLoader):
     def _spec(self, rule: Any, local_id: str, full_id: str, provenance: Provenance) -> RuleSpec:
         from sigma.correlations import SigmaCorrelationRule
 
-        level = SigmaDetector.LEVELS.get(str(rule.level).lower(), Severity.MEDIUM) if rule.level else Severity.MEDIUM
+        level = self.LEVELS.get(str(rule.level).lower(), Severity.MEDIUM) if rule.level else Severity.MEDIUM
         if isinstance(rule, SigmaCorrelationRule):
             source, detection, correlation = self._correlation(rule, level)
         else:
@@ -169,11 +177,21 @@ class SigmaLoader(RuleLoader):
             detection=detection,
             correlation=correlation,
             tags=tags,
-            attack=SigmaDetector.attack_ids(tags),
+            attack=self.attack_ids(tags),
             references=[str(ref)[:300] for ref in rule.references[:20]],
             falsepositives=[str(item)[:300] for item in rule.falsepositives[:20]],
             provenance=provenance,
         )
+
+    @classmethod
+    def attack_ids(cls, tags: Any) -> list[str]:
+        """``attack.t1562.008`` becomes ``T1562.008``; tactics and anything else are dropped."""
+        found: list[str] = []
+        for tag in tags:
+            namespace, _, name = str(tag).lower().partition(".")
+            if namespace == "attack" and cls.ATTACK_ID.match(name):
+                found.append(name.upper())
+        return list(dict.fromkeys(found))
 
     def _correlation(self, rule: Any, level: Severity) -> tuple[Any, dict[str, Any], Correlation]:
         """Merge the referenced rules into one detection and describe the counting around it."""

@@ -59,6 +59,8 @@ pre.sample { background: #f6f8fa; padding: 0.5rem; white-space: pre-wrap; overfl
 <details><summary>{{ f.title }} ({{ f.state.value }})</summary>
 <ul>
 <li>Deterministic: {% if f.det_finding %}{{ f.det_finding.rule_id }}: {{ f.det_finding.title }}{% if f.det_finding.description %} - {{ f.det_finding.description }}{% endif %}{% else %}no rule fired{% endif %}</li>
+{% if f.det_finding and f.det_finding.attribution %}<li>{{ f.det_finding.attribution }}</li>
+{% endif %}
 {% for v in f.llm_views %}
 <li>LLM {{ v.label }}: {{ v.stance.value if v.stance else "none" }}{% if f.confidence.llm_verbalized is not none %}, confidence {{ "%.2f"|format(f.confidence.llm_verbalized) }}{% endif %}: {{ v.justification }}</li>
 {% endfor %}

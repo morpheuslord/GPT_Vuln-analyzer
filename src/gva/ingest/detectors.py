@@ -1,6 +1,6 @@
-"""Deterministic detections over the event store: Sigma rules and a few stateful checks.
+"""Deterministic detections over the event store: the Sigma-to-SQL backend and a few stateful checks.
 
-Sigma rules are converted to SQL by ``DuckDbSigmaBackend``, a small pySigma backend that
+Sigma rules (and every other rule format) are run by ``gva.rules.engine``. They are converted to SQL by ``DuckDbSigmaBackend``, a small pySigma backend that
 reads fields out of each record's masked JSON. Every literal it writes is escaped and every
 field path is checked, so a rule file cannot inject SQL. Rules run on the store's read-only
 connection.
@@ -12,20 +12,17 @@ has never shown before.
 
 from __future__ import annotations
 
-import importlib.resources
 import re
 from abc import ABC, abstractmethod
 from collections import defaultdict
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field
 
 from gva.core.evidence import Severity
 from gva.errors import ConfigError
-from gva.ingest.mapping import YamlGuard
 from gva.ingest.store import ERROR_CODES, BaselineStore, EventStore
 
 __all__ = [
@@ -35,11 +32,9 @@ __all__ = [
     "ErrorBurstDetector",
     "FirstSeenDetector",
     "LoggingGapDetector",
-    "SigmaDetector",
 ]
 
 MAX_RECORD_IDS = 20
-_ATTACK = re.compile(r"^t\d{4}(?:\.\d{3})?$")
 
 
 class DetectorHit(BaseModel):
@@ -63,6 +58,13 @@ class DetectorHit(BaseModel):
     attack: list[str] = Field(default_factory=list)
     references: list[str] = Field(default_factory=list)
     exact: bool = True
+
+    def attribution(self) -> str:
+        """"Rule: <title> by <author>, <source> (<licence>)" for a rule GVA did not write, else an empty string."""
+        if not self.rule_pack:
+            return ""
+        who = f" by {self.rule_author}" if self.rule_author else ""
+        return f"Rule: {self.title}{who}, {self.rule_pack} ({self.rule_license})"[:600]
 
 
 class Detector(ABC):
@@ -301,209 +303,6 @@ def backend_class() -> type:
     if _BACKEND is None:
         _BACKEND = _build_backend_class()
     return _BACKEND
-
-
-class _LoadedRule(BaseModel):
-    rule_id: str
-    version: str
-    title: str
-    description: str
-    severity: Severity
-    formats: list[str]
-    where: str
-    attack: list[str]
-    references: list[str]
-
-
-class SigmaDetector(Detector):
-    """Runs Sigma rules (bundled plus ``rule_dirs``) over the store.
-
-    Rules whose log source GVA does not store, correlation rules, rules with errors and rules
-    the backend cannot convert are skipped, each with a reason in ``skipped``.
-    """
-
-    name = "sigma"
-    LOGSOURCES: ClassVar[dict[tuple[str, str], list[str]]] = {
-        ("aws", "cloudtrail"): ["cloudtrail"],
-        ("azure", "activitylogs"): ["azure_activity"],
-        ("azure", "signinlogs"): ["entra_signin"],
-        ("gcp", "gcp.audit"): ["gcp_audit"],
-    }
-    GCP_FIELDS: ClassVar[dict[str, str]] = {
-        "gcp.audit.method_name": "protoPayload.methodName",
-        "gcp.audit.service_name": "protoPayload.serviceName",
-        "gcp.audit.principal_email": "protoPayload.authenticationInfo.principalEmail",
-        "gcp.audit.caller_ip": "protoPayload.requestMetadata.callerIp",
-    }
-    LEVELS: ClassVar[dict[str, Severity]] = {
-        "informational": Severity.INFO,
-        "low": Severity.LOW,
-        "medium": Severity.MEDIUM,
-        "high": Severity.HIGH,
-        "critical": Severity.CRITICAL,
-    }
-    MAX_FILES = 2000
-    MAX_ROWS = 10_000
-
-    def __init__(self, rule_dirs: list[Path] | None = None, include_bundled: bool = True) -> None:
-        super().__init__()
-        self.skipped: dict[str, str] = {}
-        self.rules: list[_LoadedRule] = []
-        for directory in rule_dirs or []:
-            if not directory.is_dir():
-                raise ConfigError(f"Sigma rule directory {directory} does not exist")
-        self._backend = self._make_backend()
-        if include_bundled:
-            bundled = importlib.resources.files("gva.data.rules") / "gva" / "sigma"
-            for child in sorted(self._walk_resources(bundled), key=lambda item: item[0]):
-                self._load_text(child[1], f"bundled:{child[0]}")
-        for directory in rule_dirs or []:
-            files = sorted(p for p in directory.rglob("*") if p.suffix.lower() in {".yml", ".yaml"} and p.is_file())
-            for count, path in enumerate(files):
-                if count >= self.MAX_FILES:
-                    self.warnings.append(f"read only the first {self.MAX_FILES} rule files in {directory.name}")
-                    break
-                if path.is_symlink():
-                    self.skipped[path.name] = "symbolic links are not followed"
-                    continue
-                if path.stat().st_size > YamlGuard.MAX_BYTES:
-                    self.skipped[path.name] = "rule file too large"
-                    continue
-                self._load_text(path.read_text(encoding="utf-8", errors="replace"), path.name)
-
-    @property
-    def rules_loaded(self) -> int:
-        return len(self.rules)
-
-    def _make_backend(self) -> Any:
-        from sigma.processing.pipeline import ProcessingItem, ProcessingPipeline
-        from sigma.processing.transformations import FieldMappingTransformation, FieldPrefixMappingTransformation
-
-        # pySigma's mapping type also allows a None key, so the copy is typed to match it.
-        gcp_fields: dict[str | None, str | list[str]] = {name: field for name, field in self.GCP_FIELDS.items()}
-        pipeline = ProcessingPipeline(
-            name="GVA field names",
-            items=[
-                ProcessingItem(transformation=FieldMappingTransformation(gcp_fields), identifier="gcp"),
-                ProcessingItem(
-                    transformation=FieldPrefixMappingTransformation({"data.protoPayload.": "protoPayload."}),
-                    identifier="gcp_prefix",
-                ),
-            ],
-        )
-        return backend_class()(processing_pipeline=pipeline)
-
-    @staticmethod
-    def _walk_resources(root: Any, prefix: str = "") -> list[tuple[str, str]]:
-        found: list[tuple[str, str]] = []
-        for item in root.iterdir():
-            name = f"{prefix}{item.name}"
-            if item.is_dir():
-                found.extend(SigmaDetector._walk_resources(item, name + "/"))
-            elif item.name.endswith((".yml", ".yaml")):
-                found.append((name, item.read_text(encoding="utf-8")))
-        return found
-
-    def _load_text(self, text: str, where: str) -> None:
-        from sigma.collection import SigmaCollection
-        from sigma.correlations import SigmaCorrelationRule
-        from sigma.exceptions import SigmaError
-
-        try:
-            YamlGuard.check(text, where)
-            collection = SigmaCollection.from_yaml(text, collect_errors=True)
-        except ConfigError as exc:
-            self.skipped[where] = str(exc)[:200]
-            return
-        except (SigmaError, ValueError, TypeError, AttributeError, RecursionError) as exc:
-            self.skipped[where] = f"not a Sigma rule file: {type(exc).__name__}: {str(exc)[:160]}"
-            return
-        if not collection.rules:
-            # Documents that are not mappings land in the collection's own errors, not in a rule.
-            errors = list(getattr(collection, "errors", None) or [])
-            self.skipped[where] = f"not a Sigma rule file: {str(errors[0])[:160] if errors else 'no rules in it'}"
-            return
-        for position, rule in enumerate(collection.rules):
-            rule_id = str(rule.id) if getattr(rule, "id", None) else f"{where}#{position}"
-            if isinstance(rule, SigmaCorrelationRule):
-                self.skipped[rule_id] = "correlation and aggregation rules are not supported"
-                continue
-            if rule.errors:
-                self.skipped[rule_id] = f"invalid rule: {str(rule.errors[0])[:160]}"
-                continue
-            source = rule.logsource
-            formats = self.LOGSOURCES.get(((source.product or "").lower(), (source.service or "").lower()))
-            if not formats:
-                self.skipped[rule_id] = f"unsupported logsource {source.product}/{source.service}"
-                continue
-            try:
-                queries = self._backend.convert_rule(rule)
-            except (SigmaError, ValueError, TypeError, KeyError) as exc:
-                self.skipped[rule_id] = f"conversion error: {str(exc)[:160]}"
-                continue
-            if not queries:
-                self.skipped[rule_id] = "the rule converted to no query"
-                continue
-            level = str(rule.level).lower() if rule.level is not None else "medium"
-            self.rules.append(
-                _LoadedRule(
-                    rule_id=rule_id,
-                    version=str(rule.modified or rule.date or "1"),
-                    title=(rule.title or rule_id)[:200],
-                    description=(rule.description or "")[:1000],
-                    severity=self.LEVELS.get(level, Severity.MEDIUM),
-                    formats=formats,
-                    where=" OR ".join(f"({query})" for query in queries),
-                    attack=self.attack_ids(f"{tag.namespace}.{tag.name}" for tag in rule.tags),
-                    references=[str(ref)[:300] for ref in rule.references[:10]],
-                )
-            )
-
-    @staticmethod
-    def attack_ids(tags: Any) -> list[str]:
-        """``attack.t1562.008`` becomes ``T1562.008``; tactics and anything else are dropped."""
-        found: list[str] = []
-        for tag in tags:
-            namespace, _, name = str(tag).lower().partition(".")
-            if namespace == "attack" and _ATTACK.match(name):
-                found.append(name.upper())
-        return list(dict.fromkeys(found))
-
-    def run(self, store: EventStore) -> list[DetectorHit]:
-        import duckdb
-
-        hits: list[DetectorHit] = []
-        for rule in self.rules:
-            marks = ", ".join("?" * len(rule.formats))
-            sql = (
-                f"SELECT record_id, principal, src_ip FROM events WHERE format IN ({marks}) "  # noqa: S608
-                f"AND ({rule.where}) ORDER BY time NULLS LAST, record_id LIMIT {self.MAX_ROWS}"
-            )
-            try:
-                rows = store.query(sql, list(rule.formats))
-            except duckdb.Error as exc:
-                self.skipped[rule.rule_id] = f"query failed: {str(exc)[:160]}"
-                continue
-            grouped: dict[str, list[str]] = defaultdict(list)
-            for row in rows:
-                grouped[self.subject(row["principal"], row["src_ip"])].append(row["record_id"])
-            for subject, ids in sorted(grouped.items()):
-                hits.append(
-                    DetectorHit(
-                        rule_id=rule.rule_id,
-                        rule_source="sigma",
-                        rule_version=rule.version,
-                        title=rule.title,
-                        description=rule.description,
-                        severity=rule.severity,
-                        subject=subject,
-                        record_ids=ids[:MAX_RECORD_IDS],
-                        total_records=len(ids),
-                        attack=rule.attack,
-                        references=rule.references,
-                    )
-                )
-        return hits
 
 
 # -- Stateful detectors ----------------------------------------------------------------------

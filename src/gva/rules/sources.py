@@ -723,7 +723,15 @@ class SourceManager:
                 message = f"the remote source list is not usable, using the bundled one: {exc}"
                 self.log.event("index", message, level="error", url=url)
         bundled = SourceIndex.bundled()
-        base = self._trust_remote(bundled, remote) if remote else bundled
+        origin: Literal["remote", "bundled"] = "remote" if remote else "bundled"
+        index = self.with_user_sources(self._trust_remote(bundled, remote) if remote else bundled)
+        self.log.event("index", f"source list from {origin}: {len(index.sources)} sources", count=len(index.sources))
+        self._last_index = index
+        return index, origin
+
+    def with_user_sources(self, base: SourceIndex | None = None) -> SourceIndex:
+        """``base`` (the bundled list by default) plus the user's own sources. Needs no network."""
+        base = base or SourceIndex.bundled()
         known = {entry.id for entry in base.sources}
         extra: list[RuleSourceEntry] = []
         for entry in self._user_entries():
@@ -733,11 +741,7 @@ class SourceManager:
                 continue
             known.add(entry.id)
             extra.append(entry)
-        origin: Literal["remote", "bundled"] = "remote" if remote else "bundled"
-        index = SourceIndex(version=1, sources=[*base.sources, *extra])
-        self.log.event("index", f"source list from {origin}: {len(index.sources)} sources", count=len(index.sources))
-        self._last_index = index
-        return index, origin
+        return SourceIndex(version=1, sources=[*base.sources, *extra])
 
     def _trust_remote(self, bundled: SourceIndex, remote: SourceIndex) -> SourceIndex:
         """The bundled list with what a remote list may change laid over it.

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import threading
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -236,13 +237,23 @@ class EventStore:
     def count(self) -> int:
         return int(self.query("SELECT count(*) AS n FROM events")[0]["n"])
 
-    def query(self, sql: str, params: list[Any] | None = None) -> list[dict[str, Any]]:
-        """Run GVA's own SQL with ``?`` parameters and return rows as dicts."""
+    def query(self, sql: str, params: list[Any] | None = None, timeout_s: float | None = None) -> list[dict[str, Any]]:
+        """Run GVA's own SQL with ``?`` parameters and return rows as dicts.
+
+        With ``timeout_s`` the running query is interrupted after that long (DuckDB then raises).
+        """
         if self._conn is None:
             raise ConfigError("the event store is closed")
-        cursor = self._conn.execute(sql, params or [])
-        names = [column[0] for column in cursor.description or []]
-        return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+        timer = threading.Timer(timeout_s, self._conn.interrupt) if timeout_s else None
+        if timer is not None:
+            timer.start()
+        try:
+            cursor = self._conn.execute(sql, params or [])
+            names = [column[0] for column in cursor.description or []]
+            return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+        finally:
+            if timer is not None:
+                timer.cancel()
 
     def rollups(self, principals: list[str] | None = None, limit: int = 25) -> list[PrincipalRollup]:
         """Per-principal counts, for the named principals or the busiest ``limit`` ones."""

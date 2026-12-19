@@ -152,6 +152,11 @@
     "DetFinding": {
       "description": "A finding produced by a deterministic rule, always tied to facts.",
       "properties": {
+        "attribution": {
+          "default": "",
+          "title": "Attribution",
+          "type": "string"
+        },
         "cves": {
           "default": [],
           "items": {
