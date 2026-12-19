@@ -47,7 +47,6 @@ from gva.rules.model import LogSource, RuleSkipped
 __all__ = [
     "EVENT_COLUMNS",
     "FAMILY_ROWS",
-    "relation_sql",
     "UDFS",
     "VIRTUAL_FIELDS",
     "FieldCatalog",
@@ -56,6 +55,7 @@ __all__ = [
     "LogSourceEntry",
     "Udf",
     "VirtualField",
+    "relation_sql",
 ]
 
 # Columns of the ``events`` table, and the extra columns each GVA family relation carries.

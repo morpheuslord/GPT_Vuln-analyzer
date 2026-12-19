@@ -8,7 +8,7 @@ import pytest
 
 from gva.core.evidence import Severity
 from gva.rules.loaders.sigma import SigmaLoader
-from gva.rules.model import CorrelationType, Provenance, RuleFormat
+from gva.rules.model import CorrelationType, LogSource, Provenance, RuleFormat
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "rules" / "sigma"
 PROVENANCE = Provenance(
@@ -352,7 +352,7 @@ class TestEveryLoadedRuleCompiles:
 def test_folder_logsource_fills_a_rule_without_one_and_keeps_a_given_one() -> None:
     bare = "title: T\nid: {id}\ndetection:\n  s: {{eventName: Foo}}\n  condition: s\nlevel: low\n"
     given = BASE.format(id="22222222-2222-2222-2222-222222222222", level="low")
-    provenance = PROVENANCE.model_copy(update={"logsource": {"category": "webserver"}})
+    provenance = PROVENANCE.model_copy(update={"logsource": LogSource(category="webserver")})
     loader = SigmaLoader()
     filled = loader.parse(bare.format(id="11111111-1111-1111-1111-111111111111"), "a.yml", provenance)
     kept = loader.parse(given, "b.yml", provenance)

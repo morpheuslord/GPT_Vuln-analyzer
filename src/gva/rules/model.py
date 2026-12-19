@@ -262,7 +262,10 @@ class RuleSpec(BaseModel):
         return False
 
     def with_override(self, override: RuleOverride) -> RuleSpec:
-        """A copy with the user's level, bands, window or grouping applied. On a correlation, ``level`` alone renames the top band. ``enabled`` is the caller's job."""
+        """A copy with the user's level, bands, window or grouping applied.
+
+        On a correlation, ``level`` alone renames the top band. ``enabled`` is the caller's job.
+        """
         changes: dict[str, Any] = {}
         if override.level is not None:
             changes["level"] = Severity.parse(override.level)

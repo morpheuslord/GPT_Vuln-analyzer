@@ -308,10 +308,10 @@ def test_prepare_can_run_twice_and_functions_work(rig) -> None:  # type: ignore[
 
 
 def test_a_raw_reference_on_a_family_relation_is_skipped_at_compile_time(compiler: RuleCompiler) -> None:
-    # The ecs map reads event.action from raw, which a web family relation does not carry.
+    # The ecs map reads event.action from a raw/ocsf column, which a web family relation does not carry.
     web_source = LogSource(product="gva", category="web")
     rule = spec({"s": {"event.action": "x"}, "condition": "s"}, web_source, fieldmap="ecs")
-    with pytest.raises(RuleSkipped, match="raw"):
+    with pytest.raises(RuleSkipped, match=r"needs (raw|ocsf), which this log source does not have"):
         compiler.compile(rule)
 
 
