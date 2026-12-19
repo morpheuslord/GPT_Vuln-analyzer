@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import fnmatch
 import re
+import unicodedata
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
 from gva.core.evidence import Severity
 
@@ -42,6 +43,19 @@ SOURCE_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{1,31}$")
 MAX_TIMESPAN_S = 7 * 86_400
 
 Stage = Literal["fetch", "extract", "parse", "map", "compile", "run"]
+
+
+def clip(limit: int) -> BeforeValidator:
+    """Text from a rule file is cut to ``limit`` characters (ending in an ellipsis) and control characters
+    are replaced, so hostile or absurd names and messages can never make a model refuse to build."""
+
+    def tidy(value: Any) -> Any:
+        if not isinstance(value, str):
+            return value
+        text = "".join("\ufffd" if unicodedata.category(ch)[0] == "C" else ch for ch in value)
+        return text if len(text) <= limit else text[: limit - 1] + "\u2026"
+
+    return BeforeValidator(tidy)
 
 
 class RuleFormat(StrEnum):
@@ -270,10 +284,10 @@ class RuleSpec(BaseModel):
 class SkipReason(BaseModel):
     """Why a file or rule did not make it into the engine, and at which step."""
 
-    where: str
-    rule_id: str | None = None
+    where: Annotated[str, clip(300)]
+    rule_id: Annotated[str | None, clip(200)] = None
     stage: Stage
-    reason: str = Field(max_length=500)
+    reason: Annotated[str, clip(500)] = Field(max_length=500)
 
 
 class LoadResult(BaseModel):

@@ -16,6 +16,7 @@ from gva.rules.model import (
     RuleOverride,
     RuleSkipped,
     RuleSpec,
+    SkipReason,
 )
 
 GVA = Provenance(source_id="gva", source_name="GVA pack", license="Apache-2.0", credit="GVA", format=RuleFormat.NATIVE)
@@ -259,3 +260,17 @@ def test_rule_skipped_keeps_stage_and_truncates_reason() -> None:
     exc = RuleSkipped("map", "z" * 900)
     assert exc.stage == "map" and len(exc.reason) == 500
     assert str(exc) == "z" * 900  # the message itself is not cut
+
+
+def test_skip_reason_never_raises_on_absurd_text() -> None:
+    nasty = (
+        "\x00\x1b[31m"
+        + "\u202e"
+        + "é" * 20_000
+        + "\udcff".encode("utf-8", "surrogateescape").decode("utf-8", "replace")
+    )
+    skip = SkipReason(where=nasty, rule_id=nasty, stage="parse", reason=nasty)
+    assert len(skip.where) == 300 and len(skip.reason) == 500 and len(skip.rule_id or "") == 200
+    assert not any(ch in skip.where for ch in "\x00\x1b\u202e") and skip.where.endswith("\u2026")
+    assert SkipReason(where="", stage="map", reason="").rule_id is None
+    assert SkipReason(where="a\nb", stage="map", reason="short").where == "a\ufffdb"

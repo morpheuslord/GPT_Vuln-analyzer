@@ -455,7 +455,8 @@ class SourceFetcher(FeedLoader):
         temp = Path(tempfile.mkdtemp(prefix=".tmp-", dir=source_dir))
         try:
             kept, rejected = await asyncio.to_thread(self.extract, archive, entry, temp)
-            if kept == 0:
+            # Licence and notice files come along with every repository, so they never count as rules.
+            if self._rule_files(entry, temp) == 0:
                 self.log.event("extract", f"{entry.id}: the archive held no files in the mapped folders", level="error")
                 raise ArchiveRefused(f"{entry.id}: no rule files found in the mapped folders at {commit[:12]}")
             licence_hash = self._licence_hash(entry, temp)
@@ -615,6 +616,15 @@ class SourceFetcher(FeedLoader):
         return int((time.monotonic() - started) * 1000)
 
     # ---- install helpers ----
+
+    @staticmethod
+    def _rule_files(entry: RuleSourceEntry, root: Path) -> int:
+        """How many extracted files sit in a mapped folder, which leaves out the licence files."""
+        return sum(
+            1
+            for path in root.rglob("*")
+            if path.is_file() and any(folder.wants(path.relative_to(root).as_posix()) for folder in entry.folders)
+        )
 
     def _licence_hash(self, entry: RuleSourceEntry, root: Path) -> str | None:
         """sha256 of the licence file as downloaded; warns when it differs from the one the list was written against."""
@@ -965,6 +975,7 @@ class SourceManager:
                     )
                 installed = await fetcher.fetch(entry, commit)
             loaded, skipped = await asyncio.to_thread(self._index, installed)
+            note = self._emptied(entry, installed, loaded, offline)
             self._record_snapshot(installed, loaded, skipped)
         except (IntelUnavailable, ConfigError, OSError) as exc:
             message = f"{entry.id}: update failed, keeping what was installed: {exc}"
@@ -977,8 +988,20 @@ class SourceManager:
             files_kept=installed.files_kept,
             rules_loaded=loaded,
             rules_skipped=skipped,
-            message=f"{loaded} rules ready, {skipped} skipped",
+            message=f"{loaded} rules ready, {skipped} skipped{note}",
         )
+
+    def _emptied(self, entry: RuleSourceEntry, installed: InstalledSource, loaded: int, offline: bool) -> str:
+        """Warn when a new install loads no rules although the copy it follows did (files kept, none valid)."""
+        if loaded or offline:
+            return ""
+        history = InstalledSource.history(self.rules_dir / "sources" / entry.id)
+        before = [item for item in history if item.commit != installed.commit]
+        if not before or not any(self._index(item)[0] for item in before):
+            return ""
+        message = f"{entry.id}: {installed.commit[:12]} loads no rules, though the previous install did"
+        self.log.event("install", message, level="warning", source=entry.id)
+        return "; WARNING: no rule loads from this commit, the previous install still has rules (see the log)"
 
     def _index(self, installed: InstalledSource) -> tuple[int, int]:
         """Read every installed rule once to count what loads and what is skipped (and why), and log it."""
