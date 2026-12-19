@@ -10,6 +10,11 @@ import tempfile
 from pathlib import Path
 
 import atheris
+
+# DuckDB imports numpy itself when a Python function is registered and, inside the packaged
+# fuzzer, reports any failure only as "numpy is not installed". Importing it here first means
+# DuckDB finds it already loaded, and a real import error shows up with its own traceback.
+import numpy  # noqa: F401
 from hostile import HOSTILE_VALUES as HOSTILE
 from hostile import has_stray_semicolon
 
