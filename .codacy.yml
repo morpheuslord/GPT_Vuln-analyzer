@@ -8,3 +8,9 @@ exclude_paths:
   - "web/dist/**"
   - "reports/**"
   - "research_notes/**"
+
+# The tools also read their own settings from the repository root:
+#   .pylintrc           - same line length as ruff; checks ruff or mypy already own are off.
+#   .markdownlint.json  - long lines, inline HTML (the README logo) and a non-heading first
+#                         line are allowed; repeated headings only clash under the same parent
+#                         (the changelog repeats "Added" per release); code blocks are fenced.

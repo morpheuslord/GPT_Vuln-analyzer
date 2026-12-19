@@ -1,0 +1,43 @@
+# Pylint settings for the Codacy scan. Ruff (pyproject.toml) and mypy are the project's real
+# linters, so Pylint is set to the same line length and Python version, and the checks that
+# ruff or mypy already own, or that only make noise here, are turned off.
+
+[MAIN]
+py-version = 3.11
+jobs = 0
+
+[FORMAT]
+# Same as ruff's line-length.
+max-line-length = 120
+
+[MESSAGES CONTROL]
+disable =
+    # Codacy runs Pylint without the project's dependencies installed, so every third-party
+    # import looks missing and every attribute on it looks unknown.
+    import-error,
+    no-name-in-module,
+    no-member,
+    # Line length and import order are ruff's job (E501 and isort).
+    line-too-long,
+    wrong-import-order,
+    wrong-import-position,
+    ungrouped-imports,
+    # Imports inside functions are deliberate: optional extras and slow modules load only when used.
+    import-outside-toplevel,
+    # Docstrings are written where they help a reader, not on every name.
+    missing-module-docstring,
+    missing-class-docstring,
+    missing-function-docstring,
+    # Size and shape limits ruff does not enforce and the code base does not follow.
+    too-few-public-methods,
+    too-many-arguments,
+    too-many-positional-arguments,
+    too-many-instance-attributes,
+    too-many-locals,
+    too-many-branches,
+    too-many-statements,
+    too-many-return-statements,
+    too-many-lines,
+    duplicate-code,
+    # TODO notes are tracked on purpose.
+    fixme,
