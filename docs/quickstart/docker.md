@@ -77,7 +77,7 @@ On Linux the host network is often what you want when scanning your own LAN: add
 
 ```bash
 docker build -t gva .
-docker build --build-arg GVA_VERSION=2.0.0.dev0 -t gva .
+docker build --build-arg GVA_VERSION=2.0.1.dev0 -t gva .
 ```
 
 The build compiles the web UI (when `web/` exists), builds the wheel, and installs it into a slim runtime.

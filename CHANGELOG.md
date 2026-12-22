@@ -4,6 +4,39 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Releases are tagged `vX.Y.Z` and pre-releases `vX.Y.ZaN`.
 
+## [2.0.1] - 2026-12-22
+
+A security update. Every 2.0.0 user should upgrade. It clears all open code scanning alerts and changes how the
+built-in TLS engine checks for TLS 1.0 and 1.1.
+
+### Security
+
+- The built-in TLS engine no longer builds an `ssl` context that allows TLS 1.0 or 1.1. It checks those versions
+  by sending a single ClientHello and reading only the server's first answer: a ServerHello at that version means
+  offered, an alert or another version means not offered. No old-version handshake is completed and nothing is
+  sent after the ClientHello. Every `ssl` context it builds now has a TLS 1.2 floor.
+- NTLM hashes in the wordlist audit are computed with GVA's own RFC 1320 MD4 instead of OpenSSL's, so the audit
+  gives the same digests on every machine, including the many where OpenSSL 3 has no MD4. MD4 is only used to
+  compare against hashes the user owns.
+- The LLM output validator and the quarantine write their invisible, zero-width, bidi and control character
+  classes as regex escapes. The set of characters they remove is unchanged.
+- Tests: exact domain matching in scope fakes and host checks, a TLS 1.2 floor on the e2e HTTPS servers, CR and
+  LF stripped from the echoed Origin header in the e2e target, and placeholder-only S3 buckets in workflow
+  examples.
+
+### Added
+
+- `legacy_protocols` input for `gva scan tls` (default on). Turn it off to skip the TLS 1.0 and 1.1 ClientHello
+  probes; both are then reported as not tested.
+
+### Fixed
+
+- With OpenSSL 3 the built-in engine almost always reported TLS 1.0 and 1.1 as "cannot tell". It now gives a
+  real answer, and when a server speaks only TLS 1.0 its certificate is still read.
+- CodeQL skipped `tests/tools/jwt/test_decoder.py` because it read a docstring as an encoding declaration.
+- CodeQL now also runs on pushes to `main`, so alerts fixed by a merged pull request close straight away.
+- `CHANGELOG.md` no longer defines a link with no section.
+
 ## [2.0.0] - 2026-12-19
 
 2.0.0 rewrites the 1.x command-line tool and desktop GUI from the ground up. GVA is now a triage and bug-hunting
@@ -129,5 +162,6 @@ model. 2.0.0 supersedes it. Work merged after 1.1.9 but never released as 1.x wa
 fits: several LLM providers, the nmap profiles, and the InternetData and IP2Location.io geo sources. See the
 [1.x releases](https://github.com/morpheuslord/GPT_Vuln-analyzer/releases) and the git history up to tag `1.1.9`.
 
+[2.0.1]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/1.1.9...v2.0.0
 [1.x]: https://github.com/morpheuslord/GPT_Vuln-analyzer/releases/tag/1.1.9

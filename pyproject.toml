@@ -107,7 +107,7 @@ gui = "gva.interfaces.cli.gui:register"
 
 [tool.hatch.version]
 source = "vcs"
-fallback-version = "2.0.0.dev0"
+fallback-version = "2.0.1.dev0"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/gva"]
