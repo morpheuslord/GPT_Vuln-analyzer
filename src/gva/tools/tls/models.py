@@ -25,6 +25,8 @@ class TlsInput(BaseModel):
     timeout: float = Field(default=30, gt=0, le=600)
     testssl_timeout: int = Field(default=300, ge=10, le=3600)
     starttls: Literal["smtp", "imap", "pop3", "ftp"] | None = None
+    # Built-in engine only: ask whether TLS 1.0 and 1.1 are accepted with one ClientHello each.
+    legacy_protocols: bool = True
     host: str = Field(default="", exclude=True)
 
     @field_validator("target")

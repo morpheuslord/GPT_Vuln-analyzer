@@ -35,12 +35,31 @@ async def test_server_pinned_to_tls12(server_factory: Factory) -> None:
     assert obs.protocols["TLSv1.3"] is False and obs.protocols["TLSv1.2"] is True
 
 
-async def test_legacy_protocols_never_reported_as_offered_falsely(server_factory: Factory) -> None:
+async def test_modern_server_refuses_legacy_hellos(server_factory: Factory) -> None:
     server = server_factory()
     obs = await prober().probe("localhost", server.port, IPS)
     assert obs.protocols["SSLv2"] is None and obs.protocols["SSLv3"] is None
-    assert obs.protocols["TLSv1.0"] in (None, False) and obs.protocols["TLSv1.1"] in (None, False)
-    assert any("TLSv1.0" in s for s in obs.skipped)
+    assert obs.protocols["TLSv1.0"] is False and obs.protocols["TLSv1.1"] is False
+    assert not any(s.startswith(("protocol TLSv1.0", "protocol TLSv1.1")) for s in obs.skipped)
+
+
+async def test_tls10_only_server_found_by_client_hello(server_factory: Factory) -> None:
+    server = server_factory(mode="legacy10")
+    obs = await prober(timeout=1).probe("localhost", server.port, IPS)
+    assert obs.protocols["TLSv1.0"] is True and obs.protocols["TLSv1.1"] is False
+    assert obs.protocols["TLSv1.2"] is not True and obs.protocols["TLSv1.3"] is not True
+    # The certificate is read from the server's plaintext Certificate message.
+    assert obs.certificate is not None and obs.certificate.subject_cn == "localhost"
+
+
+async def test_legacy_probing_can_be_turned_off(server_factory: Factory) -> None:
+    server = server_factory()
+    obs = await BuiltinProber(ProfileCatalog.get("intermediate"), 3.0, legacy_protocols=False).probe(
+        "localhost", server.port, IPS
+    )
+    assert obs.protocols["TLSv1.0"] is None and obs.protocols["TLSv1.1"] is None
+    assert "protocol TLSv1.0: legacy protocol probing is turned off" in obs.skipped
+    assert obs.protocols["TLSv1.2"] is True
 
 
 async def test_local_refusal_is_skipped_with_reason(server_factory: Factory, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -50,14 +69,20 @@ async def test_local_refusal_is_skipped_with_reason(server_factory: Factory, mon
     def refuse(
         self: BuiltinProber, version: ssl.TLSVersion | None, ciphers: str, verify: bool = False
     ) -> ssl.SSLContext:
-        if version == ssl.TLSVersion.TLSv1_1:
-            raise LocalRefusal("local OpenSSL cannot speak TLS 1.1")
+        if version == ssl.TLSVersion.TLSv1_3:
+            raise LocalRefusal("local OpenSSL cannot speak TLS 1.3")
         return original(self, version, ciphers, verify)
 
     monkeypatch.setattr(BuiltinProber, "_context", refuse)
     obs = await prober().probe("localhost", server.port, IPS)
-    assert obs.protocols["TLSv1.1"] is None
-    assert any("TLSv1.1" in s and "local OpenSSL" in s for s in obs.skipped)
+    assert obs.protocols["TLSv1.3"] is None
+    assert any("TLSv1.3" in s and "local OpenSSL" in s for s in obs.skipped)
+
+
+def test_contexts_never_allow_below_tls12() -> None:
+    for version in (None, ssl.TLSVersion.TLSv1_2, ssl.TLSVersion.TLSv1_3):
+        ctx = prober()._context(version, "DEFAULT")
+        assert ctx.minimum_version >= ssl.TLSVersion.TLSv1_2
 
 
 async def test_self_signed_certificate_parsed_and_untrusted(server_factory: Factory) -> None:

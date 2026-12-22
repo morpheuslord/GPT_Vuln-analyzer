@@ -22,6 +22,7 @@ Tier: **safe_active**. The tool connects to the target, but only to complete ord
 | `testssl_path` | none | Where testssl.sh lives, if it is not on `PATH` and `GVA_TESTSSL` is not set. |
 | `timeout` / `testssl_timeout` | 30 s / 300 s | Per-connection timeout for the built-in engine, whole-run timeout for testssl.sh. |
 | `starttls` | none | `smtp`, `imap`, `pop3` or `ftp`. Needs testssl.sh. |
+| `legacy_protocols` | `true` | Built-in engine: send one TLS 1.0 and one TLS 1.1 ClientHello to see whether the server still accepts them. Turn it off and both are reported as not tested. |
 
 ## Engines and licensing
 
@@ -31,11 +32,14 @@ checked before it is passed, and the address GVA already resolved and scope-chec
 testssl.sh talks to the same address the scope allowed. GVA looks for it at `testssl_path`, then `GVA_TESTSSL`, then
 on `PATH`. The GVA Docker image bundles it. SSLyze is never used.
 
-**The built-in engine** uses only Python's `ssl` module, so the tool always works. It cannot do everything testssl.sh
-does. Each check it cannot perform is listed in the report's skipped checks (and a `TLS-ENGINE-LIMITED` note is
+**The built-in engine** uses only Python's `ssl` module, so the tool always works. TLS 1.2 and 1.3 are tested with
+full handshakes, which never go below TLS 1.2. TLS 1.0 and 1.1 are tested by sending a single ClientHello and reading
+the server's first answer: a ServerHello at that version means it is offered, an alert or another version means it is
+not. No old-version handshake is ever completed, and the result does not depend on whether the local OpenSSL still
+speaks those versions. It cannot do everything testssl.sh does. Each check it cannot perform is listed in the report's skipped checks (and a `TLS-ENGINE-LIMITED` note is
 raised), so a missing finding is never read as a pass. Without testssl.sh these are skipped:
 
-* SSLv2 and SSLv3 (modern OpenSSL builds cannot offer them), and any protocol or suite the local OpenSSL lacks
+* SSLv2 and SSLv3, and any suite the local OpenSSL lacks
 * OCSP stapling status and server cipher order
 * Heartbleed, ROBOT, Logjam and DH parameter size, POODLE, FREAK, DROWN, BEAST, CRIME and TLS compression, BREACH,
   secure renegotiation, LUCKY13, Ticketbleed and CCS injection

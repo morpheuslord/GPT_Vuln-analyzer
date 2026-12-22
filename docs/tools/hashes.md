@@ -101,7 +101,7 @@ accounts?" for hashes you are responsible for.
 - It only tries the words you give it. It does not generate candidates, mutate words or
   brute-force character sets.
 - Supported: raw MD5, SHA-1 and SHA-2 digests (unsalted, or `hash:salt` with the salt before or
-  after the password), NTLM (when Python's OpenSSL has MD4), PBKDF2 in passlib and Django
+  after the password), NTLM (with GVA's own MD4, so it works whether or not OpenSSL has MD4), PBKDF2 in passlib and Django
   formats (up to 5 million iterations), and bcrypt up to cost 14 when the `bcrypt` package is
   installed. Everything else, including malformed hashes, is skipped with a reason in
   `checks_skipped`.

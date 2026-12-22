@@ -1,4 +1,4 @@
-"""The pure-Python MD4 matches RFC 1320 and OpenSSL, so NTLM audits work where OpenSSL lacks MD4."""
+"""GVA's MD4 matches RFC 1320 and OpenSSL, so NTLM audits give the same digests on every machine."""
 
 from __future__ import annotations
 
@@ -28,9 +28,8 @@ def test_ntlm_of_password() -> None:
     assert md4.ntlm_hex(b"password") == "8846f7eaee8fb117ad06bdd830b7586c"
 
 
-def test_falls_back_when_openssl_has_no_md4(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(md4, "OPENSSL_MD4", False)
-    assert md4.md4_hex(b"abc") == RFC1320[b"abc"]
+def test_md4_hex_is_the_builtin_implementation() -> None:
+    assert md4.md4_hex(b"abc") == md4.md4_pure(b"abc") == RFC1320[b"abc"]
 
 
 def test_agrees_with_openssl_when_it_has_md4() -> None:
