@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -90,7 +91,8 @@ class TestGoodRules:
         assert {"attack.credential_access", "attack.t1110", "attack.t1110.003"} <= set(rule.tags)
         assert "Tactic: Credential Access" in rule.tags
         assert rule.status == "stable"
-        assert rule.references[0].startswith("https://developer.okta.com")
+        reference = urlsplit(rule.references[0])
+        assert reference.scheme == "https" and reference.hostname == "developer.okta.com"
 
     def test_query_rule_with_value_list_and_dataset_picked_logsource(self):
         result = ElasticTomlLoader().load_file(FIXTURES / "aws_cloudtrail_stopped.toml", FIXTURES, PROVENANCE)

@@ -21,7 +21,7 @@ async def test_plain_cname_nxdomain_and_noanswer():
     zone = {"www.example.com": {"A": ["192.0.2.1"]}, "empty.example.com": {"TXT": ["x"]}}
     resolver, _, ctx = make(zone, {"www.example.com": ["192.0.2.1"]})
     www = await resolver.resolve("www.example.com")
-    assert www.status == "resolved" and www.addresses == ["192.0.2.1"] and "www.example.com" in ctx.resolved
+    assert www.status == "resolved" and www.addresses == ["192.0.2.1"] and {"www.example.com"} <= set(ctx.resolved)
     assert (await resolver.resolve("empty.example.com")).status == "noanswer"
     assert (await resolver.resolve("gone.example.com")).status == "nxdomain"
 

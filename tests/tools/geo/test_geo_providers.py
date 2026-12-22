@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from pathlib import Path
 
 import httpx
@@ -161,5 +162,6 @@ async def test_request_log_never_holds_the_key(caplog):
     with caplog.at_level(logging.DEBUG):
         await lookup(IpGeolocationProvider(KEY))
         await lookup(Ip2LocationProvider(KEY))
-    assert "api.ipgeolocation.io" in caplog.text and "api.ip2location.io" in caplog.text
+    logged_hosts = set(re.findall(r"https?://([^/\s:?#'\"]+)", caplog.text))
+    assert {"api.ipgeolocation.io", "api.ip2location.io"} <= logged_hosts
     assert KEY not in caplog.text

@@ -289,6 +289,12 @@ class FakeRegistry:
         return self._tools[name]()
 
 
+def in_domain(host: str, domain: str) -> bool:
+    """True when ``host`` is ``domain`` or a name under it, never a look-alike such as ``notexample.com``."""
+    host = host.lower().rstrip(".")
+    return host == domain or host.endswith("." + domain)
+
+
 class FakeGuard:
     """Allows hosts under example.com (or an explicit set), refuses intrusive unless allowed."""
 
@@ -301,7 +307,7 @@ class FakeGuard:
 
     def check_target(self, target: str) -> None:
         self.targets.append(target)
-        ok = target in self.allowed if self.allowed is not None else target.endswith("example.com")
+        ok = target in self.allowed if self.allowed is not None else in_domain(target, "example.com")
         if not ok:
             raise ScopeViolation(f"{target} is out of scope")
 

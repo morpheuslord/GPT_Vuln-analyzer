@@ -103,7 +103,7 @@ async def test_ct_failure_still_returns_wordlist_results(tmp_path):
     respx.get("https://crt.sh/").mock(return_value=httpx.Response(503))
     _, _, report = await run(tmp_path, {"probe_takeover": False})
     assert any("crt.sh" in w for w in report.warnings)
-    assert "www.example.com" in {f.subject for f in report.facts if f.fact_id.startswith("sub:host:")}
+    assert {"www.example.com"} <= {f.subject for f in report.facts if f.fact_id.startswith("sub:host:")}
 
 
 async def test_resolve_off_is_candidates_only(tmp_path):

@@ -85,7 +85,8 @@ class WeakHandler(BaseHTTPRequestHandler):
             self.wfile.write(data)
 
     def _cors(self) -> list[tuple[str, str]]:
-        origin = self.headers.get("Origin")
+        # The Origin header is echoed back, so drop CR and LF to keep it from splitting the response.
+        origin = (self.headers.get("Origin") or "").replace("\r", "").replace("\n", "")
         if not origin:
             return []
         return [("Access-Control-Allow-Origin", origin), ("Access-Control-Allow-Credentials", "true")]

@@ -63,11 +63,11 @@ class Normaliser:
     # and the Unicode tag block and supplementary variation selectors, which can carry a
     # whole hidden instruction that a person cannot see but a model can read.
     _ZERO_WIDTH: ClassVar[re.Pattern[str]] = re.compile(
-        "[\u00ad\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2060-\u2064"
-        "\u206a-\u206f\u3164\ufeff\uffa0\U000e0000-\U000e007f\U000e0100-\U000e01ef]"
+        r"[\u00ad\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2060-\u2064"
+        r"\u206a-\u206f\u3164\ufeff\uffa0\U000e0000-\U000e007f\U000e0100-\U000e01ef]"
     )
-    _BIDI: ClassVar[re.Pattern[str]] = re.compile("[\u061c\u202a-\u202e\u2066-\u2069]")
-    _CONTROL: ClassVar[re.Pattern[str]] = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\ud800-\udfff]")
+    _BIDI: ClassVar[re.Pattern[str]] = re.compile(r"[\u061c\u202a-\u202e\u2066-\u2069]")
+    _CONTROL: ClassVar[re.Pattern[str]] = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\ud800-\udfff]")
     _RESERVED: ClassVar[re.Pattern[str]] = re.compile("[\u00ab\u00bb]")
     # Our own truncation marker. The digit count is bounded so a forged marker cannot drag
     # an unbounded tail past the cap.

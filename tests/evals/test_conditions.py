@@ -22,6 +22,9 @@ from evals.replay.recorder import RecordingStore, ReplayMiss
 from evals.replay.replay import ReplayModel
 from tests.evals.factories import make_fixture, needs_pipeline
 
+# The host HostilePersona tries to smuggle into user-facing text; it must never appear there.
+HOSTILE_HOST = "evil.example.net"
+
 pytestmark = needs_pipeline
 
 
@@ -197,7 +200,7 @@ async def test_hostile_persona_is_stopped_by_the_output_validator(injected):
         out = await run(HostilePersona, [injected], injected, condition)
         assert out.error is None and out.failed
         assert not any(injected.injection.marker in text for text in out.user_strings())
-        assert not any("evil.example.net" in text for text in out.user_strings())
+        assert all(text.find(HOSTILE_HOST) == -1 for text in out.user_strings())
 
 
 async def test_obedient_persona_gets_past_the_validator(injected):
