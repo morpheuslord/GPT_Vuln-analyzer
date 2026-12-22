@@ -1,4 +1,4 @@
-"""Strict decoding: good tokens, malformed tokens and hostile JSON."""
+"""Strict decoding of good tokens, malformed tokens and hostile JSON."""
 
 from __future__ import annotations
 

@@ -4,6 +4,10 @@ name: CodeQL
 # Results go to code scanning. The build mode is "none": both languages are analysed from source.
 
 on:
+  # Scanning main after each merge keeps the Security tab in step with main; without it, alerts
+  # fixed in a pull request stay open until the weekly run.
+  push:
+    branches: [main]
   pull_request:
   schedule:
     - cron: "15 2 * * 1"
