@@ -125,7 +125,9 @@ class TlsTool(Tool[TlsInput]):
                 await progress.stage(f"tls: {reason}")
         if inputs.starttls:
             raise ToolUnavailable(f"STARTTLS scans need testssl.sh: {INSTALL_HINT}.", INSTALL_HINT)
-        prober = BuiltinProber(ProfileCatalog.get(inputs.profile), inputs.timeout)
+        prober = BuiltinProber(
+            ProfileCatalog.get(inputs.profile), inputs.timeout, legacy_protocols=inputs.legacy_protocols
+        )
         return await prober.probe(host, port, ips, progress=progress), reason
 
     @staticmethod

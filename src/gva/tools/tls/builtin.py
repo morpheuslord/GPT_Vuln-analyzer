@@ -1,9 +1,11 @@
 """The built-in TLS prober: Python's ``ssl`` plus ``cryptography``, used when testssl.sh is not installed.
 
-It is honest about its limits. It can only speak what the local OpenSSL speaks, so anything
-it cannot test goes into ``TlsObservation.skipped`` instead of being reported as passing.
-A rejected TLS 1.0 or 1.1 handshake is never read as "not offered", because a modern local
-OpenSSL refuses those versions itself (the false negative OWASP warns about).
+It is honest about its limits. Anything it cannot test goes into ``TlsObservation.skipped``
+instead of being reported as passing. TLS 1.2 and 1.3 are tested with full handshakes, which
+never go below TLS 1.2. TLS 1.0 and 1.1 are tested by sending one ClientHello and reading the
+server's answer (see ``hello.py``), because a modern local OpenSSL refuses those versions
+itself and a failed handshake would say nothing about the server (the false negative OWASP
+warns about).
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric import dsa, ec, ed448, ed25519, rsa
 
+from gva.tools.tls.hello import AnswerReader, HelloError, client_hello
 from gva.tools.tls.models import CertInfo, CipherEntry, TlsObservation, VulnResult
 from gva.tools.tls.profiles import MozillaProfile
 
@@ -30,12 +33,13 @@ ProbeEvent = tuple[str, str, Any]
 
 # Older suites worth knowing about even though no profile allows them.
 LEGACY_SUITES = ("AES128-SHA", "DES-CBC3-SHA", "RC4-SHA", "NULL-SHA")
-VERSIONS = (
+# Versions tested with a full handshake through the local OpenSSL.
+HANDSHAKE_VERSIONS = (
     ("TLSv1.3", ssl.TLSVersion.TLSv1_3),
     ("TLSv1.2", ssl.TLSVersion.TLSv1_2),
-    ("TLSv1.1", ssl.TLSVersion.TLSv1_1),
-    ("TLSv1.0", ssl.TLSVersion.TLSv1),
 )
+# Versions tested with a single ClientHello (hello.py), never a handshake.
+HELLO_VERSIONS = ("TLSv1.1", "TLSv1.0")
 NEEDS_TESTSSL = (
     "SSLv2", "SSLv3", "OCSP stapling status", "Heartbleed", "ROBOT", "Logjam and DH parameter size", "POODLE", "FREAK",
     "DROWN", "BEAST", "CRIME and TLS compression", "BREACH", "secure renegotiation", "LUCKY13", "ticketbleed",
@@ -58,9 +62,10 @@ class BuiltinProber:
     MAX_CONNECTIONS = 40
     HEADER_LIMIT = 16_384
 
-    def __init__(self, profile: MozillaProfile, timeout: float = 10.0) -> None:
+    def __init__(self, profile: MozillaProfile, timeout: float = 10.0, *, legacy_protocols: bool = True) -> None:
         self.profile = profile
         self.timeout = timeout
+        self.legacy_protocols = legacy_protocols
         self._connections = 0
         self._port = 443
         self._notify: Callable[[ProbeEvent], None] | None = None
@@ -125,19 +130,24 @@ class BuiltinProber:
             ctx.check_hostname = False
             if not verify:
                 ctx.verify_mode = ssl.CERT_NONE
+            # Never below TLS 1.2: older versions are only ever probed with a bare ClientHello.
+            ctx.minimum_version = version or ssl.TLSVersion.TLSv1_2
             if version is not None:
-                ctx.minimum_version = version
                 ctx.maximum_version = version
             ctx.set_ciphers(ciphers)
         except (ValueError, ssl.SSLError) as exc:
             raise LocalRefusal(str(exc)) from exc
         return ctx
 
-    def _connect(self, ctx: ssl.SSLContext, host: str, ip: str) -> ssl.SSLSocket:
+    def _open(self, ip: str) -> socket.socket:
+        """A TCP connection to the vetted address, counted against the connection budget."""
         if self._connections >= self.MAX_CONNECTIONS:
             raise LocalRefusal(f"the {self.MAX_CONNECTIONS}-connection budget is used up")
         self._connections += 1
-        raw = socket.create_connection((ip, self._port), timeout=self.timeout)
+        return socket.create_connection((ip, self._port), timeout=self.timeout)
+
+    def _connect(self, ctx: ssl.SSLContext, host: str, ip: str) -> ssl.SSLSocket:
+        raw = self._open(ip)
         try:
             name = None if self._is_ip(host) else host
             return ctx.wrap_socket(raw, server_hostname=name)
@@ -163,13 +173,23 @@ class BuiltinProber:
         obs.vulnerabilities = {name: VulnResult() for name in UNTESTED_VULNS}
         leaf_der: bytes | None = None
         target = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
-        self._emit("stage", f"tls: testing {len(VERSIONS)} protocol versions on {target}")
-        self._emit("task", "TLS protocols", len(VERSIONS))
-        for name, version in VERSIONS:
+        legacy = HELLO_VERSIONS if self.legacy_protocols else ()
+        total = len(HANDSHAKE_VERSIONS) + len(legacy)
+        self._emit("stage", f"tls: testing {total} protocol versions on {target}")
+        self._emit("task", "TLS protocols", total)
+        for name, version in HANDSHAKE_VERSIONS:
             offered, der = self._protocol(obs, name, version, host, ip)
             obs.protocols[name] = offered
             leaf_der = leaf_der or der
             self._emit("advance", "TLS protocols", f"{name} on {target}")
+        for name in legacy:
+            offered, der = self._hello(obs, name, host, ip)
+            obs.protocols[name] = offered
+            leaf_der = leaf_der or der
+            self._emit("advance", "TLS protocols", f"{name} on {target}")
+        if not self.legacy_protocols:
+            obs.protocols.update(dict.fromkeys(HELLO_VERSIONS))
+            obs.skipped.extend(f"protocol {name}: legacy protocol probing is turned off" for name in HELLO_VERSIONS)
         self._emit("done", "TLS protocols")
         if all(v is None for v in obs.protocols.values()):
             obs.skipped.append("connection: nothing could be negotiated with the server")
@@ -188,9 +208,8 @@ class BuiltinProber:
     def _protocol(
         self, obs: TlsObservation, name: str, version: ssl.TLSVersion, host: str, ip: str
     ) -> tuple[bool | None, bytes | None]:
-        legacy = name in {"TLSv1.0", "TLSv1.1"}
         try:
-            ctx = self._context(version, "ALL:@SECLEVEL=0" if legacy else "DEFAULT:@SECLEVEL=0")
+            ctx = self._context(version, "DEFAULT:@SECLEVEL=0")
             with self._connect(ctx, host, ip) as sock:
                 cipher = sock.cipher()
                 if name == "TLSv1.3" and cipher:
@@ -201,22 +220,50 @@ class BuiltinProber:
             return None, None
         except ssl.SSLError as exc:
             reason = getattr(exc, "reason", "") or str(exc)
-            if any(tag in reason.upper() for tag in LOCAL_REFUSAL) or legacy:
+            if any(tag in reason.upper() for tag in LOCAL_REFUSAL):
                 obs.skipped.append(
                     f"protocol {name}: a failed handshake cannot be told apart from the local OpenSSL refusing it"
                 )
                 return None, None
             return False, None
         except ConnectionResetError:
-            # Servers often reset on a version they do not speak; only the old versions are ambiguous.
-            if legacy:
-                obs.skipped.append(f"protocol {name}: the connection was reset, which the local OpenSSL cannot explain")
-                return None, None
+            # Servers often reset on a version they do not speak.
             return False, None
         except (OSError, TimeoutError) as exc:
             obs.skipped.append(f"protocol {name}: the connection failed ({type(exc).__name__})")
             self._emit("warning", f"tls: {name} handshake failed to connect ({type(exc).__name__})")
             return None, None
+
+    def _hello(self, obs: TlsObservation, name: str, host: str, ip: str) -> tuple[bool | None, bytes | None]:
+        """Send one ``name`` ClientHello and read the answer. No handshake is completed."""
+        reader = AnswerReader(name)
+        try:
+            with self._open(ip) as sock:
+                sock.sendall(client_hello(name, None if self._is_ip(host) else host))
+                while True:
+                    data = sock.recv(16_384)
+                    answer = reader.feed(data) if data else reader.finish()
+                    if answer is not None or not data:
+                        break
+        except LocalRefusal as exc:
+            obs.skipped.append(f"protocol {name}: not tested ({exc})")
+            return None, None
+        except HelloError as exc:
+            obs.skipped.append(f"protocol {name}: {exc}")
+            return None, None
+        except ConnectionResetError:
+            answer = reader.finish()
+            if answer is None:
+                obs.skipped.append(f"protocol {name}: the server reset the connection without answering")
+                return None, None
+        except (OSError, TimeoutError) as exc:
+            obs.skipped.append(f"protocol {name}: the connection failed ({type(exc).__name__})")
+            self._emit("warning", f"tls: {name} ClientHello failed to connect ({type(exc).__name__})")
+            return None, None
+        if answer is None:
+            obs.skipped.append(f"protocol {name}: the server closed the connection without answering")
+            return None, None
+        return answer.offered, answer.certificate
 
     def _suites(self, obs: TlsObservation, host: str, ip: str) -> None:
         accepted: list[CipherEntry] = []

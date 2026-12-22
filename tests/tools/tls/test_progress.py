@@ -5,13 +5,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from gva.tools.tls.builtin import LEGACY_SUITES, VERSIONS
+from gva.tools.tls.builtin import HANDSHAKE_VERSIONS, HELLO_VERSIONS, LEGACY_SUITES
 from gva.tools.tls.models import TlsInput
 from gva.tools.tls.profiles import ProfileCatalog
 from gva.tools.tls.tool import TlsTool
 from tests.tools.progress_recorder import ProgressRecorder
 from tests.tools.tls.conftest import TlsServer
 from tests.tools.tls.test_tool import ctx, fake_testssl
+
+VERSIONS = [*(name for name, _ in HANDSHAKE_VERSIONS), *HELLO_VERSIONS]
 
 
 def recorded_ctx() -> tuple[Any, ProgressRecorder]:
@@ -44,7 +46,7 @@ async def test_builtin_engine_reports_each_phase_and_handshake(server_factory: A
 
     protocols = recorder.final("TLS protocols")
     assert protocols["total"] == protocols["current"] == len(VERSIONS) and protocols["unit"] == "handshakes"
-    assert recorder.items("TLS protocols") == [f"{name} on {target}" for name, _ in VERSIONS]
+    assert recorder.items("TLS protocols") == [f"{name} on {target}" for name in VERSIONS]
     suites = recorder.final("TLS 1.2 suites")
     assert suites["total"] == suites["current"] == suite_count()
     assert "ECDHE-RSA-AES128-GCM-SHA256" in recorder.items("TLS 1.2 suites")
@@ -54,7 +56,7 @@ async def test_unreachable_port_warns_per_protocol() -> None:
     context, recorder = recorded_ctx()
     await TlsTool().collect(TlsInput(target="localhost:1", engine="builtin", timeout=1), context)
     warnings = recorder.warnings()
-    assert sum("handshake failed to connect" in w for w in warnings) == len(VERSIONS)
+    assert sum("failed to connect" in w for w in warnings) == len(VERSIONS)
     assert "tls: nothing could be negotiated with localhost:1" in warnings
     assert recorder.final("TLS protocols")["current"] == len(VERSIONS)
     assert "TLS 1.2 suites" not in recorder.tasks()
