@@ -119,17 +119,17 @@ async def test_plaintext_file_mode_rates_without_leaking(tmp_path):
 
 
 async def test_canary_never_leaks(tmp_path, quarantine):
-    password = "Canary-PW-77!"
-    digest = md5(password)
+    planted = "Canary-PW-77!"
+    digest = md5(planted)
     salted = "$6$CanarySalt$" + "q" * 86
     hashes = write(tmp_path, "shadow", [f"canaryuser:{digest}:19000:0:99999:7:::", f"canarysalty:{salted}:1:::::"])
-    plain = write(tmp_path, "plain.txt", [password])
-    words = write(tmp_path, "words.txt", ["one", password])
+    plain = write(tmp_path, "plain.txt", [planted])
+    words = write(tmp_path, "words.txt", ["one", planted])
     tool, raw, report = await run(
         hashes_file=hashes, passwords_file=plain, audit_wordlist=words, i_own_these_hashes=True
     )
     pack, extra = tool.evidence_pack(report, raw, quarantine)
-    canaries = [password, digest, "canaryuser", "canarysalty", "CanarySalt", "q" * 30]
+    canaries = [planted, digest, "canaryuser", "canarysalty", "CanarySalt", "q" * 30]
     for blob in (raw.model_dump_json(), report.model_dump_json(), pack.model_dump_json(), repr(raw), repr(report),
                  repr(pack), str(extra)):  # fmt: skip
         for canary in canaries:

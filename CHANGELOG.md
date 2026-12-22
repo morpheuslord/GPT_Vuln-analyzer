@@ -129,6 +129,5 @@ model. 2.0.0 supersedes it. Work merged after 1.1.9 but never released as 1.x wa
 fits: several LLM providers, the nmap profiles, and the InternetData and IP2Location.io geo sources. See the
 [1.x releases](https://github.com/morpheuslord/GPT_Vuln-analyzer/releases) and the git history up to tag `1.1.9`.
 
-[Unreleased]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/v2.0.0...HEAD
 [2.0.0]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/1.1.9...v2.0.0
 [1.x]: https://github.com/morpheuslord/GPT_Vuln-analyzer/releases/tag/1.1.9

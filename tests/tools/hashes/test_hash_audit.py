@@ -145,8 +145,8 @@ def test_hit_is_reduced_to_numbers_and_nist_rules(tmp_path):
 
 
 def test_plaintext_never_in_outcome_repr_or_dump(tmp_path):
-    secret = b"Canary-PW-42!zz"
-    report = auditor(tmp_path, [secret]).audit([pair(md5(secret))])
+    canary = b"Canary-PW-42!zz"
+    report = auditor(tmp_path, [canary]).audit([pair(md5(canary))])
     for text in (repr(report), report.model_dump_json(), str(report.model_dump())):
         assert "Canary" not in text
 
