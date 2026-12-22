@@ -70,7 +70,7 @@ async def test_crtsh_size_cap(monkeypatch):
 
 async def test_default_wordlist_gives_valid_names():
     result = await WordlistSource().names(D)
-    assert "www.example.com" in names(result) and len(result.candidates) > 100
+    assert {"www.example.com"} <= set(names(result)) and len(result.candidates) > 100
     assert all(c.origin == "wordlist" and c.name.endswith(".example.com") for c in result.candidates)
 
 

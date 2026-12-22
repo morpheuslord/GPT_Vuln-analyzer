@@ -419,7 +419,7 @@ async def test_progress_events_draw_task_bars_without_flooding_the_log():
         tasks = app.progress.tasks_plain
         assert "Now tls: resolving example.com" in tasks
         assert "hosts" in tasks and "3/10 hosts" in tasks and "30%" in tasks
-        assert "h3.example.com" in tasks
+        assert "3/10 hosts  h3.example.com" in tasks
         assert "nvd" in tasks and "3.2 MB" in tasks
         assert "1 task done: feeds 2 feeds" in tasks
         progress_lines = [line for line in app.progress.log_lines if line.startswith("progress")]

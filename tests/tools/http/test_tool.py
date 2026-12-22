@@ -26,6 +26,11 @@ SAFE = {
 Handler = Callable[[httpx.Request], httpx.Response]
 
 
+def naive_suffix_match(origin: str, domain: str) -> bool:
+    """The flawed allow-list the "suffix" server models: a bare suffix test with no dot boundary."""
+    return origin[-len(domain) :] == domain
+
+
 def server(mode: str, extra: dict[str, str] | None = None, body: str = "{}", status: int = 200) -> Handler:
     def handler(request: httpx.Request) -> httpx.Response:
         origin = request.headers.get("origin", "")
@@ -38,7 +43,7 @@ def server(mode: str, extra: dict[str, str] | None = None, body: str = "{}", sta
         elif mode == "wildcard":
             allow = "*"
         elif mode == "suffix":
-            allow = origin if origin.endswith("example.com") else None
+            allow = origin if naive_suffix_match(origin, "example.com") else None
         elif mode == "static":
             allow = "https://app.example.net"
         if allow:
@@ -156,7 +161,7 @@ async def test_probes_can_be_turned_off(respx_mock: respx.MockRouter) -> None:
 async def test_extra_origins_are_probed(respx_mock: respx.MockRouter) -> None:
     route = respx_mock.route(host="example.com").mock(side_effect=server("none"))
     await run(HttpInput(url=URL, extra_origins=["https://partner.example.org"]))
-    assert "https://partner.example.org" in {c.request.headers.get("origin") for c in route.calls}
+    assert {"https://partner.example.org"} <= {c.request.headers.get("origin") for c in route.calls}
 
 
 async def test_server_errors_on_probes_still_audited(respx_mock: respx.MockRouter) -> None:

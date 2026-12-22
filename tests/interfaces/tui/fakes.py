@@ -169,6 +169,12 @@ def make_result(
     )
 
 
+def in_domain(host: str, domain: str) -> bool:
+    """True when ``host`` is ``domain`` or a name under it, never a look-alike such as ``notexample.com``."""
+    host = host.lower().rstrip(".")
+    return host == domain or host.endswith("." + domain)
+
+
 class FakeBackend(TuiBackend):
     """Scripted backend: publishes real RunEvents, then returns a canned result."""
 
@@ -258,7 +264,7 @@ class FakeBackend(TuiBackend):
     def scope_check(self, target: str, scope_path: Path | None) -> ScopeVerdict:
         if self._scope is not None:
             return self._scope(target, scope_path)
-        allowed = target.endswith("example.com")
+        allowed = in_domain(target, "example.com")
         return ScopeVerdict(
             target=target, allowed=allowed, detail="allow.domains matched" if allowed else "not in allow list"
         )
