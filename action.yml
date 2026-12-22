@@ -36,7 +36,7 @@ inputs:
   image-tag:
     description: Tag of the ghcr.io/morpheuslord/gva image to run, or an image digest (sha256:...) to pin it exactly.
     required: false
-    default: "2.0.0"
+    default: "2.0.1"
   progress:
     description: "Live progress in the job log: auto, bar, plain or off. auto prints plain lines, since a CI log is not a terminal."
     required: false
