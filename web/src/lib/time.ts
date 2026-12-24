@@ -4,6 +4,9 @@
  */
 export class Timestamp {
   private static readonly full = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
+  private static readonly day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+  private static readonly shortClock = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
+  private static readonly relativeDay = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
   private static readonly clock = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
 
   static parse(value: string | null | undefined): Date | null {
@@ -17,6 +20,17 @@ export class Timestamp {
     const date = Timestamp.parse(value);
     if (date) return Timestamp.full.format(date);
     return value ? String(value).slice(0, 64) : "Not yet";
+  }
+
+  /** "Today, 2:02 PM", "Yesterday, 6:00 AM" or "14 Dec 2026, 9:12 AM", for lists read at a glance. */
+  static short(value: string | null | undefined, now: Date = new Date()): string {
+    const date = Timestamp.parse(value);
+    if (!date) return Timestamp.format(value);
+    const midnight = (day: Date) => new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+    const daysAgo = Math.round((midnight(now) - midnight(date)) / 86_400_000);
+    const word = Timestamp.relativeDay.format(-daysAgo, "day");
+    const when = daysAgo === 0 || daysAgo === 1 ? word.charAt(0).toLocaleUpperCase() + word.slice(1) : Timestamp.day.format(date);
+    return `${when}, ${Timestamp.shortClock.format(date)}`;
   }
 
   /** Just the time of day, for today's events. */

@@ -1,3 +1,4 @@
+import { PlayIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Link } from "react-router";
 
@@ -5,21 +6,19 @@ import type { ReconciliationState, RunKind, RunState, RunStatus } from "@/api/co
 import { useRunsPage } from "@/api/queries";
 import { ErrorNote, Note } from "@/components/Notice";
 import { PageHeader } from "@/components/PageHeader";
+import { RunStateTag } from "@/components/RunStateTag";
 import { Seal } from "@/components/Seal";
+import { SkeletonRows } from "@/components/Skeleton";
+import { TitleBlock } from "@/components/TitleBlock";
 import { buttonVariants, Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/input";
+import { rowLinkClass } from "@/components/ui/link";
 import { ReconciliationInfo } from "@/domain/reconciliation";
+import { cn } from "@/lib/cn";
 import { Timestamp } from "@/lib/time";
 
 const PAGE = 50;
 const MAX = 500;
-
-const STATE_WORDS: Record<string, string> = {
-  queued: "Queued",
-  running: "Running",
-  succeeded: "Finished",
-  failed: "Failed",
-};
 
 function Counts({ run }: { run: RunStatus }) {
   const entries = Object.entries(run.finding_counts ?? {})
@@ -30,13 +29,48 @@ function Counts({ run }: { run: RunStatus }) {
     <ul className="flex flex-wrap gap-x-3 gap-y-1" aria-label="Findings by state">
       {entries.map(([state, count]) => (
         <li key={state} className="inline-flex items-center gap-1">
-          <Seal state={state} size={12} />
+          <Seal state={state} size={14} />
           <span className="tabular-nums">{count}</span>
         </li>
       ))}
     </ul>
   );
 }
+
+/** The runs on screen in five numbers, so what needs a person shows before any row is read. */
+function Summary({ runs }: { runs: readonly RunStatus[] }) {
+  const inState = (state: RunState) => runs.filter((run) => run.state === state).length;
+  const sum = (pick: (run: RunStatus) => number | undefined) => runs.reduce((total, run) => total + (pick(run) ?? 0), 0);
+  return (
+    <TitleBlock
+      size="lg"
+      className="mb-7"
+      cells={[
+        { label: "Runs shown", value: runs.length },
+        { label: "Running", value: inState("running") },
+        { label: "Failed", value: inState("failed") },
+        { label: "Conflicts to review", value: sum((run) => run.finding_counts?.CONFLICT) },
+        { label: "Hypotheses", value: sum((run) => run.hypothesis_count) },
+      ]}
+    />
+  );
+}
+
+/** Under the state: how long a finished run took, or why it failed. */
+function StateNote({ run }: { run: RunStatus }) {
+  if (run.error) {
+    return (
+      <div className="max-w-72 text-sm text-graphite">
+        <bdi className="line-clamp-2">{run.error.detail}</bdi>
+      </div>
+    );
+  }
+  const took = run.finished ? Timestamp.duration(run.started, run.finished) : null;
+  return took ? <div className="text-sm text-graphite">Took {took}</div> : null;
+}
+
+const headClass = "py-2 pr-4 font-normal";
+const cellClass = "max-md:p-0 md:py-3 md:pr-4";
 
 /** Every run the server knows, newest first, with a way into each. */
 export function RunsView() {
@@ -55,18 +89,20 @@ export function RunsView() {
         lede="Tool scans and workflow runs, newest first."
         actions={
           <Link to="/launch" className={buttonVariants({ variant: "primary" })}>
+            <PlayIcon size={18} aria-hidden="true" />
             Launch a run
           </Link>
         }
       />
-      <div role="search" aria-label="Filter runs" className="flex flex-wrap items-end gap-3 pb-4">
-        <div className="grid gap-1">
-          <label htmlFor="runs-state" className="text-sm text-graphite">
+      {rows.length ? <Summary runs={rows} /> : null}
+      <div role="search" aria-label="Filter runs" className="flex items-end gap-3 pb-5">
+        <div className="grid gap-1.5 max-sm:flex-1">
+          <label htmlFor="runs-state" className="text-sm font-medium">
             State
           </label>
           <NativeSelect
             id="runs-state"
-            className="w-40"
+            className="sm:w-40"
             value={state}
             onChange={(event) => {
               setState(event.target.value as RunState | "");
@@ -80,13 +116,13 @@ export function RunsView() {
             <option value="failed">Failed</option>
           </NativeSelect>
         </div>
-        <div className="grid gap-1">
-          <label htmlFor="runs-kind" className="text-sm text-graphite">
+        <div className="grid gap-1.5 max-sm:flex-1">
+          <label htmlFor="runs-kind" className="text-sm font-medium">
             Kind
           </label>
           <NativeSelect
             id="runs-kind"
-            className="w-40"
+            className="sm:w-40"
             value={kind}
             onChange={(event) => {
               setKind(event.target.value as RunKind | "");
@@ -101,7 +137,12 @@ export function RunsView() {
       </div>
 
       {runs.error ? <ErrorNote error={runs.error} /> : null}
-      {runs.isPending ? <p className="text-graphite">Loading runs.</p> : null}
+      {runs.isPending ? (
+        <>
+          <p className="pb-3 text-graphite">Loading runs.</p>
+          <SkeletonRows />
+        </>
+      ) : null}
       {runs.isSuccess && rows.length === 0 ? (
         filtered ? (
           <Note title="No runs match these filters." />
@@ -120,65 +161,65 @@ export function RunsView() {
       ) : null}
 
       {rows.length ? (
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left">
-            <caption className="sr-only">Runs, newest first</caption>
-            <thead className="text-sm text-graphite">
-              <tr className="border-b border-rule">
-                <th scope="col" className="py-2 pr-4 font-normal">
-                  Name
+        // On a phone each row is laid out as a short stacked entry; it stays a table row underneath.
+        <table className="w-full border-collapse text-left max-md:block">
+          <caption className="sr-only">Runs, newest first</caption>
+          <thead className="text-sm text-graphite max-md:sr-only">
+            <tr className="border-b border-ink">
+              <th scope="col" className={headClass}>
+                Name
+              </th>
+              <th scope="col" className={headClass}>
+                State
+              </th>
+              <th scope="col" className={cn(headClass, "max-lg:sr-only")}>
+                Kind
+              </th>
+              <th scope="col" className={headClass}>
+                Started
+              </th>
+              <th scope="col" className={headClass}>
+                Findings
+              </th>
+              <th scope="col" className={cn(headClass, "text-right")}>
+                Hypotheses
+              </th>
+              <th scope="col" className={cn(headClass, "pr-0 text-right")}>
+                Exit code
+              </th>
+            </tr>
+          </thead>
+          <tbody className="max-md:block max-md:border-t max-md:border-ink">
+            {rows.map((run) => (
+              <tr
+                key={run.run_id}
+                className="border-b border-rule align-top hover:bg-sheet max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-4 max-md:gap-y-1.5 max-md:py-3"
+              >
+                <th scope="row" className={cn(cellClass, "font-normal")}>
+                  <Link to={`/runs/${encodeURIComponent(run.run_id)}`} className={cn(rowLinkClass, "font-medium [overflow-wrap:anywhere]")}>
+                    <bdi>{run.name}</bdi>
+                  </Link>
+                  <div className="font-mono text-xs text-graphite">{run.run_id}</div>
                 </th>
-                <th scope="col" className="py-2 pr-4 font-normal">
-                  Kind
-                </th>
-                <th scope="col" className="py-2 pr-4 font-normal">
-                  State
-                </th>
-                <th scope="col" className="py-2 pr-4 font-normal">
-                  Created
-                </th>
-                <th scope="col" className="py-2 pr-4 font-normal">
-                  Findings
-                </th>
-                <th scope="col" className="py-2 pr-4 font-normal">
-                  Hypotheses
-                </th>
-                <th scope="col" className="py-2 font-normal">
-                  Exit code
-                </th>
+                <td className={cn(cellClass, "max-md:text-right")}>
+                  <RunStateTag state={run.state} />
+                  <StateNote run={run} />
+                </td>
+                <td className={cn(cellClass, "max-lg:sr-only")}>{run.kind === "workflow" ? "Workflow" : run.kind === "tool" ? "Tool" : "Unknown"}</td>
+                <td className={cn(cellClass, "md:whitespace-nowrap max-md:text-sm max-md:text-graphite")} title={Timestamp.format(run.started)}>
+                  {Timestamp.short(run.started)}
+                </td>
+                <td className={cn(cellClass, "max-md:justify-self-end")}>
+                  <Counts run={run} />
+                </td>
+                <td className={cn(cellClass, "text-right max-md:sr-only")}>{run.hypothesis_count ?? 0}</td>
+                <td className={cn(cellClass, "text-right max-md:sr-only md:pr-0")}>
+                  {typeof run.exit_code === "number" ? run.exit_code : <span className="text-graphite">None yet</span>}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {rows.map((run) => (
-                <tr key={run.run_id} className="border-b border-rule align-top">
-                  <th scope="row" className="py-3 pr-4 font-medium">
-                    <Link to={`/runs/${encodeURIComponent(run.run_id)}`} className="text-ink underline decoration-rule underline-offset-[3px] hover:decoration-ink">
-                      <bdi>{run.name}</bdi>
-                    </Link>
-                    <div className="font-mono text-xs font-normal text-graphite">{run.run_id}</div>
-                  </th>
-                  <td className="py-3 pr-4">{run.kind === "workflow" ? "Workflow" : run.kind === "tool" ? "Tool" : "Unknown"}</td>
-                  <td className="py-3 pr-4">
-                    <span className={run.state === "failed" ? "font-medium text-sev-critical" : undefined}>
-                      {STATE_WORDS[run.state] ?? "Unknown state"}
-                    </span>
-                    {run.error ? (
-                      <div className="max-w-64 text-sm text-graphite">
-                        <bdi className="line-clamp-2">{run.error.detail}</bdi>
-                      </div>
-                    ) : null}
-                  </td>
-                  <td className="py-3 pr-4 whitespace-nowrap">{Timestamp.format(run.created)}</td>
-                  <td className="py-3 pr-4">
-                    <Counts run={run} />
-                  </td>
-                  <td className="py-3 pr-4 tabular-nums">{run.hypothesis_count ?? 0}</td>
-                  <td className="py-3 tabular-nums">{typeof run.exit_code === "number" ? run.exit_code : <span className="text-graphite">None yet</span>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
       ) : null}
 
       {more ? (

@@ -35,7 +35,7 @@ describe("CoveragePanel", () => {
     const reports = screen.getAllByTestId("coverage-report");
     expect(reports).toHaveLength(2);
     expect(within(reports[0]!).getByText("Read 3 files (2.1 kB): 40 access log records")).toBeInTheDocument();
-    expect(within(reports[0]!).getByText("files read")).toBeInTheDocument();
+    expect(within(reports[0]!).getByText("files read").closest("dt")?.nextElementSibling).toHaveTextContent("3 of 3");
     expect(within(reports[0]!).getByText(/GET \/admin 403/).tagName).toBe("PRE");
     expect(within(reports[1]!).getByText("nothing was analysed: the tool reported no facts")).toBeInTheDocument();
     expect(screen.queryByText(/Dry run/)).toBeNull();

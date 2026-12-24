@@ -67,8 +67,8 @@ export function FactChip({ id, highlighted, onActivate }: FactChipProps) {
       data-highlighted={highlighted || undefined}
       aria-describedby="evidence-chip-hint"
       className={cn(
-        "inline-flex max-w-full items-center rounded-[var(--radius-control)] border border-edge px-1.5 py-0.5 text-left hover:bg-pencil-wash",
-        highlighted && "border-pencil bg-pencil-wash",
+        "inline-flex min-h-6 max-w-full cursor-pointer items-center rounded-[4px] border border-edge bg-paper px-1.5 text-left hover:border-ink hover:bg-wash",
+        highlighted && "border-ink bg-wash font-medium shadow-[inset_0_0_0_1px_var(--ink)]",
       )}
     >
       <Ident clamp={1}>{id}</Ident>
@@ -84,8 +84,8 @@ interface EvidenceListProps {
 /** The list every chip points into. Rows take focus so a chip press lands somewhere readable. */
 export function EvidenceList({ index, highlighted }: EvidenceListProps) {
   return (
-    <section aria-labelledby="evidence-heading" className="grid gap-2">
-      <h3 id="evidence-heading" className="text-md font-semibold">
+    <section aria-labelledby="evidence-heading" className="grid gap-2.5">
+      <h3 id="evidence-heading" className="text-md font-medium">
         Evidence cited
       </h3>
       <p id="evidence-chip-hint" className="sr-only">
@@ -94,19 +94,19 @@ export function EvidenceList({ index, highlighted }: EvidenceListProps) {
       {index.entries.length === 0 ? (
         <p className="text-graphite">This finding cites no facts.</p>
       ) : (
-        <ul className="grid gap-1">
+        <ul className="border-t border-ink">
           {index.entries.map((entry) => (
             <li
               key={entry.id}
               id={EvidenceIndex.anchor(entry.id)}
               tabIndex={-1}
               className={cn(
-                "grid grid-cols-[minmax(0,14rem)_1fr] gap-3 rounded-[var(--radius-control)] px-2 py-1",
-                highlighted === entry.id && "bg-pencil-wash",
+                "grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] items-baseline gap-3 border-b border-rule px-2 py-2 text-sm focus-visible:-outline-offset-2",
+                highlighted === entry.id && "bg-wash",
               )}
             >
               <Ident>{entry.id}</Ident>
-              <span className="text-sm text-graphite">
+              <span className="[overflow-wrap:anywhere] text-graphite">
                 Cited by{" "}
                 {entry.citedBy.map((who, i) => (
                   <Fragment key={who}>
@@ -114,7 +114,11 @@ export function EvidenceList({ index, highlighted }: EvidenceListProps) {
                     <bdi>{who}</bdi>
                   </Fragment>
                 ))}
-                {entry.modelOnly ? <span className="ml-2 font-medium text-pencil">Only the model cites this</span> : null}
+                {entry.modelOnly ? (
+                  <>
+                    . <span className="font-medium text-ink">Only the model cites this</span>
+                  </>
+                ) : null}
               </span>
             </li>
           ))}

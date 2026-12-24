@@ -5,6 +5,7 @@ import { Ident } from "@/components/Ident";
 import { SeverityTag } from "@/components/SeverityTag";
 
 import { FactChip } from "./EvidenceList";
+import { MeasuredSide } from "./TwoSides";
 
 interface ColumnProps {
   finding: Finding;
@@ -14,23 +15,25 @@ interface ColumnProps {
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid gap-0.5">
+    <div className="grid gap-px">
       <dt className="text-sm text-graphite">{label}</dt>
       <dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd>
     </div>
   );
 }
 
-/** The deterministic side, set in ink: what a rule measured, from `det_finding`. */
+/**
+ * The deterministic side: what a rule measured, from `det_finding`. The weakness and CVEs show
+ * here only where they differ from the finding's own, which its title block already lists.
+ */
 export function MeasuredColumn({ finding, highlighted, onCite }: ColumnProps) {
   const det = finding.det_finding;
+  const listed = new Set([finding.cwe, ...(finding.cves ?? [])]);
+  const weaknesses = [det?.cwe, ...(det?.cves ?? [])].filter((id): id is string => Boolean(id) && !listed.has(id!));
   return (
-    <section aria-labelledby="measured-heading" className="grid content-start gap-3">
-      <h3 id="measured-heading" className="text-md font-semibold">
-        Measured
-      </h3>
+    <MeasuredSide headingId="measured-heading">
       {det ? (
-        <dl className="grid gap-3">
+        <dl className="grid gap-2.5">
           <Row label="Rule">
             <Ident>{det.rule_id}</Ident>
             <span className="ml-2 text-sm text-graphite">
@@ -58,12 +61,11 @@ export function MeasuredColumn({ finding, highlighted, onCite }: ColumnProps) {
               <bdi>{det.attribution}</bdi>
             </Row>
           ) : null}
-          {det.cwe || det.cves?.length ? (
+          {weaknesses.length ? (
             <Row label="Weakness and CVEs">
               <span className="flex flex-wrap gap-x-3 gap-y-1">
-                {det.cwe ? <Ident>{det.cwe}</Ident> : null}
-                {(det.cves ?? []).map((cve) => (
-                  <Ident key={cve}>{cve}</Ident>
+                {weaknesses.map((id) => (
+                  <Ident key={id}>{id}</Ident>
                 ))}
               </span>
             </Row>
@@ -83,6 +85,6 @@ export function MeasuredColumn({ finding, highlighted, onCite }: ColumnProps) {
       ) : (
         <p className="text-graphite">No deterministic rule raised this.</p>
       )}
-    </section>
+    </MeasuredSide>
   );
 }

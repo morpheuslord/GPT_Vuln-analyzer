@@ -22,10 +22,11 @@ export function Note({ title, children, action, tone = "plain", className }: Not
   return (
     <div className={cn(FRAME, tone === "warn" ? "border-st-warn" : "border-rule", className)}>
       {title ? (
-        <p className="flex items-start gap-2 font-medium text-ink">
+        // Not a paragraph, so a caller can pass a heading.
+        <div className="flex items-start gap-2 font-medium text-ink">
           {tone === "warn" ? <WarningIcon size={18} weight="bold" aria-hidden="true" className="mt-0.5 shrink-0 text-st-warn" /> : null}
-          <span className="min-w-0">{title}</span>
-        </p>
+          <div className="min-w-0">{title}</div>
+        </div>
       ) : null}
       {children ? <div className="max-w-[72ch] min-w-0 text-graphite">{children}</div> : null}
       {action ? <div className="mt-2">{action}</div> : null}

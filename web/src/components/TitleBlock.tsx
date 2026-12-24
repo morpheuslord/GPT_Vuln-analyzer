@@ -21,8 +21,9 @@ interface TitleBlockProps {
 export function TitleBlock({ cells, size = "md", nested, className, ...props }: TitleBlockProps) {
   return (
     <dl className={cn("title-block", nested && "rounded-none border-x-0 border-rule", className)} {...props}>
-      {cells.map((cell) => (
-        <div key={cell.label}>
+      {cells.map((cell, index) => (
+        // Some labels come from the server and may repeat.
+        <div key={`${cell.label}-${index}`}>
           <dt className="text-sm text-graphite">{cell.label}</dt>
           <dd className={cn("font-medium [overflow-wrap:anywhere]", size === "lg" ? "text-lg md:text-xl" : "text-md")}>{cell.value}</dd>
         </div>

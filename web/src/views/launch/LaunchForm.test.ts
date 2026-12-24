@@ -54,6 +54,21 @@ describe("ToolSchema", () => {
     expect(fields.some_flag).toMatchObject({ kind: "json", label: "Some flag" });
   });
 
+  it("marks inputs that hold a secret, and not the ones that only name a file or variable", () => {
+    const fields = new ToolSchema({
+      type: "object",
+      properties: {
+        token: { type: "string", format: "password", writeOnly: true },
+        code: { anyOf: [{ type: "string", format: "password", writeOnly: true }, { type: "null" }] },
+        api_key: { type: "string" },
+        passwords_file: { type: "string" },
+        token_env: { type: "string" },
+        mfa: { type: "boolean" },
+      },
+    }).fields();
+    expect(fields.filter((field) => field.secret).map((field) => field.name)).toEqual(["token", "code", "api_key"]);
+  });
+
   it("survives an absurd schema without throwing", () => {
     const schema = new ToolSchema({ properties: { a: null, b: { $ref: "https://evil.example/x" }, c: { enum: [] } } } as never);
     expect(() => schema.fields()).not.toThrow();
@@ -117,6 +132,22 @@ describe("LaunchForm", () => {
     next.values.inputs.profile = raw;
     const error = next.validate().find((item) => item.field === "input.profile");
     expect(error?.message ?? null).toBe(message);
+  });
+
+  it("lists the findings run before the scope, as the page does", () => {
+    const next = form().withTool("score").with({ scopeChoice: "draft" });
+    expect(fieldsOf(next.validate({ ok: false }))).toEqual(["findings", "scope"]);
+  });
+
+  it("knows which inputs were changed from the tool's defaults", () => {
+    const next = form().withTool("nmap");
+    const names = () => next.changedInputs().map((field) => field.name);
+    expect(names()).toEqual([]);
+    Object.assign(next.values.inputs, { ports: "80,443", service_detection: false });
+    expect(names()).toEqual(["ports", "service_detection"]);
+    // An emptied field is not sent, so the server's default applies.
+    next.values.inputs.ports = " ";
+    expect(names()).toEqual(["service_detection"]);
   });
 
   it("asks for a tool, refuses one that cannot run and needs a findings run for score", () => {

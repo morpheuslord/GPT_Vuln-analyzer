@@ -82,6 +82,39 @@ describe("FindingDetail", () => {
     expect(screen.queryByText("0.00")).toBeNull();
   });
 
+  it("draws each known confidence on its own ruler, the rule's apart from the model's", () => {
+    const { container } = render(<FindingDetail finding={CONFLICT} />);
+    const needles = [...container.querySelectorAll<HTMLElement>("[data-needle]")];
+    expect(needles.map((needle) => [needle.dataset.needle, needle.style.left])).toEqual([
+      ["measured", "60%"],
+      ["model", "55%"],
+    ]);
+    expect(screen.getByText("Provider agreement").nextElementSibling).toHaveTextContent("1/2");
+  });
+
+  it("keeps the needle on the ruler when a number is out of range, and still shows the number", () => {
+    const { container } = render(<FindingDetail finding={{ ...CONFLICT, confidence: { ...CONFLICT.confidence, rule: 7 } }} />);
+    expect(container.querySelector<HTMLElement>("[data-needle=measured]")!.style.left).toBe("100%");
+    expect(screen.getByText("7.00")).toBeInTheDocument();
+  });
+
+  it("lists the weakness and CVEs only when the finding has them", () => {
+    const { unmount } = render(<FindingDetail finding={CONFLICT} />);
+    expect(screen.getByText("CVEs").nextElementSibling).toHaveTextContent("CVE-2023-38408");
+    expect(screen.queryByText("Weakness")).toBeNull();
+    unmount();
+    render(<FindingDetail finding={{ ...CONFLICT, cwe: "CWE-1104", cves: [] }} />);
+    expect(screen.getByText("Weakness").nextElementSibling).toHaveTextContent("CWE-1104");
+    expect(screen.queryByText("CVEs")).toBeNull();
+  });
+
+  it("shows what only the rule names as a weakness on the measured side", () => {
+    const det = { ...CONFLICT.det_finding!, cwe: "CWE-787" };
+    render(<FindingDetail finding={{ ...CONFLICT, det_finding: det }} />);
+    const row = within(screen.getByRole("region", { name: "Measured" })).getByText("Weakness and CVEs").nextElementSibling;
+    expect(row).toHaveTextContent(/^CWE-787$/);
+  });
+
   it("copes with an unknown stance and state from a newer server", () => {
     const finding = {
       ...HYPOTHESES[0]!,
