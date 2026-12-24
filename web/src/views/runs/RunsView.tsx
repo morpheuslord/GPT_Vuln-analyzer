@@ -60,8 +60,8 @@ function Summary({ runs }: { runs: readonly RunStatus[] }) {
 function StateNote({ run }: { run: RunStatus }) {
   if (run.error) {
     return (
-      <div className="max-w-72 text-sm text-graphite">
-        <bdi className="line-clamp-2">{run.error.detail}</bdi>
+      <div className="max-w-36 text-sm text-graphite md:max-w-72">
+        <bdi className="line-clamp-4 md:line-clamp-2">{run.error.detail}</bdi>
       </div>
     );
   }

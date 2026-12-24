@@ -4,6 +4,35 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Releases are tagged `vX.Y.Z` and pre-releases `vX.Y.ZaN`.
 
+## [2.1.0] - 2026-12-24
+
+A new look for the web UI. Every page, field and shortcut from 2.0.1 is still there; the REST API, the CLI and
+the terminal UI do not change.
+
+### Added
+
+- Web UI: a severity bar on the ledger and the hypotheses that shows the spread and filters the list, and a
+  drawing that explains the seal and filters by state.
+- Web UI: a strip on the Runs page that counts what is running, failed and waiting for review; a bar on the Diff
+  page for new, resolved and unchanged; a "This run" slip on the Launch page that says in words what will be sent.
+- Web UI settings, kept in the browser: row height, motion off, and a sidebar that folds to icons.
+
+### Changed
+
+- The web UI is black and white in both themes. Colour is used only for severity and for how a run or a check is
+  doing, always with a word or a shape. The seal is drawn in ink: its left half is measured, its right half the model.
+- Navigation moved from the top bar to a sidebar. Phones keep a top bar with a menu.
+- A run's facts sit in one block, progress and the activity log share a row, and ledger rows take two lines, so
+  the findings start higher on the page and more of each title fits.
+- The web UI's typeface is Barlow. Its animations use GSAP, which is free to use but not open source; it is listed
+  in `THIRD_PARTY_NOTICES`. They follow the system's reduced motion setting.
+
+### Fixed
+
+- The run page no longer scrolls sideways on phones.
+- A failed run whose event stream ended early no longer says "Finished" in its progress summary.
+- Opening a finding on a small screen moves focus to it, and going back returns focus to its row.
+
 ## [2.0.1] - 2026-12-22
 
 A security update. Every 2.0.0 user should upgrade. It clears all open code scanning alerts and changes how the
@@ -162,6 +191,7 @@ model. 2.0.0 supersedes it. Work merged after 1.1.9 but never released as 1.x wa
 fits: several LLM providers, the nmap profiles, and the InternetData and IP2Location.io geo sources. See the
 [1.x releases](https://github.com/morpheuslord/GPT_Vuln-analyzer/releases) and the git history up to tag `1.1.9`.
 
+[2.1.0]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/1.1.9...v2.0.0
 [1.x]: https://github.com/morpheuslord/GPT_Vuln-analyzer/releases/tag/1.1.9

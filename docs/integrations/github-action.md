@@ -13,7 +13,7 @@ The root `action.yml` runs a GVA workflow from the `ghcr.io/morpheuslord/gva` im
 | `fail-on` | `high` | Fail on new findings at or above this severity |
 | `state-dir` | `.gva` | Findings database location (cache it) |
 | `report-dir` | `gva-report` | Where reports are written |
-| `image-tag` | `2.0.1` | Image tag to run, or a `sha256:` digest to pin the exact image |
+| `image-tag` | `2.1.0` | Image tag to run, or a `sha256:` digest to pin the exact image |
 | `progress` | `auto` | Live progress in the job log: `auto`, `bar`, `plain` or `off`. `auto` prints plain lines, since a job log is not a terminal |
 | `verbose` | `false` | `true` shows every host, feed or object, each finding as found, and GVA's info logs |
 
@@ -80,5 +80,5 @@ jobs:
 - The action runs the image with Docker, so it needs a Linux runner.
 - Progress goes to the job log on stderr as plain lines (see [Live progress](../concepts/progress.md)). `progress` and `verbose` reach GVA as `GVA_PROGRESS__MODE` and `GVA_PROGRESS__VERBOSE`, and only when changed from their defaults, so a `GVA_PROGRESS__*` variable set on the step still applies.
 - Report outputs only name files written by this run; an older report left in `report-dir` is never reported as the current one.
-- Pin actions to a full commit SHA (with the version in a comment) rather than a moving tag, this action included: `uses: morpheuslord/GPT_Vuln-analyzer@<commit-sha> # v2.0.1`. The example above uses tags for readability.
+- Pin actions to a full commit SHA (with the version in a comment) rather than a moving tag, this action included: `uses: morpheuslord/GPT_Vuln-analyzer@<commit-sha> # v2.1.0`. The example above uses tags for readability.
 - Intrusive tiers need `allow_intrusive` in the scope file and are not enabled by this action.

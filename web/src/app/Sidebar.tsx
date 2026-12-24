@@ -30,14 +30,14 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
       <button
         type="button"
         onClick={onSearch}
-        aria-label="Search or jump"
         className={cn(
           "flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border border-edge bg-paper pr-2 pl-2.5 text-sm text-graphite hover:border-ink hover:text-ink",
           centre,
         )}
       >
         <MagnifyingGlassIcon size={18} aria-hidden="true" className="shrink-0" />
-        <span className={label}>Search</span>
+        <span className={label}>Search</span>{" "}
+        <span className="sr-only">or jump</span>
         <Kbd className={cn("ml-auto", open ? "max-lg:hidden" : "hidden")}>{modifierKey()} K</Kbd>
       </button>
       <nav aria-label="Pages" className="relative">

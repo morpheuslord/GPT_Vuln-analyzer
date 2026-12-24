@@ -27,23 +27,33 @@ The UI is served from the same origin as the API, at `/`. API routes keep their 
 
 | Page | What it shows |
 | --- | --- |
-| Runs | Every run, newest first: state, when it started, finding counts by seal, hypotheses, exit code. Filter by state and kind. |
-| Launch | Run one tool or a workflow. The tool's inputs come from its JSON Schema. Choose a scope (one target, or your scope draft), model analysis mode and providers, and an optional MFA code. |
-| Run | Live progress as a stage-by-provider matrix (D, Q, B, R, V, A, O), a bar for each task that is counting (hosts, records, downloads, model batches; a sweeping bar while the total is unknown), finished tasks folded into one line, and a timed activity log of tool steps, provider results, warnings and errors, all fed by the run's event stream (see [Live progress](../concepts/progress.md)). Once the run ends, a "What was analysed" panel per report: its summary, the counts behind it, masked sample lines and a dry-run badge; an empty run reads "No findings in ..." (see [What was analysed](../concepts/coverage.md)). Then the ledger, the hypotheses and the disagreements on separate tabs. |
+| Runs | Every run, newest first: state and how long it took, when it started, finding counts by seal, hypotheses, exit code. A strip on top counts the runs shown, running and failed, the conflicts to review and the hypotheses. Filter by state and kind. |
+| Launch | Run one tool or a workflow. The tool's inputs come from its JSON Schema. Choose a scope (one target, or your scope draft), model analysis mode and providers, and an optional MFA code. A "This run" slip beside the form says in words what will be sent. |
+| Run | The run's facts in one block. Live progress as a stage-by-provider matrix (D, Q, B, R, V, A, O), a bar for each task that is counting (hosts, records, downloads, model batches; a sweeping bar while the total is unknown), finished tasks folded into one line, and a timed activity log of tool steps, provider results, warnings and errors, all fed by the run's event stream (see [Live progress](../concepts/progress.md)). Once the run ends, a "What was analysed" panel per report: its summary, the counts behind it, masked sample lines and a dry-run badge; an empty run reads "No findings in ..." (see [What was analysed](../concepts/coverage.md)). Then the ledger, the hypotheses and the disagreements on separate tabs. A bar shows how the findings spread over the severities; press a part to filter by it. Until a finding is open, a drawing explains the seal and filters by state. |
 | Finding detail | The measured result and each model's view side by side, the facts both cite, and the confidence numbers. |
-| Diff | New, resolved and unchanged findings of a run compared with the previous run of the same name. Hypotheses are never part of a diff. |
+| Diff | How much is new, resolved and unchanged as one bar, then the lists: new, resolved and unchanged findings of a run compared with the previous run of the same name. Hypotheses are never part of a diff. |
 | Scope | Write a scope file with line-numbered checks against the same schema the server uses. The draft stays in this browser and goes out with each tool run. |
-| Intel | How old the server's vulnerability intel snapshot is, and the command to update it. |
-| Settings | The API token for this tab, what the server can do, theme, shortcut and live progress preferences (show the activity log, show every detail). |
+| Intel | How old the server's vulnerability intel snapshot is, on a ruler with the 7-day limit marked, and the command to update it. |
+| Settings | The API token for this tab, what the server can do, how the UI looks (theme, row height, motion, sidebar), shortcut and live progress preferences (show the activity log, show every detail). |
+
+The pages are listed in a sidebar that folds to icons; on a phone they are in a menu in the top bar.
 
 Where the REST API does not offer something a page would want (per-source intel dates,
 provider model names, fact values), the page says so in a short note instead of guessing.
 
+## Colour and motion
+
+The UI is black and white, in a light and a dark theme. Colour is kept for two things: how severe a
+finding is, and how a run or a check is doing. It always comes with a word or a shape, so nothing depends
+on seeing it. Animations are short, move things only into the place they already have, and stop when the
+system asks for reduced motion or when Motion is Off in Settings.
+
 ## The reconciliation seal
 
-Every finding carries a split seal. The left half is the measured (deterministic) result,
-in ink; the right half is the model, in blue pencil. Shape carries the meaning, so the seal
-reads the same without colour, and every seal has its state in words for screen readers.
+Every finding carries a split seal, drawn in ink. The left half is the measured (deterministic)
+result; the right half is the model. Side and shape carry the meaning, so the seal reads the same in
+both themes, and every seal has its state in words for screen readers. The finding page follows the same
+rule: measured on the left with a solid line, the model on the right with a dashed one.
 
 | Seal | State | Meaning | Fails a build |
 | --- | --- | --- | --- |
@@ -80,7 +90,7 @@ a cookie or a URL, is sent only as `Authorization: Bearer ...`, and is forgotten
 closes. The field never shows a saved token back. MFA codes typed on the Launch page are sent
 once with that run and never stored.
 
-What the browser does keep in `localStorage`: the theme, the shortcut preference, the two
+What the browser does keep in `localStorage`: the theme, row height, motion and sidebar choices, the shortcut preference, the two
 live progress switches (activity log, every detail) and the scope draft (a scope file is not a secret). The last launch's non-secret values are kept in
 `sessionStorage` so a repeat run needs no retyping.
 

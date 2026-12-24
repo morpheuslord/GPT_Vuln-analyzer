@@ -21,11 +21,11 @@ export function MobileBar({ onSearch }: { onSearch: () => void }) {
         <button
           type="button"
           onClick={onSearch}
-          aria-label="Search or jump"
           className="ml-auto inline-flex h-10 cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border border-edge bg-paper px-3 text-sm text-graphite"
         >
           <MagnifyingGlassIcon size={18} aria-hidden="true" />
-          <span>Search</span>
+          <span>Search</span>{" "}
+          <span className="sr-only">or jump</span>
         </button>
         <button
           type="button"

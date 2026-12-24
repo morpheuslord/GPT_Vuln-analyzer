@@ -21,6 +21,15 @@ Bundled programs and copyleft components
   A Python library the pcap tool imports, so unlike the two programs above it runs inside the GVA
   process. Installed only through the optional `pcap` extra (included in the container image).
 
+* GSAP and @gsap/react: GSAP Standard 'no charge' licence (free to use, not an open source licence)
+  https://gsap.com/standard-license
+  Copyright GreenSock. Animates the web UI and is part of its built JavaScript. GVA's MIT licence
+  does not cover it.
+
+* Barlow and Atkinson Hyperlegible Mono: SIL Open Font License 1.1
+  https://openfontlicense.org
+  The web UI's typefaces, served from the package itself.
+
 Rule sources fetched at runtime (not bundled)
 ---------------------------------------------
 
