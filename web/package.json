@@ -1,7 +1,7 @@
 {
   "name": "gva-web",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.2.0",
   "type": "module",
   "description": "Web UI for GVA, served by gva serve and opened by gva gui.",
   "engines": {
