@@ -1,4 +1,5 @@
 import { PageHeader } from "@/components/PageHeader";
+import { linkClass } from "@/components/ui/link";
 
 export function NotFound() {
   return (
@@ -7,7 +8,7 @@ export function NotFound() {
       lede={
         <>
           The address does not match a page of this app. Go back to{" "}
-          <a href="#/" className="text-pencil underline underline-offset-[3px]">
+          <a href="#/" className={linkClass}>
             Runs
           </a>
           .

@@ -10,21 +10,12 @@ const TEXT: Record<string, string> = {
   unknown: "text-graphite",
 };
 
-const TICK: Record<string, string> = {
-  info: "bg-sev-info",
-  low: "bg-sev-low",
-  medium: "bg-sev-medium",
-  high: "bg-sev-high",
-  critical: "bg-sev-critical",
-  unknown: "bg-graphite",
-};
-
-/** The severity word with a short coloured tick. The word always carries the meaning. */
+/** The severity word with a short tick in the same colour. The word always carries the meaning. */
 export function SeverityTag({ value, className }: { value: unknown; className?: string }) {
   const level = SeverityScale.of(value);
   return (
     <span className={cn("inline-flex items-center gap-1.5 font-medium", TEXT[level.key], className)}>
-      <span aria-hidden="true" className={cn("h-3 w-[3px] rounded-full", TICK[level.key])} />
+      <span aria-hidden="true" className="h-3.5 w-1 rounded-[1px] bg-current" />
       {level.label}
     </span>
   );

@@ -21,12 +21,12 @@ export function PageHeader({ title, lede, actions, children }: PageHeaderProps) 
     }
   }, [title]);
   return (
-    <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3 pb-6">
+    <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 pb-7">
       <div className="min-w-0">
-        <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-[-0.01em] focus-visible:outline-none">
+        <h1 ref={heading} tabIndex={-1} className="text-[1.875rem] leading-[2.125rem] font-medium tracking-[-0.015em] [overflow-wrap:anywhere] focus-visible:outline-none md:text-2xl">
           {title}
         </h1>
-        {lede ? <p className="mt-1.5 max-w-[68ch] text-graphite">{lede}</p> : null}
+        {lede ? <p className="mt-1.5 max-w-[66ch] text-graphite">{lede}</p> : null}
         {children}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}

@@ -1,8 +1,10 @@
+import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { Command } from "cmdk";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { useRuns } from "@/api/queries";
+import { Kbd } from "@/components/ui/kbd";
 
 import { usePreferences } from "./preferences";
 import { PAGES } from "./pages";
@@ -12,7 +14,10 @@ export interface PaletteHandle {
 }
 
 const itemClass =
-  "flex h-9 cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-control)] px-2.5 text-base text-ink data-[selected=true]:bg-pencil-wash";
+  "flex h-9 cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-control)] px-2.5 text-base text-ink data-[selected=true]:bg-wash";
+const groupClass =
+  "[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-sm [&_[cmdk-group-heading]]:text-graphite";
+const iconClass = "shrink-0 text-graphite";
 
 /**
  * "Search or jump": pages, recent runs and a few actions, opened with Ctrl/Cmd+K.
@@ -70,7 +75,7 @@ export const CommandPalette = forwardRef<PaletteHandle, { onShowShortcuts: () =>
     <dialog
       ref={dialog}
       aria-label="Search or jump"
-      className="mx-auto mt-[12vh] w-[min(36rem,calc(100vw-2rem))] rounded-[var(--radius-panel)] border border-rule bg-sheet p-0 text-ink shadow-[var(--shadow-float)]"
+      className="mx-auto mt-[12vh] w-[min(36rem,calc(100vw-2rem))] rounded-[var(--radius-panel)] border border-edge bg-paper p-0 text-ink shadow-[var(--shadow-float)] open:animate-appear"
       onClick={(event) => {
         if (event.target === dialog.current) dialog.current?.close();
       }}
@@ -82,25 +87,35 @@ export const CommandPalette = forwardRef<PaletteHandle, { onShowShortcuts: () =>
     >
       {isOpen ? (
         <Command label="Search or jump" loop>
-          <Command.Input
-            ref={input}
-            value={search}
-            onValueChange={setSearch}
-            placeholder="Go to a page, a run or an action"
-            className="h-12 w-full border-b border-rule bg-transparent px-4 text-md text-ink placeholder:text-graphite focus-visible:outline-none"
-          />
+          <div className="flex items-center gap-2.5 border-b border-rule px-4">
+            <MagnifyingGlassIcon size={18} aria-hidden="true" className={iconClass} />
+            <Command.Input
+              ref={input}
+              value={search}
+              onValueChange={setSearch}
+              placeholder="Go to a page, a run or an action"
+              className="h-13 w-full bg-transparent text-md text-ink placeholder:text-graphite focus-visible:outline-none"
+            />
+          </div>
           <Command.List className="max-h-[50vh] overflow-y-auto p-2">
             <Command.Empty className="px-2.5 py-3 text-graphite">Nothing matches “{search}”.</Command.Empty>
-            <Command.Group heading="Pages" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-sm [&_[cmdk-group-heading]]:text-graphite">
+            <Command.Group heading="Pages" className={groupClass}>
               {PAGES.map((page) => (
                 <Command.Item key={page.path} value={`page ${page.label}`} className={itemClass} onSelect={() => run(() => navigate(page.path))}>
-                  <span>{page.label}</span>
-                  <kbd className="font-mono text-sm text-graphite">{page.keys}</kbd>
+                  <span className="flex items-center gap-2.5">
+                    <page.icon size={18} aria-hidden="true" className={iconClass} />
+                    {page.label}
+                  </span>
+                  <span className="flex gap-1">
+                    {page.keys.split(" ").map((key) => (
+                      <Kbd key={key}>{key}</Kbd>
+                    ))}
+                  </span>
                 </Command.Item>
               ))}
             </Command.Group>
             {runs.data?.length ? (
-              <Command.Group heading="Recent runs" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-sm [&_[cmdk-group-heading]]:text-graphite">
+              <Command.Group heading="Recent runs" className={groupClass}>
                 {runs.data.slice(0, 8).map((item) => (
                   <Command.Item
                     key={item.run_id}
@@ -114,7 +129,7 @@ export const CommandPalette = forwardRef<PaletteHandle, { onShowShortcuts: () =>
                 ))}
               </Command.Group>
             ) : null}
-            <Command.Group heading="Actions" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-sm [&_[cmdk-group-heading]]:text-graphite">
+            <Command.Group heading="Actions" className={groupClass}>
               <Command.Item value="theme light" className={itemClass} onSelect={() => run(() => setTheme("light"))}>
                 Use the light theme
               </Command.Item>
@@ -126,7 +141,7 @@ export const CommandPalette = forwardRef<PaletteHandle, { onShowShortcuts: () =>
               </Command.Item>
               <Command.Item value="keyboard shortcuts help" className={itemClass} onSelect={() => run(onShowShortcuts)}>
                 <span>Show keyboard shortcuts</span>
-                <kbd className="font-mono text-sm text-graphite">?</kbd>
+                <Kbd>?</Kbd>
               </Command.Item>
             </Command.Group>
           </Command.List>

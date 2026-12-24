@@ -1,7 +1,7 @@
 @import "tailwindcss";
-@import "@fontsource/atkinson-hyperlegible-next/400.css";
-@import "@fontsource/atkinson-hyperlegible-next/500.css";
-@import "@fontsource/atkinson-hyperlegible-next/600.css";
+@import "@fontsource/barlow/400.css";
+@import "@fontsource/barlow/500.css";
+@import "@fontsource/barlow/600.css";
 @import "@fontsource/atkinson-hyperlegible-mono/400.css";
 @import "@fontsource/atkinson-hyperlegible-mono/500.css";
 @import "./tokens.css";
@@ -9,43 +9,60 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
-  --font-sans: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Barlow", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
 
   --color-paper: var(--paper);
   --color-sheet: var(--sheet);
+  --color-wash: var(--wash);
   --color-ink: var(--ink);
   --color-graphite: var(--graphite);
   --color-rule: var(--rule);
   --color-edge: var(--edge);
-  --color-pencil: var(--pencil);
-  --color-pencil-ink: var(--pencil-ink);
-  --color-pencil-wash: var(--pencil-wash);
+  --color-primary: var(--primary);
+  --color-primary-ink: var(--primary-ink);
   --color-sev-info: var(--sev-info);
   --color-sev-low: var(--sev-low);
   --color-sev-medium: var(--sev-medium);
   --color-sev-high: var(--sev-high);
   --color-sev-critical: var(--sev-critical);
+  --color-fill-info: var(--fill-info);
+  --color-fill-low: var(--fill-low);
+  --color-fill-medium: var(--fill-medium);
+  --color-fill-high: var(--fill-high);
+  --color-fill-critical: var(--fill-critical);
+  --color-st-running: var(--st-running);
+  --color-st-ok: var(--st-ok);
+  --color-st-warn: var(--st-warn);
+  --color-st-fail: var(--st-fail);
 
-  /* Type scale in px: 12, 13, 14 (body), 16, 20, 25, 31. */
+  /* Type scale in px: 12, 14, 15 (body), 17, 20, 28, 40. Barlow runs narrow, so it sits a step larger. */
   --text-xs: 0.75rem;
-  --text-xs--line-height: 1.1rem;
-  --text-sm: 0.8125rem;
-  --text-sm--line-height: 1.2rem;
-  --text-base: 0.875rem;
-  --text-base--line-height: 1.35rem;
-  --text-md: 1rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.4375rem;
+  --text-md: 1.0625rem;
   --text-md--line-height: 1.5rem;
   --text-lg: 1.25rem;
-  --text-lg--line-height: 1.75rem;
-  --text-xl: 1.5625rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.75rem;
   --text-xl--line-height: 2rem;
-  --text-2xl: 1.9375rem;
-  --text-2xl--line-height: 2.25rem;
+  --text-2xl: 2.5rem;
+  --text-2xl--line-height: 2.75rem;
 
-  --radius-control: 4px;
-  --radius-panel: 6px;
-  --shadow-float: 0 12px 32px -8px var(--shade), 0 2px 6px var(--shade);
+  --radius-control: 6px;
+  --radius-panel: 12px;
+  --shadow-float: 0 16px 40px -12px var(--shade), 0 2px 6px var(--shade);
+
+  /* A dialog arriving: a small rise, never from invisible. */
+  --animate-appear: appear 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  @keyframes appear {
+    0% {
+      transform: translateY(10px) scale(0.985);
+    }
+  }
 
   /* A progress bar whose size is not known yet: a short segment sweeps across the track. */
   --animate-indeterminate: indeterminate 1.6s ease-in-out infinite;
@@ -67,7 +84,7 @@
     font-size: 100%;
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
-    /* The sticky top bar must never hide the focused element (WCAG 2.4.11). */
+    /* The sticky top bar on small screens must never hide the focused element (WCAG 2.4.11). */
     scroll-padding-top: 4.5rem;
   }
 
@@ -78,14 +95,14 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--pencil);
+    outline: 2px solid var(--ink);
     outline-offset: 2px;
     border-radius: 2px;
   }
 
   ::selection {
-    background: var(--pencil-wash);
-    color: var(--ink);
+    background: var(--ink);
+    color: var(--paper);
   }
 
   h1,
@@ -105,7 +122,7 @@
   }
 
   dialog::backdrop {
-    background: rgb(10 14 12 / 0.4);
+    background: rgb(0 0 0 / 0.55);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -115,5 +132,189 @@
       animation-duration: 0.01ms !important;
       transition-duration: 0.01ms !important;
     }
+  }
+
+  /* The reader's own choice in Settings, for people whose system setting stays on. */
+  html[data-motion="off"] :is(*, *::before, *::after) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@layer components {
+  /*
+   * Native checkboxes and radios, drawn in ink. They stay real inputs, so the keyboard, forms and
+   * screen readers see nothing unusual, and forced colours get the browser's own drawing back.
+   */
+  .check,
+  .radio,
+  .switch {
+    appearance: none;
+    flex-shrink: 0;
+    display: inline-grid;
+    place-content: center;
+    width: 1.125rem;
+    height: 1.125rem;
+    border: 1.5px solid var(--edge);
+    background: var(--paper);
+    cursor: pointer;
+    transition:
+      background-color 120ms ease-out,
+      border-color 120ms ease-out;
+  }
+
+  .check {
+    border-radius: 4px;
+  }
+
+  .radio {
+    border-radius: 50%;
+  }
+
+  .check:hover:not(:disabled),
+  .radio:hover:not(:disabled),
+  .switch:hover:not(:disabled) {
+    border-color: var(--ink);
+  }
+
+  .check:checked,
+  .switch:checked {
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+
+  .radio:checked {
+    border-color: var(--ink);
+  }
+
+  .check::before {
+    content: "";
+    width: 0.625rem;
+    height: 0.625rem;
+    background: var(--paper);
+    clip-path: polygon(14% 47%, 0 62%, 39% 98%, 100% 21%, 85% 8%, 38% 68%);
+    transform: scale(0);
+    transition: transform 120ms ease-out;
+  }
+
+  .radio::before {
+    content: "";
+    width: 0.5625rem;
+    height: 0.5625rem;
+    border-radius: 50%;
+    background: var(--ink);
+    transform: scale(0);
+    transition: transform 120ms ease-out;
+  }
+
+  .check:checked::before,
+  .radio:checked::before {
+    transform: scale(1);
+  }
+
+  .switch {
+    width: 2.125rem;
+    height: 1.25rem;
+    border-radius: 0.625rem;
+    place-content: center start;
+    padding-inline: 2px;
+  }
+
+  .switch::before {
+    content: "";
+    width: 0.8125rem;
+    height: 0.8125rem;
+    border-radius: 50%;
+    background: var(--edge);
+    transition:
+      transform 160ms ease-out,
+      background-color 160ms ease-out;
+  }
+
+  .switch:checked::before {
+    background: var(--paper);
+    transform: translateX(0.875rem);
+  }
+
+  .check:disabled,
+  .radio:disabled,
+  .switch:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  /* A native select with one drawn caret instead of each browser's own. */
+  .select {
+    appearance: none;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(-45deg, transparent 50%, var(--ink) 50%);
+    background-position:
+      right 1.0625rem center,
+      right 0.75rem center;
+    background-repeat: no-repeat;
+    background-size: 5px 5px;
+  }
+
+  @media (forced-colors: active) {
+    .check,
+    .radio,
+    .switch,
+    .select {
+      appearance: auto;
+    }
+  }
+
+  /*
+   * A title block, as on an engineering drawing: one ink frame, cells split by hairlines. The
+   * hairlines are the gaps between cells, so it can wrap to any width without stray borders.
+   */
+  .title-block {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1px;
+    overflow: hidden;
+    border: 1px solid var(--ink);
+    border-radius: var(--radius-panel);
+    background: var(--rule);
+  }
+
+  .title-block > * {
+    flex: 1 1 auto;
+    background: var(--paper);
+    padding: 0.625rem 1rem 0.75rem;
+  }
+
+  /* Faces and edges of the isometric bench that explains the seal (SealBench.tsx). */
+  .iso-top,
+  .iso-front,
+  .iso-side {
+    stroke: var(--ink);
+    stroke-width: 0.9;
+    stroke-linejoin: round;
+  }
+
+  .iso-top {
+    fill: var(--iso-top);
+  }
+
+  .iso-front {
+    fill: var(--iso-front);
+  }
+
+  .iso-side {
+    fill: var(--iso-side);
+  }
+
+  .iso-line {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 0.7;
+    stroke-linecap: round;
+  }
+
+  .iso-faint {
+    fill: none;
+    stroke: var(--edge);
+    stroke-width: 0.6;
   }
 }
