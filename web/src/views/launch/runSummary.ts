@@ -1,5 +1,6 @@
 import type { LLMMode, RunStatus } from "@/api/contract";
 import { providerLabel } from "@/domain/providers";
+import { holdsSecret, withoutSecrets } from "@/domain/secrets";
 import type { ScopeParse } from "@/views/scope/ScopeDraft";
 
 import type { InputField, LaunchForm } from "./LaunchForm";
@@ -32,13 +33,6 @@ const MODES: Record<LLMMode, string> = { "blind-reveal": "Blind, then reveal", s
 
 const HIDDEN = "Entered, not shown";
 
-/** A web address can carry a sign-in or a signed link. Those parts stay in the field they were typed in. */
-export function withoutSecrets(text: string): string {
-  return text
-    .replace(/(\/\/)[^/?#\s]*@/g, "$1***@")
-    .replace(/([?&#;][^=&#\s]*(?:token|secret|password|passwd|signature|credential|key|sig|auth|code)[^=&#\s]*=)[^&#\s]*/gi, "$1***");
-}
-
 function count(total: number, one: string, many: string): string {
   return `${total} ${total === 1 ? one : many}`;
 }
@@ -56,6 +50,7 @@ function inputLine(field: InputField, value: string | boolean | undefined): Slip
   // Lists and JSON may hold anything, credentials too, so the slip says only that they are there.
   if (field.kind === "list") return { name, text: count(text.split("\n").filter((line) => line.trim()).length, "entry", "entries") };
   if (field.kind === "json") return { name, text: "your JSON" };
+  if (holdsSecret(withoutSecrets(text))) return { name, text: HIDDEN };
   return { name, text: withoutSecrets(text), look: "code" };
 }
 
@@ -72,7 +67,7 @@ function toolRows(form: LaunchForm, { draft, runs }: Context): SlipRow[] {
     if (primary) {
       const line: SlipLine = !target
         ? { text: "Not entered yet", look: "missing" }
-        : primary.secret
+        : primary.secret || holdsSecret(withoutSecrets(target))
           ? { text: HIDDEN }
           : { text: withoutSecrets(target), look: "code" };
       rows.push({ label: "Target", lines: [line] });

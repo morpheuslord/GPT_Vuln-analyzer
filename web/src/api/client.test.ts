@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { LEDGER, RUN_RUNNING, RUN_WORKFLOW } from "@/mocks/fixtures";
+import { LEDGER, RUN_RUNNING, RUN_WORKFLOW, TOOLS } from "@/mocks/fixtures";
 import { MockApi } from "@/mocks/handlers";
 import { mockServer, TEST_ORIGIN } from "@/mocks/node";
 
@@ -118,7 +118,7 @@ describe("GvaClient", () => {
     const error = await failure(client("wrong").listTools());
     expect(error.isAuth()).toBe(true);
     expect(error.code).toBe("unauthorized");
-    await expect(client("right").listTools()).resolves.toHaveLength(5);
+    await expect(client("right").listTools()).resolves.toHaveLength(TOOLS.length);
   });
 
   it("flags 409 for a run that is still going", async () => {

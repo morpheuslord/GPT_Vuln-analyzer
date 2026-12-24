@@ -31,6 +31,9 @@ secret, so an HS256 token gets an informational note that the key strength was n
 * Any token found inside a claim or header (a nested or embedded JWT) is blanked before anything is recorded.
 * Header and claim values are capped in length and reach the model only as quarantined spans.
 
+* In the [web UI](../interfaces/web.md#what-the-browser-keeps) the token is hidden as you type, sent once and not kept in
+  the browser. Versions 2.0.0 and 2.0.1 kept it in the tab until the tab closed.
+
 ## Rules
 
 | Rule | Meaning |

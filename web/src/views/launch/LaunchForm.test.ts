@@ -31,7 +31,7 @@ describe("ToolSchema", () => {
 
   it("uses the first required text field when there is no target", () => {
     expect(new ToolSchema(TOOLS[1]!.input_schema).primary()?.name).toBe("host");
-    expect(new ToolSchema(TOOLS[3]!.input_schema).primary()).toBeNull();
+    expect(new ToolSchema(TOOLS.find((tool) => tool.name === "score")!.input_schema).primary()).toBeNull();
   });
 
   it("follows Optional and local $ref enums", () => {
@@ -223,6 +223,107 @@ describe("LaunchForm", () => {
     expect(next.remembered()).not.toHaveProperty("mfa");
     expect(JSON.stringify(next.remembered())).not.toContain("123456");
     expect(next.with({ mfa: "" }).toScanRequest()).not.toHaveProperty("mfa_token");
+  });
+
+  it("lets the browser store what was picked and nothing that was typed", () => {
+    const picker: ToolInfo = {
+      name: "picker",
+      summary: "",
+      tier: "passive",
+      status: "ok",
+      input_schema: {
+        type: "object",
+        properties: {
+          target: { type: "string" },
+          level: { type: "string", enum: ["low", "high"], default: "low" },
+          deep: { type: "boolean", default: false },
+          count: { type: "integer", default: 5 },
+          note: { type: "string", default: "none" },
+          hosts: { type: "array", items: { type: "string" } },
+          extra: { type: "object" },
+          key_kind: { type: "string", enum: ["a", "b"], writeOnly: true },
+        },
+      },
+    };
+    const base = new LaunchForm([picker], {}, ["claude"]).withTool("picker");
+    const typed = "typed-in-by-hand";
+    const filled = base.with({
+      target: typed,
+      mfa: "123456",
+      inputs: { ...base.values.inputs, level: "high", deep: true, count: "77", note: typed, hosts: typed, extra: typed, key_kind: "b" },
+      workflowText: typed,
+      workflowPath: typed,
+      workflowInputs: [{ key: typed, value: typed }],
+    });
+    expect(filled.choices()).toEqual({
+      mode: "tool",
+      tool: "picker",
+      scopeChoice: "none",
+      findingsRunId: "",
+      workflowSource: "text",
+      providers: ["claude"],
+      llmMode: "blind-reveal",
+      allowIntrusive: false,
+      inputs: { level: "high", deep: true },
+    });
+    // What was not stored comes back as the tool's default.
+    expect(new LaunchForm([picker], filled.choices(), ["claude"]).values.inputs).toMatchObject({ level: "high", deep: true, count: "5", note: "none" });
+  });
+
+  it("never remembers what a tool marks as secret, nor text that holds a credential", () => {
+    const vault: ToolInfo = {
+      name: "vault",
+      summary: "",
+      tier: "passive",
+      status: "ok",
+      input_schema: {
+        type: "object",
+        properties: {
+          token: { type: "string", format: "password", writeOnly: true },
+          client_secret: { type: "string" },
+          mfa_token: { type: "string", format: "password", writeOnly: true },
+          url: { type: "string" },
+          headers: { type: "array", items: { type: "string" } },
+          region: { type: "string" },
+        },
+        required: ["token"],
+      },
+    };
+    const picked = new LaunchForm([vault], {}, []).withTool("vault");
+    const filled = picked.with({
+      target: "leak-1",
+      inputs: {
+        ...picked.values.inputs,
+        client_secret: "leak-2",
+        mfa_token: "leak-3",
+        url: "https://ann:leak-4@example.com/",
+        headers: "Authorization: Bearer leak-5-abcdef",
+        region: "eu-west-1",
+      },
+      workflowText: "steps:\n  - tool: api\n    password: leak-6\n",
+      workflowInputs: [
+        { key: "api_key", value: "leak-7" },
+        { key: "link", value: "https://example.com/?token=leak-8" },
+        { key: "domain", value: "example.com" },
+      ],
+    });
+    expect(picked.inputFields().map((field) => field.name)).not.toContain("mfa_token");
+    const kept = filled.remembered();
+    expect(JSON.stringify(kept)).not.toContain("leak-");
+    expect(kept.inputs).toMatchObject({ region: "eu-west-1" });
+    expect(kept.workflowInputs).toEqual([
+      { key: "api_key", value: "" },
+      { key: "link", value: "" },
+      { key: "domain", value: "example.com" },
+    ]);
+    // Only what is stored changes: the form still sends what was typed.
+    expect(filled.toScanRequest()).toMatchObject({ target: "leak-1", inputs: { client_secret: "leak-2" } });
+  });
+
+  it("drops a secret target when another tool is picked, and keeps an ordinary one", () => {
+    expect(form().withTool("jwt").with({ target: "not-for-tls" }).withTool("tls").values.target).toBe("");
+    expect(form().withTool("nmap").with({ target: "https://ann:hunter2@example.com/" }).withTool("tls").values.target).toBe("");
+    expect(form().withTool("nmap").with({ target: "192.0.2.10" }).withTool("tls").values.target).toBe("192.0.2.10");
   });
 
   it.each(["12345", "123456789", "12 3456", "١٢٣٤٥٦", "123456\n"])("refuses the MFA code %j", (mfa) => {

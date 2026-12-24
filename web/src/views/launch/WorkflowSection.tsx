@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Choice } from "@/components/ui/choice";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { isSecretName } from "@/domain/secrets";
 
 import { ChoiceGroup, type PartProps } from "./FormParts";
 import type { WorkflowInput } from "./LaunchForm";
@@ -37,6 +38,7 @@ function InputRow({ row, index, onChange, onRemove }: InputRowProps) {
         {(control) => (
           <Input
             {...control}
+            type={isSecretName(row.key) ? "password" : "text"}
             className="font-mono text-sm"
             value={row.value}
             spellCheck={false}

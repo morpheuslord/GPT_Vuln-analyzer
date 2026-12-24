@@ -4,34 +4,64 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Releases are tagged `vX.Y.Z` and pre-releases `vX.Y.ZaN`.
 
-## [2.1.0] - 2026-12-24
+## [2.2.0] - 2026-12-24
 
-A new look for the web UI. Every page, field and shortcut from 2.0.1 is still there; the REST API, the CLI and
-the terminal UI do not change.
+A new look for the web UI, and a fix for secrets it kept in the browser. Everyone who uses the web UI should
+upgrade. The REST API, the CLI and the terminal UI do not change, and every page and shortcut from 2.0.1 is
+still there. There is no 2.1.0: this release follows 2.0.1.
+
+### Security
+
+- The web UI no longer keeps secrets typed on the Launch page. Once a run had started, 2.0.0 and 2.0.1 left out the
+  "MFA code" field but saved the rest of the form in the browser tab's `sessionStorage`. That included the token
+  given to `jwt`, and any password or key in a workflow's inputs or pasted YAML. It stayed there until the tab
+  closed, where a script or an extension with access to the page could read it.
+- The browser now stores only what you pick on that page: the tool, its choices and switches, the scope, the models.
+  Nothing you type or paste is stored. The page itself remembers the last form until you reload it, without the MFA
+  code, any input a tool marks as secret, and any text that looks like it holds a credential.
+- Opening 2.2.0 in a tab removes what an earlier version saved there.
+- Secret inputs, the MFA code and workflow inputs with a secret's name are hidden as they are typed, and a target
+  that is or holds a secret is cleared when you pick another tool.
+- `ingest` takes its MFA code only in the "MFA code" field. The second field among the tool's inputs is gone; the
+  server always refused a run that sent a code that way.
 
 ### Added
 
-- Web UI: a severity bar on the ledger and the hypotheses that shows the spread and filters the list, and a
-  drawing that explains the seal and filters by state.
-- Web UI: a strip on the Runs page that counts what is running, failed and waiting for review; a bar on the Diff
-  page for new, resolved and unchanged; a "This run" slip on the Launch page that says in words what will be sent.
-- Web UI settings, kept in the browser: row height, motion off, and a sidebar that folds to icons.
+- A severity bar on the ledger and the hypotheses. It shows how the findings spread and filters the list.
+- A drawing on the run page that explains the reconciliation seal and filters by state.
+- A strip on the Runs page that counts what is running, failed and waiting for review.
+- A bar on the Diff page for new, resolved and unchanged findings.
+- A "This run" slip on the Launch page that says in words what will be sent. It hides anything that looks like a secret.
+- Settings for row height, motion and a sidebar that folds to icons. They are kept in the browser.
 
 ### Changed
 
-- The web UI is black and white in both themes. Colour is used only for severity and for how a run or a check is
-  doing, always with a word or a shape. The seal is drawn in ink: its left half is measured, its right half the model.
+- The web UI is black and white, in a light and a dark theme. Colour is used only for severity and for how a run
+  or a check is doing, always with a word or a shape. The seal is drawn in ink: its left half is the measured
+  result, its right half the model.
 - Navigation moved from the top bar to a sidebar. Phones keep a top bar with a menu.
-- A run's facts sit in one block, progress and the activity log share a row, and ledger rows take two lines, so
-  the findings start higher on the page and more of each title fits.
-- The web UI's typeface is Barlow. Its animations use GSAP, which is free to use but not open source; it is listed
-  in `THIRD_PARTY_NOTICES`. They follow the system's reduced motion setting.
+- The run page is denser. A run's facts sit in one block, progress and the activity log share a row, and ledger
+  rows take two lines, so the findings start higher up and more of each title fits.
+- The typeface is Barlow. Animations use GSAP and follow the system's reduced motion setting. GSAP is free to use
+  but not open source; it is listed in `THIRD_PARTY_NOTICES`.
+- The GitHub Action and the GitLab template run the `2.2.0` image by default.
+- Docs: the web UI page has screenshots and says exactly what the browser keeps and what it never does.
 
 ### Fixed
 
 - The run page no longer scrolls sideways on phones.
 - A failed run whose event stream ended early no longer says "Finished" in its progress summary.
 - Opening a finding on a small screen moves focus to it, and going back returns focus to its row.
+
+### Upgrading
+
+- Upgrade with `pip install -U 'gva-analyzer[all]'`, or pull the `2.2.0` image, then restart `gva gui` or
+  `gva serve`.
+- Reload or close browser tabs that still show the old web UI. The old copy of the form goes away when the new
+  version loads in that tab, or when the tab closes.
+- If you ran `jwt` on a live token, or a workflow with a password or key in it, from the Launch page on a shared
+  computer or in a browser with extensions you do not trust, revoke that secret or let it expire.
+- Nothing else needs to change: settings, workflows, scope files and API clients work as before.
 
 ## [2.0.1] - 2026-12-22
 
@@ -191,7 +221,7 @@ model. 2.0.0 supersedes it. Work merged after 1.1.9 but never released as 1.x wa
 fits: several LLM providers, the nmap profiles, and the InternetData and IP2Location.io geo sources. See the
 [1.x releases](https://github.com/morpheuslord/GPT_Vuln-analyzer/releases) and the git history up to tag `1.1.9`.
 
-[2.1.0]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/v2.0.1...v2.1.0
+[2.2.0]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/v2.0.1...v2.2.0
 [2.0.1]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/1.1.9...v2.0.0
 [1.x]: https://github.com/morpheuslord/GPT_Vuln-analyzer/releases/tag/1.1.9

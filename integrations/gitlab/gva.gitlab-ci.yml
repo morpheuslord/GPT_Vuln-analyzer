@@ -14,7 +14,7 @@
 # protected CI/CD variables. GVA reads them from the environment and never writes them to disk.
 
 variables:
-  GVA_IMAGE_TAG: "2.1.0"
+  GVA_IMAGE_TAG: "2.2.0"
   GVA_WORKFLOW: ""            # required: workflow YAML path in the repository
   GVA_SCOPE: ""               # optional scope file; without one only passive tools run
   GVA_PROVIDERS: ""           # comma-separated providers (openai, claude, gemini, ollama) or all; empty uses the defaults

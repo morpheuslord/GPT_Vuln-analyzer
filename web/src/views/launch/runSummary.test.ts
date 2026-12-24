@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import type { ToolInfo } from "@/api/contract";
+import { withoutSecrets } from "@/domain/secrets";
 import { TOOLS } from "@/mocks/fixtures";
 import { ScopeDraft } from "@/views/scope/ScopeDraft";
 
 import { LaunchForm, type LaunchValues } from "./LaunchForm";
-import { summarise, withoutSecrets } from "./runSummary";
+import { summarise } from "./runSummary";
 
 const VAULT: ToolInfo = {
   name: "vault",
@@ -16,7 +17,8 @@ const VAULT: ToolInfo = {
     type: "object",
     properties: {
       token: { type: "string", title: "Token", format: "password", writeOnly: true },
-      mfa_token: { anyOf: [{ type: "string", format: "password", writeOnly: true }, { type: "null" }], title: "MFA token" },
+      client_secret: { anyOf: [{ type: "string", format: "password", writeOnly: true }, { type: "null" }], title: "Client secret" },
+      note: { type: "string", title: "Note" },
       headers: { type: "array", title: "Headers", items: { type: "string" } },
       limits: { type: "object", title: "Limits" },
       spec_url: { type: "string", title: "Spec URL" },
@@ -87,7 +89,8 @@ describe("summarise", () => {
       "vault",
       { target: "eyJ-secret-1", mfa: "123456" },
       {
-        mfa_token: "654321",
+        client_secret: "654321",
+        note: "Bearer secret-6-abcdef",
         headers: "Authorization: Bearer secret-2\nAccept: */*",
         limits: '{"password": "secret-3"}',
         spec_url: "https://ann:secret-4@example.com/spec.json?v=2&X-Amz-Signature=secret-5",
@@ -97,7 +100,7 @@ describe("summarise", () => {
       Target: "Entered, not shown",
       "MFA code": "Entered, not shown",
       Inputs:
-        "MFA token Entered, not shown; Headers 2 entries; Limits your JSON; Spec URL https://***@example.com/spec.json?v=2&X-Amz-Signature=***",
+        "Client secret Entered, not shown; Note Entered, not shown; Headers 2 entries; Limits your JSON; Spec URL https://***@example.com/spec.json?v=2&X-Amz-Signature=***",
     });
     expect(JSON.stringify(shown)).not.toMatch(/secret-|123456|654321/);
   });

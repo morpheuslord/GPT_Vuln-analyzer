@@ -95,6 +95,17 @@ export const TOOLS: ToolInfo[] = [
     },
   },
   {
+    name: "jwt",
+    summary: "Decode a JSON Web Token and check what it declares.",
+    tier: "passive",
+    status: "ok",
+    input_schema: {
+      type: "object",
+      properties: { token: { type: "string", title: "Token", format: "password", writeOnly: true } },
+      required: ["token"],
+    },
+  },
+  {
     name: "score",
     summary: "Enrich findings with CVSS, KEV, EPSS and an SSVC decision.",
     tier: "passive",

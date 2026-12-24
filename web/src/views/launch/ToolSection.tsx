@@ -3,7 +3,7 @@ import { Field } from "@/components/ui/field";
 import { Input, NativeSelect } from "@/components/ui/input";
 
 import type { PartProps } from "./FormParts";
-import { ToolFields } from "./ToolFields";
+import { SECRET_HINT, ToolFields } from "./ToolFields";
 
 const TIER_TEXT: Record<string, string> = {
   passive: "Passive: reads data you give it, contacts nothing.",
@@ -36,7 +36,7 @@ export function ToolSection({ form, update, errors, tools, loading, finishedRuns
             value={values.tool}
             onChange={(event) => {
               const next = form.withTool(event.target.value).values;
-              update({ tool: next.tool, inputs: next.inputs, allowIntrusive: false, findingsRunId: "" });
+              update({ tool: next.tool, target: next.target, inputs: next.inputs, allowIntrusive: false, findingsRunId: "" });
             }}
           >
             <option value="">Choose a tool</option>
@@ -53,12 +53,13 @@ export function ToolSection({ form, update, errors, tools, loading, finishedRuns
         <Field
           id="launch-target"
           label={primary.name === "target" ? "Target" : `Target (${primary.label.toLowerCase()})`}
-          hint={primary.description || "A host, IP, CIDR or URL inside your scope."}
+          hint={[primary.description || (primary.secret ? "" : "A host, IP, CIDR or URL inside your scope."), primary.secret ? SECRET_HINT : ""].filter(Boolean).join(" ")}
           error={errors.get("target") ?? null}
         >
           {(control) => (
             <Input
               {...control}
+              type={primary.secret ? "password" : "text"}
               autoComplete="off"
               spellCheck={false}
               className="font-mono text-sm"
