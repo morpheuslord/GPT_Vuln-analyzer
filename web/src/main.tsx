@@ -4,8 +4,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./app/App";
+import { forgetOldLaunch } from "./views/launch/lastLaunch";
 
 async function start(): Promise<void> {
+  forgetOldLaunch();
   // `npm run dev:mock` answers every API call from fixtures; real builds never load this.
   if (import.meta.env.MODE === "mock") {
     const { startMockApi } = await import("./mocks/browser");

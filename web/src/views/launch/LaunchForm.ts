@@ -1,4 +1,5 @@
 import type { LLMMode, Scope, ScanRequest, ToolInfo, WorkflowRunRequest } from "@/api/contract";
+import { holdsSecret, isSecretName } from "@/domain/secrets";
 
 export type LaunchMode = "tool" | "workflow";
 export type ScopeChoice = "none" | "draft";
@@ -52,8 +53,8 @@ export interface LaunchValues {
 
 type Json = Record<string, unknown>;
 
-/** Names that say the text is a credential itself, not a file or a variable that holds one. */
-const SECRET_NAME = /(^|_)(password|passwd|passphrase|secret|token|credentials?|(api|access|private|secret)_?key|(mfa|otp|pass)_?code)$/i;
+/** The one-time code has a field of its own on the form, and the server refuses it among the inputs. */
+const MFA_INPUT = "mfa_token";
 
 /**
  * Reads the input fields of a tool from the JSON Schema its Pydantic input model exports.
@@ -98,7 +99,7 @@ export class ToolSchema {
       defaultValue: raw.default ?? resolved.default,
       // Pydantic marks a SecretStr as a write-only password.
       secret:
-        resolved.format === "password" || resolved.writeOnly === true || (kind === "string" && SECRET_NAME.test(name)) || undefined,
+        resolved.format === "password" || resolved.writeOnly === true || (kind === "string" && isSecretName(name)) || undefined,
     };
   }
 
@@ -199,7 +200,10 @@ export class LaunchForm {
     return this.values.mode;
   }
 
-  /** Pick a tool and prefill its inputs from the schema defaults. */
+  /**
+   * Pick a tool and prefill its inputs from the schema defaults. A secret typed as the last tool's
+   * target goes with that tool, so it can't turn up in the next one's plain Target field.
+   */
   withTool(name: string): LaunchForm {
     const tool = this.tools.find((item) => item.name === name);
     const inputs: Record<string, string | boolean> = {};
@@ -211,18 +215,19 @@ export class LaunchForm {
         inputs[field.name] = LaunchForm.initial(field);
       }
     }
-    return this.with({ tool: name, inputs, allowIntrusive: false, findingsRunId: "" });
+    const target = this.primaryField()?.secret ? "" : this.values.target;
+    return this.with({ tool: name, target, inputs, allowIntrusive: false, findingsRunId: "" });
   }
 
   get tool(): ToolInfo | undefined {
     return this.tools.find((item) => item.name === this.values.tool);
   }
 
-  /** The tool's inputs except the primary one, which the Target field fills. */
+  /** The tool's inputs except the ones with a field of their own: the target and the MFA code. */
   inputFields(): InputField[] {
     const schema = new ToolSchema(this.tool?.input_schema);
     const primary = schema.primary()?.name;
-    return schema.fields().filter((field) => field.name !== primary);
+    return schema.fields().filter((field) => field.name !== primary && field.name !== MFA_INPUT);
   }
 
   primaryField(): InputField | null {
@@ -316,11 +321,25 @@ export class LaunchForm {
     return { ...source, inputs, ...this.options() };
   }
 
-  /** What may be kept in sessionStorage to refill the form: everything but the MFA code. */
+  /**
+   * What may be kept in sessionStorage to refill the form. Never the MFA code, nor an input the
+   * tool marks as secret, nor any text that looks like it holds a credential.
+   */
   remembered(): Partial<LaunchValues> {
-    const kept: Partial<LaunchValues> = { ...this.values };
-    delete kept.mfa;
-    return kept;
+    const { mfa: _mfa, ...kept } = this.values;
+    const secretInputs = new Set(this.inputFields().flatMap((field) => (field.secret ? [field.name] : [])));
+    const plain = (text: string) => (holdsSecret(text) ? "" : text);
+    return {
+      ...kept,
+      target: this.primaryField()?.secret ? "" : plain(kept.target),
+      inputs: Object.fromEntries(
+        Object.entries(kept.inputs).filter(
+          ([name, value]) => name !== MFA_INPUT && !secretInputs.has(name) && !(typeof value === "string" && holdsSecret(value)),
+        ),
+      ),
+      workflowText: plain(kept.workflowText),
+      workflowInputs: kept.workflowInputs.map(({ key, value }) => ({ key, value: isSecretName(key) ? "" : plain(value) })),
+    };
   }
 
   chosenProviders(): string[] {

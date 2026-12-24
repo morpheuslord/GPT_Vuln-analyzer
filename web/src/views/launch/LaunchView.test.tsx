@@ -7,7 +7,7 @@ import { mockServer } from "@/mocks/node";
 import { expectNoAxeViolations } from "@/test/axe";
 import { renderRoute } from "@/test/render";
 
-import { LAST_LAUNCH_KEY } from "./lastLaunch";
+import { forgetOldLaunch, LAST_LAUNCH_KEY, OLD_LAUNCH_KEY } from "./lastLaunch";
 
 const { api, server } = mockServer();
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
@@ -92,6 +92,28 @@ describe("LaunchView", () => {
     await ready();
     expect(screen.getByRole("textbox", { name: "Target (host)" })).toHaveValue("www.example.com");
     expect(screen.getByRole("textbox", { name: /MFA code/ })).toHaveValue("");
+  });
+
+  it("hides a secret target as it is typed, sends it once and stores none of it", async () => {
+    const { user, router } = await ready();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Tool" }), "jwt");
+    const field = screen.getByLabelText("Target (token)");
+    expect(field).toHaveAttribute("type", "password");
+    expect(field).toHaveAccessibleDescription(/not kept/);
+    await user.type(field, "header.payload.signature");
+    await user.click(screen.getByRole("button", { name: "Start run" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/runs\//));
+    expect(api.received[0]).toMatchObject({ tool: "jwt", target: "header.payload.signature" });
+    expect(window.sessionStorage.getItem(LAST_LAUNCH_KEY)).toContain("jwt");
+    const everything = JSON.stringify([{ ...window.sessionStorage }, { ...window.localStorage }]);
+    expect(everything).not.toContain("header.payload");
+  });
+
+  it("removes what an earlier version stored", () => {
+    window.sessionStorage.setItem(OLD_LAUNCH_KEY, JSON.stringify({ tool: "jwt", target: "header.payload.signature" }));
+    forgetOldLaunch();
+    expect(window.sessionStorage.getItem(OLD_LAUNCH_KEY)).toBeNull();
   });
 
   it("ignores a corrupt saved launch", async () => {

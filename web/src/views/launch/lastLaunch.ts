@@ -1,8 +1,20 @@
 import type { LaunchForm, LaunchValues } from "./LaunchForm";
 
-export const LAST_LAUNCH_KEY = "gva.launch.last";
+export const LAST_LAUNCH_KEY = "gva.launch";
 
-/** The last launch's values, so repeating a run needs no retyping (WCAG 3.3.7). Never its MFA code. */
+/** Where 2.0.1 and earlier kept the last launch, secret tool inputs included. */
+export const OLD_LAUNCH_KEY = "gva.launch.last";
+
+/** Remove what an earlier version left behind in this tab. Runs as soon as the app starts. */
+export function forgetOldLaunch(): void {
+  try {
+    window.sessionStorage.removeItem(OLD_LAUNCH_KEY);
+  } catch {
+    // Storage is blocked, so there is nothing to remove either.
+  }
+}
+
+/** The last launch's values, so repeating a run needs no retyping (WCAG 3.3.7). Never a secret. */
 export function loadLast(): Partial<LaunchValues> {
   try {
     const raw = window.sessionStorage.getItem(LAST_LAUNCH_KEY);
