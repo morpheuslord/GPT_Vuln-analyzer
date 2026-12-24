@@ -41,16 +41,9 @@ if (typeof globalThis.ResizeObserver === "undefined") {
     disconnect() {}
   } as unknown as typeof ResizeObserver;
 }
-if (typeof window.matchMedia !== "function") {
-  window.matchMedia = (query: string) =>
-    ({
-      matches: false,
-      media: query,
-      onchange: null,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-      addListener: () => undefined,
-      removeListener: () => undefined,
-      dispatchEvent: () => false,
-    }) as MediaQueryList;
-}
+// jsdom answers media queries as a reader who allows motion, but it lays nothing out. GSAP then
+// takes an animated element for a hidden one and moves it in the page to measure it, which drops
+// focus halfway through a test. So the tests ask for less motion; Playwright covers motion itself.
+const matchMedia = window.matchMedia.bind(window);
+window.matchMedia = (query: string) =>
+  matchMedia(query.replace(/\(prefers-reduced-motion:\s*([\w-]+)\)/g, (_match, value: string) => (value === "reduce" ? "all" : "not all")));

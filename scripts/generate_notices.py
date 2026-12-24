@@ -1,9 +1,9 @@
 """Writes THIRD_PARTY_NOTICES for a release.
 
 The notices have two parts: a fixed section for the programs the container image bundles
-(nmap, testssl.sh) and the optional Scapy extra, and a table of every installed Python
-dependency with the licence its own metadata declares. The release pipeline runs this
-inside the environment it is about to publish, so the table matches what ships.
+(nmap, testssl.sh), the optional Scapy extra and the web UI's animation library and fonts, and a
+table of every installed Python dependency with the licence its own metadata declares. The release
+pipeline runs this inside the environment it is about to publish, so the table matches what ships.
 
     python scripts/generate_notices.py THIRD_PARTY_NOTICES
 """
@@ -34,6 +34,19 @@ BUNDLED = (
         "https://github.com/secdev/scapy/blob/master/LICENSE",
         "A Python library the pcap tool imports, so unlike the two programs above it runs inside the GVA "
         "process. Installed only through the optional `pcap` extra (included in the container image).",
+    ),
+    (
+        "GSAP and @gsap/react",
+        "GSAP Standard 'no charge' licence (free to use, not an open source licence)",
+        "https://gsap.com/standard-license",
+        "Copyright GreenSock. Animates the web UI and is part of its built JavaScript. GVA's MIT licence does "
+        "not cover it.",
+    ),
+    (
+        "Barlow and Atkinson Hyperlegible Mono",
+        "SIL Open Font License 1.1",
+        "https://openfontlicense.org",
+        "The web UI's typefaces, served from the package itself.",
     ),
 )
 

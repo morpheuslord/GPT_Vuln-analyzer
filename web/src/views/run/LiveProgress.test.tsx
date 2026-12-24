@@ -12,6 +12,7 @@ import { RUN_WORKFLOW, WORKFLOW_EVENTS } from "@/mocks/fixtures";
 import { expectNoAxeViolations } from "@/test/axe";
 
 import { LiveProgress } from "./LiveProgress";
+import { ProgressMatrix } from "./ProgressMatrix";
 
 const MIDWAY = RunProgress.from(RUN_WORKFLOW, WORKFLOW_EVENTS.slice(0, 14));
 const FINAL = RunProgress.from(RUN_WORKFLOW, WORKFLOW_EVENTS);
@@ -55,8 +56,9 @@ describe("LiveProgress", () => {
     expect(bar).toHaveAttribute("aria-valuemin", "0");
     expect(bar).toHaveAttribute("aria-valuemax", "100");
     expect(bar).toHaveAttribute("aria-valuetext", "1 of 2 batches, 50%");
+    expect(bar.firstElementChild).toHaveStyle({ transform: "scaleX(0.5)" });
     expect(within(tasks).getByText("subs, Claude")).toBeInTheDocument();
-    expect(within(tasks).getByText("1 of 2 batches · 50%")).toBeInTheDocument();
+    expect(within(tasks).getByText("1 of 2 batches, 50%")).toBeInTheDocument();
   });
 
   it("sweeps for an unknown total, formats bytes and names the current item", () => {
@@ -149,6 +151,25 @@ describe("LiveProgress", () => {
   it("draws nothing for a finished run that reported no tasks or lines", () => {
     const { container } = show(RunProgress.from("r-1", [ev("run_finished", { data: { exit_code: 0 } })]));
     expect(container.querySelector("[data-testid=live-progress]")).toBeNull();
+  });
+
+  it("keeps the matrix mounted, open or folded, when the run ends", () => {
+    const start = RunProgress.from("r-1", [ev("run_started")]);
+    const frame = (progress: RunProgress) => (
+      <Providers>
+        <LiveProgress progress={progress}>
+          <ProgressMatrix progress={progress} />
+        </LiveProgress>
+      </Providers>
+    );
+    const view = render(frame(start));
+    const table = view.container.querySelector("table");
+    view.rerender(frame(start.apply(ev("run_finished", { data: { exit_code: 0 } }))));
+    expect(view.container.querySelector("table")).toBe(table);
+    expect(screen.getByTestId("announcer-polite").textContent?.trim()).toBe("The run finished.");
+    // A run that logged nothing has no activity half, but the frame still holds the matrix.
+    expect(screen.getByRole("button", { name: "Show progress" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Activity" })).toBeNull();
   });
 
   it("renders hostile task names, items and messages as plain text", () => {

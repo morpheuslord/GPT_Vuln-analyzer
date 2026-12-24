@@ -1,183 +1,251 @@
+import { CheckCircleIcon, WarningIcon } from "@phosphor-icons/react";
+
 import { CONTRACT_GAPS } from "@/api/gaps";
 import { useHealth } from "@/api/queries";
 import type { ThemeChoice } from "@/app/ThemeController";
-import { usePreferences } from "@/app/preferences";
+import { usePreferences, type Density, type MotionChoice } from "@/app/preferences";
 import { ErrorNote, Note } from "@/components/Notice";
 import { PageHeader } from "@/components/PageHeader";
+import { Skeleton } from "@/components/Skeleton";
+import { TitleBlock } from "@/components/TitleBlock";
+import { Choice } from "@/components/ui/choice";
 import { Field } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/input";
 import { KNOWN_PROVIDERS, providerLabel } from "@/domain/providers";
 
+import { SettingsSection } from "./SettingsSection";
 import { TokenForm } from "./TokenForm";
 
-const THEMES: { value: ThemeChoice; label: string }[] = [
+const THEMES: readonly Option<ThemeChoice>[] = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
   { value: "system", label: "Match system" },
 ];
+const DENSITIES: readonly Option<Density>[] = [
+  { value: "comfortable", label: "Comfortable" },
+  { value: "compact", label: "Compact" },
+];
+const MOTIONS: readonly Option<MotionChoice>[] = [
+  { value: "system", label: "Match system" },
+  { value: "off", label: "Off" },
+];
+const SIDEBARS: readonly Option<"open" | "folded">[] = [
+  { value: "open", label: "Names and icons" },
+  { value: "folded", label: "Icons only" },
+];
+
+interface Option<T extends string> {
+  value: T;
+  label: string;
+}
+
+interface PreferenceSelectProps<T extends string> {
+  id: string;
+  label: string;
+  hint: string;
+  options: readonly Option<T>[];
+  value: T;
+  onChange: (value: T) => void;
+}
+
+/** One choice out of a few words, remembered in this browser as soon as it changes. */
+function PreferenceSelect<T extends string>({ id, label, hint, options, value, onChange }: PreferenceSelectProps<T>) {
+  return (
+    <Field id={id} label={label} hint={hint}>
+      {(control) => (
+        <NativeSelect {...control} value={value} onChange={(event) => onChange(event.target.value as T)}>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </NativeSelect>
+      )}
+    </Field>
+  );
+}
+
+function ServerStatus({ status }: { status: string }) {
+  if (status === "ok") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-st-ok">
+        <CheckCircleIcon size={18} weight="bold" aria-hidden="true" />
+        <span>Working</span>
+      </span>
+    );
+  }
+  if (status === "degraded") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-st-warn">
+        <WarningIcon size={18} weight="bold" aria-hidden="true" className="shrink-0" />
+        <span>Working with problems</span>
+      </span>
+    );
+  }
+  return <span>Unknown</span>;
+}
+
+function ProviderTable({ usable }: { usable: ReadonlySet<string> }) {
+  return (
+    <table className="w-full border-collapse text-left">
+      <caption className="pb-1 text-left text-md font-medium">Model providers</caption>
+      <thead className="text-sm text-graphite">
+        <tr className="border-b border-ink">
+          <th scope="col" className="py-1.5 pr-4 font-normal">
+            Provider
+          </th>
+          <th scope="col" className="py-1.5 font-normal">
+            On this server
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {KNOWN_PROVIDERS.map((key) => (
+          <tr key={key} className="border-b border-rule">
+            <th scope="row" className="py-2 pr-4 font-normal">
+              {providerLabel(key)}
+            </th>
+            <td className="py-2">
+              {usable.has(key) ? (
+                <span className="inline-flex items-center gap-1.5 font-medium text-st-ok">
+                  <CheckCircleIcon size={18} weight="bold" aria-hidden="true" />
+                  <span>Usable</span>
+                </span>
+              ) : (
+                <span className="text-graphite">Not usable on this server</span>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 
 function ServerSection() {
   const health = useHealth();
   const data = health.data;
   const limited = Boolean(data?.auth_required && !data.providers_usable);
-  const usable = new Set(data?.providers_usable ?? []);
   return (
-    <section aria-labelledby="server-heading" className="grid max-w-2xl gap-3">
-      <h2 id="server-heading" className="text-lg font-semibold">
-        Server
-      </h2>
+    <SettingsSection id="server-heading" title="Server" note="What this server reports about itself.">
       {health.error ? <ErrorNote error={health.error} /> : null}
-      {health.isPending ? <p className="text-graphite">Asking the server.</p> : null}
+      {health.isPending ? (
+        <>
+          <p className="text-graphite">Asking the server.</p>
+          <Skeleton className="h-16 rounded-[var(--radius-panel)]" />
+        </>
+      ) : null}
       {data ? (
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1">
-          <dt className="text-graphite">Version</dt>
-          <dd>
-            <bdi>{data.version}</bdi>
-          </dd>
-          <dt className="text-graphite">Status</dt>
-          <dd>{data.status === "ok" ? "Working" : data.status === "degraded" ? "Working with problems" : "Unknown"}</dd>
-          <dt className="text-graphite">Needs a token</dt>
-          <dd>{data.auth_required ? "Yes" : "No"}</dd>
-        </dl>
+        <TitleBlock
+          cells={[
+            { label: "Version", value: <bdi>{data.version}</bdi> },
+            { label: "Status", value: <ServerStatus status={data.status} /> },
+            { label: "Needs a token", value: data.auth_required ? "Yes" : "No" },
+          ]}
+        />
       ) : null}
       {data?.problems?.length ? (
-        <div>
-          <h3 className="font-medium">Problems</h3>
-          <ul className="mt-1 grid list-disc gap-1 pl-5">
+        <Note tone="warn" title={<h3>Problems</h3>}>
+          <ul className="grid gap-1">
             {data.problems.map((line) => (
               <li key={line}>
                 <bdi>{line}</bdi>
               </li>
             ))}
           </ul>
-        </div>
+        </Note>
       ) : null}
-
       {data ? (
         limited ? (
-          <Note title="Provider details need the token.">Save the token below to see which providers this server can use.</Note>
+          <Note title="Provider details need the token.">Save the token above to see which providers this server can use.</Note>
         ) : (
-          <table className="w-full max-w-md border-collapse text-left">
-            <caption className="pb-2 text-left font-medium">Model providers</caption>
-            <thead className="text-sm text-graphite">
-              <tr className="border-b border-rule">
-                <th scope="col" className="py-1.5 pr-4 font-normal">
-                  Provider
-                </th>
-                <th scope="col" className="py-1.5 font-normal">
-                  On this server
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {KNOWN_PROVIDERS.map((key) => (
-                <tr key={key} className="border-b border-rule">
-                  <th scope="row" className="py-1.5 pr-4 font-normal">
-                    {providerLabel(key)}
-                  </th>
-                  <td className="py-1.5">{usable.has(key) ? "Usable" : "Not usable on this server"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ProviderTable usable={new Set(data.providers_usable ?? [])} />
         )
       ) : null}
-      <Note>{CONTRACT_GAPS.providerDetails}</Note>
-    </section>
+      <p className="text-sm text-graphite">{CONTRACT_GAPS.providerDetails}</p>
+    </SettingsSection>
   );
 }
 
-function PreferenceSwitch({
-  id,
-  label,
-  hint,
-  checked,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  hint: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-}) {
+function AppearanceSection() {
+  const { theme, setTheme, density, setDensity, motion, setMotion, sidebarOpen, setSidebarOpen } = usePreferences();
   return (
-    <div className="flex items-start gap-2">
-      <input
-        id={id}
-        type="checkbox"
-        className="mt-1 size-4 accent-[var(--pencil)]"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        aria-describedby={`${id}-hint`}
+    <SettingsSection id="appearance-heading" title="Appearance" note="Remembered in this browser.">
+      <div className="grid gap-x-3 gap-y-4 sm:grid-cols-2">
+        <PreferenceSelect
+          id="settings-theme"
+          label="Theme"
+          hint="Black on white, or white on black."
+          options={THEMES}
+          value={theme}
+          onChange={setTheme}
+        />
+        <PreferenceSelect
+          id="settings-density"
+          label="Row height"
+          hint="Compact fits more findings on screen."
+          options={DENSITIES}
+          value={density}
+          onChange={setDensity}
+        />
+        <PreferenceSelect
+          id="settings-motion"
+          label="Motion"
+          hint="Off stops every animation."
+          options={MOTIONS}
+          value={motion}
+          onChange={setMotion}
+        />
+        <PreferenceSelect
+          id="settings-sidebar"
+          label="Sidebar"
+          hint="Icons only leaves more room for the page."
+          options={SIDEBARS}
+          value={sidebarOpen ? "open" : "folded"}
+          onChange={(value) => setSidebarOpen(value === "open")}
+        />
+      </div>
+    </SettingsSection>
+  );
+}
+
+function KeyboardSection() {
+  const { singleKeys, setSingleKeys } = usePreferences();
+  return (
+    <SettingsSection id="keyboard-heading" title="Keyboard" note="Remembered in this browser. Press ? for the full list.">
+      <Choice
+        kind="switch"
+        id="settings-single-keys"
+        label="Single-key shortcuts"
+        hint="Keys like j, k and / act without a modifier. Turn this off if they clash with your screen reader or speech input. Ctrl+K (Cmd+K on a Mac) and Escape always work."
+        checked={singleKeys}
+        onChange={(event) => setSingleKeys(event.target.checked)}
       />
-      <div>
-        <label htmlFor={id} className="font-medium">
-          {label}
-        </label>
-        <p id={`${id}-hint`} className="text-sm text-graphite">
-          {hint}
-        </p>
-      </div>
-    </div>
+    </SettingsSection>
   );
 }
 
-function PreferencesSection() {
-  const { theme, setTheme, singleKeys, setSingleKeys, progressActivity, setProgressActivity, progressVerbose, setProgressVerbose } =
-    usePreferences();
+function ProgressSection() {
+  const { progressActivity, setProgressActivity, progressVerbose, setProgressVerbose } = usePreferences();
   return (
-    <section aria-labelledby="prefs-heading" className="grid max-w-xl gap-4">
-      <h2 id="prefs-heading" className="text-lg font-semibold">
-        This browser
-      </h2>
-      <Field id="settings-theme" label="Theme">
-        {(control) => (
-          <NativeSelect {...control} value={theme} onChange={(event) => setTheme(event.target.value as ThemeChoice)}>
-            {THEMES.map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-          </NativeSelect>
-        )}
-      </Field>
-      <div className="flex items-start gap-2">
-        <input
-          id="settings-single-keys"
-          type="checkbox"
-          className="mt-1 size-4 accent-[var(--pencil)]"
-          checked={singleKeys}
-          onChange={(event) => setSingleKeys(event.target.checked)}
-          aria-describedby="settings-single-keys-hint"
-        />
-        <div>
-          <label htmlFor="settings-single-keys" className="font-medium">
-            Single-key shortcuts
-          </label>
-          <p id="settings-single-keys-hint" className="text-sm text-graphite">
-            Keys like j, k and / act without a modifier. Turn this off if they clash with your screen reader or speech
-            input. Ctrl+K (Cmd+K on a Mac) and Escape always work.
-          </p>
-        </div>
-      </div>
-      <fieldset className="grid gap-3">
-        <legend className="mb-1 font-medium">Live progress on a run</legend>
-        <PreferenceSwitch
-          id="settings-progress-activity"
-          label="Show the activity log"
-          hint="A timed log of what the run is doing: each tool step, provider results, warnings and errors."
-          checked={progressActivity}
-          onChange={setProgressActivity}
-        />
-        <PreferenceSwitch
-          id="settings-progress-verbose"
-          label="Show every detail"
-          hint="Adds routine lines to the log (each pipeline stage, each finished task) and the details each event carries."
-          checked={progressVerbose}
-          onChange={setProgressVerbose}
-        />
-      </fieldset>
-    </section>
+    <SettingsSection id="progress-heading" title="Live progress on a run" note="Remembered in this browser.">
+      <Choice
+        kind="switch"
+        id="settings-progress-activity"
+        label="Show the activity log"
+        hint="A timed log of what the run is doing: each tool step, provider results, warnings and errors."
+        checked={progressActivity}
+        onChange={(event) => setProgressActivity(event.target.checked)}
+      />
+      <Choice
+        kind="switch"
+        id="settings-progress-verbose"
+        label="Show every detail"
+        hint="Adds routine lines to the log (each pipeline stage, each finished task) and the details each event carries."
+        checked={progressVerbose}
+        onChange={(event) => setProgressVerbose(event.target.checked)}
+      />
+    </SettingsSection>
   );
 }
 
@@ -186,10 +254,12 @@ export function SettingsView() {
   return (
     <>
       <PageHeader title="Settings" lede="The API token for this tab, what the server can do, and how this page looks." />
-      <div className="grid gap-10">
+      <div className="@container">
         <TokenForm />
         <ServerSection />
-        <PreferencesSection />
+        <AppearanceSection />
+        <KeyboardSection />
+        <ProgressSection />
       </div>
     </>
   );

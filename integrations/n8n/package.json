@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-gva",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "n8n community node for GVA (GPT Vuln Analyzer): run triage tools and workflows, fetch findings.",
   "keywords": [
     "n8n-community-node-package",

@@ -3,10 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Finding } from "@/api/contract";
+import { DENSITY_KEY, PreferencesProvider } from "@/app/preferences";
 import { LEDGER, makeFinding } from "@/mocks/fixtures";
 import { expectNoAxeViolations } from "@/test/axe";
 
-import { LedgerTable } from "./LedgerTable";
+import { LedgerTable, ROW_HEIGHT } from "./LedgerTable";
 
 // jsdom lays nothing out, so every element measures 0x0 and the virtual list would show
 // only its overscan. Give elements the size of a real scroller for these tests.
@@ -63,6 +64,35 @@ describe("LedgerTable", () => {
     const focusable = rows().filter((row) => row.tabIndex === 0);
     expect(focusable).toHaveLength(1);
     expect(focusable[0]).toHaveAttribute("aria-rowindex", "2");
+  });
+
+  it("keeps the cells of a row in the order of the column headers", () => {
+    render(<LedgerTable findings={LEDGER} selected={null} onSelect={() => undefined} label="Findings" />);
+    const cells = within(rows()[1]!).getAllByRole("gridcell");
+    expect(cells.map((cell) => cell.getAttribute("aria-colindex"))).toEqual(["1", "2", "3", "4", "5", "6"]);
+    expect(within(cells[0]!).getByRole("img")).toBeInTheDocument();
+    expect(cells[2]).toHaveTextContent(LEDGER[1]!.tool);
+    expect(cells[3]).toHaveTextContent(LEDGER[1]!.subject);
+    expect(cells[4]).toHaveTextContent(LEDGER[1]!.title);
+    expect(cells[5]).toHaveTextContent("Review");
+  });
+
+  it("follows the row height chosen in Settings", () => {
+    const { unmount } = render(<LedgerTable findings={LEDGER} selected={null} onSelect={() => undefined} label="Findings" />);
+    expect(rows()[0]!.style.height).toBe(`${ROW_HEIGHT.comfortable}px`);
+    unmount();
+    window.localStorage.setItem(DENSITY_KEY, "compact");
+    try {
+      render(
+        <PreferencesProvider>
+          <LedgerTable findings={LEDGER} selected={null} onSelect={() => undefined} label="Findings" />
+        </PreferencesProvider>,
+      );
+      expect(rows()[0]!.style.height).toBe(`${ROW_HEIGHT.compact}px`);
+      expect(screen.getByTestId("ledger-scroller").firstElementChild).toHaveStyle({ height: `${ROW_HEIGHT.compact * LEDGER.length}px` });
+    } finally {
+      window.localStorage.removeItem(DENSITY_KEY);
+    }
   });
 
   it("renders ten thousand rows as a few dozen DOM rows", () => {

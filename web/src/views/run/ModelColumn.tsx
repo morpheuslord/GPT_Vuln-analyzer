@@ -1,6 +1,10 @@
+import type { ReactNode } from "react";
+
 import type { Finding, ProviderView } from "@/api/contract";
+import { cn } from "@/lib/cn";
 
 import { FactChip } from "./EvidenceList";
+import { ModelSide } from "./TwoSides";
 
 const STANCE_WORDS: Record<string, string> = {
   AGREE: "Agrees",
@@ -14,6 +18,38 @@ export function stanceWord(stance: ProviderView["stance"] | string | null | unde
   return STANCE_WORDS[stance] ?? `Unknown stance (${String(stance).slice(0, 40)})`;
 }
 
+interface ProviderArgumentProps {
+  view: ProviderView;
+  /** Names the provider by position when the server sends no label. */
+  index: number;
+  /** Cut a long argument to four lines, for a card that opens the whole finding. */
+  clamp?: boolean;
+  children?: ReactNode;
+}
+
+/** One provider's position and why. The text is the model's argument, never a verdict. */
+export function ProviderArgument({ view, index, clamp = false, children }: ProviderArgumentProps) {
+  const name = view.label || `Provider ${index + 1}`;
+  return (
+    <article aria-label={name} className="grid min-w-0 gap-1 not-first-of-type:border-t not-first-of-type:border-rule not-first-of-type:pt-3">
+      <p className="[overflow-wrap:anywhere]">
+        <bdi className="font-medium">{name}</bdi> <span>{stanceWord(view.stance)}</span>
+      </p>
+      {view.blind_claimed ? <p className="text-sm text-graphite">Raised it before seeing the measured result</p> : null}
+      {view.changed_from_blind ? <p className="text-sm font-medium">Changed after seeing the measured result</p> : null}
+      {view.possible_sycophancy ? <p className="text-sm font-medium">Possible agreement bias</p> : null}
+      {view.justification ? (
+        <p className={cn("whitespace-pre-line [overflow-wrap:anywhere]", clamp && "line-clamp-4")}>
+          <bdi>{view.justification}</bdi>
+        </p>
+      ) : (
+        <p className="text-graphite">No justification given.</p>
+      )}
+      {children}
+    </article>
+  );
+}
+
 interface ModelColumnProps {
   finding: Finding;
   highlighted: string | null;
@@ -21,48 +57,28 @@ interface ModelColumnProps {
 }
 
 /**
- * The model side, in the editor's blue pencil: one margin note per provider. Provider
- * labels are shown as the server gives them (anonymised during review). The text is the
- * model's argument, never a verdict; it cannot change the measured column next to it.
+ * The model side: one argument per provider. Provider labels are shown as the server gives them
+ * (anonymised during review). Nothing here can change the measured column next to it.
  */
 export function ModelColumn({ finding, highlighted, onCite }: ModelColumnProps) {
   const views = finding.llm_views ?? [];
   return (
-    <section aria-labelledby="model-heading" className="grid content-start gap-3">
-      <h3 id="model-heading" className="text-md font-semibold text-pencil">
-        Model
-      </h3>
+    <ModelSide headingId="model-heading">
       {views.length === 0 ? (
         <p className="text-graphite">No model analysis for this finding.</p>
       ) : (
         views.map((view, index) => (
-          <article key={`${view.label}-${index}`} aria-label={view.label || `Provider ${index + 1}`} className="grid gap-1.5 border-l-2 border-pencil pl-3">
-            <p className="flex flex-wrap items-baseline gap-x-2">
-              <bdi className="font-medium text-ink">{view.label || `Provider ${index + 1}`}</bdi>
-              <span className="text-pencil">{stanceWord(view.stance)}</span>
-              {view.blind_claimed ? <span className="text-sm text-graphite">raised it before seeing the measured result</span> : null}
-            </p>
-            {view.changed_from_blind ? (
-              <p className="text-sm font-medium text-ink">Changed after seeing the measured result</p>
-            ) : null}
-            {view.possible_sycophancy ? <p className="text-sm font-medium text-ink">Possible agreement bias</p> : null}
-            {view.justification ? (
-              <p className="whitespace-pre-line text-pencil [overflow-wrap:anywhere]">
-                <bdi>{view.justification}</bdi>
-              </p>
-            ) : (
-              <p className="text-graphite">No justification given.</p>
-            )}
+          <ProviderArgument key={`${view.label}-${index}`} view={view} index={index}>
             {view.cited_fact_ids?.length ? (
-              <span className="flex flex-wrap gap-1.5">
+              <span className="mt-1 flex flex-wrap gap-1.5">
                 {view.cited_fact_ids.map((id) => (
                   <FactChip key={id} id={id} highlighted={highlighted === id} onActivate={onCite} />
                 ))}
               </span>
             ) : null}
-          </article>
+          </ProviderArgument>
         ))
       )}
-    </section>
+    </ModelSide>
   );
 }

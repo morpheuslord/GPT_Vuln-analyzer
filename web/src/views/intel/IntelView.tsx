@@ -1,10 +1,16 @@
-import { useState } from "react";
+import { CopyIcon } from "@phosphor-icons/react";
+import { useRef, useState } from "react";
 
 import { CONTRACT_GAPS } from "@/api/gaps";
 import { useHealth } from "@/api/queries";
 import { ErrorNote, Note } from "@/components/Notice";
 import { PageHeader } from "@/components/PageHeader";
+import { Skeleton } from "@/components/Skeleton";
+import { Ticks } from "@/components/Ticks";
 import { Button } from "@/components/ui/button";
+import { linkClass } from "@/components/ui/link";
+import { cn } from "@/lib/cn";
+import { gsap, motionAllowed, useGSAP } from "@/lib/motion";
 
 const UPDATE_COMMAND = "gva intel update";
 const STALE_DAYS = 7;
@@ -33,13 +39,46 @@ function CopyCommand({ command }: { command: string }) {
   };
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <code className="rounded-[var(--radius-control)] border border-edge bg-sheet px-2.5 py-1.5 font-mono text-sm">{command}</code>
-      <Button size="sm" onClick={() => void copy()}>
+      <code className="inline-flex h-10 items-center rounded-[var(--radius-control)] border border-edge bg-sheet px-3 font-mono text-sm">{command}</code>
+      <Button onClick={() => void copy()}>
+        <CopyIcon size={18} aria-hidden="true" />
         Copy command
       </Button>
       <span role="status" className="text-sm text-graphite">
         {state === "copied" ? "Copied." : state === "failed" ? "Copy did not work here. Select the command and copy it yourself." : ""}
       </span>
+    </div>
+  );
+}
+
+/**
+ * The age on a ruler twice as long as the limit, so how far past it (or how much is left) can be
+ * seen. The heading and the sentence above it say the same in words.
+ */
+function AgeRuler({ days }: { days: number }) {
+  const root = useRef<HTMLDivElement>(null);
+  const span = STALE_DAYS * 2;
+  const position = `${(Math.min(days, span) / span) * 100}%`;
+
+  useGSAP(
+    () => {
+      if (!motionAllowed()) return;
+      // The needle travels from today to its place, over the ruler's own width.
+      gsap.from("[data-needle]", { x: () => -(root.current?.clientWidth ?? 0) * (Math.min(days, span) / span), duration: 0.6 });
+    },
+    { scope: root },
+  );
+
+  return (
+    <div ref={root} aria-hidden="true" className="relative mt-4 h-22 text-graphite">
+      <div className="absolute inset-x-0 bottom-6 h-3 border-b border-ink text-ink">
+        <Ticks count={span} className="absolute bottom-0 h-1.5 w-full overflow-visible" />
+      </div>
+      <div className="absolute bottom-6 left-1/2 h-13.5 border-l border-dashed border-ink pl-1.5 text-sm/4">{STALE_DAYS}-day limit</div>
+      <div data-needle style={{ left: position }} className={cn("absolute bottom-6 h-7 w-1 -translate-x-1/2", days > STALE_DAYS ? "bg-st-warn" : "bg-st-ok")} />
+      <span className="absolute bottom-0 left-0 text-xs">today</span>
+      <span className="absolute bottom-0 left-1/2 -translate-x-1/2 text-xs">{STALE_DAYS}</span>
+      <span className="absolute right-0 bottom-0 text-xs">{days > span ? `over ${span} days` : `${span} days`}</span>
     </div>
   );
 }
@@ -58,17 +97,21 @@ export function IntelView() {
     <>
       <PageHeader title="Intel" lede="The vulnerability data the server matches findings against." />
       {health.error ? <ErrorNote error={health.error} /> : null}
-      {health.isPending ? <p className="text-graphite">Asking the server.</p> : null}
+      {health.isPending ? <div className="grid max-w-[45rem] gap-3">
+          <p className="text-graphite">Asking the server.</p>
+          <Skeleton className="h-8 w-2/3" />
+          <Skeleton className="h-20" />
+        </div> : null}
 
       {health.data ? (
-        <div className="grid max-w-[68ch] gap-6">
+        <div className="grid max-w-[45rem] gap-7">
           {authOnly ? (
             <Note title="The server shares intel details only with a token.">
-              Add the API token in <a className="text-pencil underline underline-offset-[3px]" href="#/settings">Settings</a>.
+              Add the API token in <a className={linkClass} href="#/settings">Settings</a>.
             </Note>
           ) : typeof age === "number" && Number.isFinite(age) ? (
             <section aria-labelledby="intel-age">
-              <h2 id="intel-age" className="font-semibold">
+              <h2 id="intel-age" className="text-xl font-medium">
                 Snapshot is {ageWords(Math.max(0, age))}
               </h2>
               <p className="mt-1 text-graphite">
@@ -76,10 +119,11 @@ export function IntelView() {
                   ? "That is over a week. Exploit and severity data change daily, so update it before a triage run."
                   : "Recent enough for triage."}
               </p>
+              <AgeRuler days={Math.max(0, age)} />
             </section>
           ) : (
             <section aria-labelledby="intel-age">
-              <h2 id="intel-age" className="font-semibold">
+              <h2 id="intel-age" className="text-xl font-medium">
                 No intel snapshot yet
               </h2>
               <p className="mt-1 text-graphite">Findings are not matched against known vulnerabilities until there is one.</p>
@@ -88,21 +132,27 @@ export function IntelView() {
 
           {problems.length ? (
             <section aria-labelledby="intel-problems">
-              <h2 id="intel-problems" className="font-semibold">
-                Problems the server reports
-              </h2>
-              <ul className="mt-2 grid list-disc gap-1 pl-5">
-                {problems.map((line) => (
-                  <li key={line}>
-                    <bdi>{line}</bdi>
-                  </li>
-                ))}
-              </ul>
+              <Note
+                tone="warn"
+                title={
+                  <h2 id="intel-problems" className="font-medium">
+                    Problems the server reports
+                  </h2>
+                }
+              >
+                <ul className="grid gap-1">
+                  {problems.map((line) => (
+                    <li key={line}>
+                      <bdi>{line}</bdi>
+                    </li>
+                  ))}
+                </ul>
+              </Note>
             </section>
           ) : null}
 
           <section aria-labelledby="intel-update" className="grid gap-2">
-            <h2 id="intel-update" className="font-semibold">
+            <h2 id="intel-update" className="text-lg font-medium">
               Update on the server
             </h2>
             <p className="text-graphite">Run this where GVA is installed. It downloads public data only.</p>

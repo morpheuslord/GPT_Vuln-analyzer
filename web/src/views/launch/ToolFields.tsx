@@ -1,6 +1,9 @@
+import { Choice } from "@/components/ui/choice";
 import { Field } from "@/components/ui/field";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
+import { cn } from "@/lib/cn";
 
+import { tilesClass } from "./FormParts";
 import type { InputField } from "./LaunchForm";
 
 interface ToolFieldsProps {
@@ -28,87 +31,99 @@ function hint(field: InputField): string | undefined {
   return text || undefined;
 }
 
+interface TypedFieldProps {
+  field: InputField;
+  value: string | boolean | undefined;
+  error: string | null;
+  onChange: (value: string) => void;
+}
+
+/** One input that takes text: a list or JSON box over the full width, a choice, or a line. */
+function TypedField({ field, value, error, onChange }: TypedFieldProps) {
+  const text = typeof value === "string" ? value : "";
+  const tall = field.kind === "list" || field.kind === "json";
+  return (
+    <Field
+      id={inputId(field.name)}
+      label={field.label}
+      hint={hint(field)}
+      error={error}
+      aside={field.required ? undefined : "optional"}
+      className={cn("content-start", tall && "col-span-full")}
+    >
+      {(control) =>
+        field.kind === "enum" ? (
+          <NativeSelect {...control} value={text} onChange={(event) => onChange(event.target.value)}>
+            {field.required ? null : <option value="">Server default</option>}
+            {field.options.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </NativeSelect>
+        ) : tall ? (
+          <Textarea
+            {...control}
+            rows={field.kind === "json" ? 5 : 3}
+            spellCheck={false}
+            className="font-mono text-sm"
+            value={text}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        ) : (
+          <Input
+            {...control}
+            inputMode={field.kind === "integer" ? "numeric" : field.kind === "number" ? "decimal" : undefined}
+            autoComplete="off"
+            spellCheck={false}
+            className={field.kind === "string" ? "font-mono text-sm" : undefined}
+            value={text}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        )
+      }
+    </Field>
+  );
+}
+
 /**
  * The inputs of one tool, drawn from its input schema. Text, numbers, choices, on/off
  * switches and lists each get the plain control for their kind; anything the schema
  * describes in a way this form does not know becomes a JSON box, checked on submit.
  */
 export function ToolFields({ fields, values, errors, onChange }: ToolFieldsProps) {
-  if (!fields.length) return null;
+  const switches = fields.filter((field) => field.kind === "boolean");
+  const typed = fields.filter((field) => field.kind !== "boolean");
   return (
-    <div className="grid gap-5 sm:grid-cols-2">
-      {fields.map((field) => {
-        const id = inputId(field.name);
-        const error = errors.get(`input.${field.name}`) ?? null;
-        const value = values[field.name];
-        if (field.kind === "boolean") {
-          return (
-            <div key={field.name} className="flex items-start gap-2.5 self-end pb-1.5">
-              <input
-                id={id}
-                type="checkbox"
-                className="mt-0.5 size-4 accent-[var(--pencil)]"
-                checked={value === true}
-                onChange={(event) => onChange(field.name, event.target.checked)}
-                aria-describedby={field.description ? `${id}-hint` : undefined}
-              />
-              <div>
-                <label htmlFor={id} className="text-sm font-medium text-ink">
-                  {field.label}
-                </label>
-                {field.description ? (
-                  <p id={`${id}-hint`} className="text-sm text-graphite">
-                    {field.description}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-          );
-        }
-        const text = typeof value === "string" ? value : "";
-        return (
-          <Field
-            key={field.name}
-            id={id}
-            label={field.label}
-            hint={hint(field)}
-            error={error}
-            aside={field.required ? undefined : "optional"}
-            className={field.kind === "list" || field.kind === "json" ? "sm:col-span-2" : undefined}
-          >
-            {(control) =>
-              field.kind === "enum" ? (
-                <NativeSelect {...control} value={text} onChange={(event) => onChange(field.name, event.target.value)}>
-                  {field.required ? null : <option value="">Server default</option>}
-                  {field.options.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </NativeSelect>
-              ) : field.kind === "list" || field.kind === "json" ? (
-                <Textarea
-                  {...control}
-                  rows={field.kind === "json" ? 5 : 3}
-                  spellCheck={false}
-                  className="font-mono text-sm"
-                  value={text}
-                  onChange={(event) => onChange(field.name, event.target.value)}
-                />
-              ) : (
-                <Input
-                  {...control}
-                  inputMode={field.kind === "integer" ? "numeric" : field.kind === "number" ? "decimal" : undefined}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={text}
-                  onChange={(event) => onChange(field.name, event.target.value)}
-                />
-              )
-            }
-          </Field>
-        );
-      })}
-    </div>
+    <>
+      {typed.length ? (
+        <div className={cn(tilesClass, "gap-4")}>
+          {typed.map((field) => (
+            <TypedField
+              key={field.name}
+              field={field}
+              value={values[field.name]}
+              error={errors.get(`input.${field.name}`) ?? null}
+              onChange={(value) => onChange(field.name, value)}
+            />
+          ))}
+        </div>
+      ) : null}
+      {switches.length ? (
+        <div className={cn(tilesClass, "gap-x-4 gap-y-3")}>
+          {switches.map((field) => (
+            <Choice
+              key={field.name}
+              kind="switch"
+              id={inputId(field.name)}
+              label={field.label}
+              hint={field.description || undefined}
+              checked={values[field.name] === true}
+              onChange={(event) => onChange(field.name, event.target.checked)}
+            />
+          ))}
+        </div>
+      ) : null}
+    </>
   );
 }

@@ -1,7 +1,9 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 
+import { modifierKey } from "./navigation";
 import { usePreferences } from "./preferences";
 import { useShortcutRegistry } from "./useShortcuts";
 
@@ -9,11 +11,20 @@ export interface ShortcutHelpHandle {
   open: () => void;
 }
 
-function describe(keys: string): string {
-  return keys
-    .split(" ")
-    .map((key) => key.replace("mod+", navigator.platform.startsWith("Mac") ? "Cmd+" : "Ctrl+").replace(/^(.)$/, (c) => c.toUpperCase()))
-    .join(" then ");
+/** "g r" becomes two keycaps; "mod+k" becomes one for the modifier and one for the key. */
+function Keys({ keys }: { keys: string }) {
+  const caps = keys.split(" ").flatMap((key) => (key.startsWith("mod+") ? [modifierKey(), key.slice(4).toUpperCase()] : [key]));
+  const joiner = keys.includes(" ") ? " then " : " and ";
+  return (
+    <span className="inline-flex gap-1">
+      {caps.map((cap, index) => (
+        <span key={cap}>
+          {index ? <span className="sr-only">{joiner}</span> : null}
+          <Kbd>{cap}</Kbd>
+        </span>
+      ))}
+    </span>
+  );
 }
 
 /** Lists every shortcut currently registered, so the list is never out of date. */
@@ -34,9 +45,9 @@ export const ShortcutHelp = forwardRef<ShortcutHelpHandle>(function ShortcutHelp
     <dialog
       ref={dialog}
       aria-labelledby="shortcut-help-title"
-      className="mx-auto mt-[12vh] w-[min(30rem,calc(100vw-2rem))] rounded-[var(--radius-panel)] border border-rule bg-sheet p-5 text-ink shadow-[var(--shadow-float)]"
+      className="mx-auto mt-[12vh] w-[min(30rem,calc(100vw-2rem))] rounded-[var(--radius-panel)] border border-edge bg-paper p-5 text-ink shadow-[var(--shadow-float)] open:animate-appear"
     >
-      <h2 id="shortcut-help-title" className="text-lg font-semibold">
+      <h2 id="shortcut-help-title" className="text-lg font-medium">
         Keyboard shortcuts
       </h2>
       {!singleKeys ? (
@@ -55,8 +66,10 @@ export const ShortcutHelp = forwardRef<ShortcutHelpHandle>(function ShortcutHelp
             .filter((s) => singleKeys || !s.single)
             .map((s) => (
               <tr key={s.keys} className="border-b border-rule last:border-0">
-                <td className="py-1.5 pr-4 font-mono text-sm whitespace-nowrap">{describe(s.keys)}</td>
-                <td className="py-1.5">{s.label}</td>
+                <td className="w-28 py-2 pr-4 whitespace-nowrap">
+                  <Keys keys={s.keys} />
+                </td>
+                <td className="py-2">{s.label}</td>
               </tr>
             ))}
         </tbody>

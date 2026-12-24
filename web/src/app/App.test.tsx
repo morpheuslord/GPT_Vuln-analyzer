@@ -27,6 +27,29 @@ describe("App shell", () => {
     expect(within(nav).getByRole("link", { name: "Runs" })).not.toHaveAttribute("aria-current");
   });
 
+  it("counts a single run as part of Runs", () => {
+    renderRoute("/runs/r-7f3a91c2");
+    const nav = screen.getAllByRole("navigation", { name: "Pages" })[0]!;
+    expect(within(nav).getByRole("link", { name: "Runs" })).toHaveAttribute("aria-current", "true");
+  });
+
+  it("folds the sidebar to icons, keeps every page name readable and remembers it", async () => {
+    const { user } = renderRoute("/");
+    await user.click(screen.getByRole("button", { name: "Fold sidebar" }));
+    expect(screen.getByRole("button", { name: "Unfold sidebar" })).toBeInTheDocument();
+    expect(window.localStorage.getItem("gva.sidebar")).toBe("off");
+    const nav = screen.getByRole("navigation", { name: "Pages" });
+    expect(within(nav).getAllByRole("link").map((link) => link.textContent)).toEqual(["Runs", "Launch", "Diff", "Scope", "Intel", "Settings"]);
+  });
+
+  it("switches the theme from the sidebar", async () => {
+    const { user } = renderRoute("/");
+    const dark = screen.getByRole("button", { name: "Dark theme" });
+    await user.click(dark);
+    expect(dark).toHaveAttribute("aria-pressed", "true");
+    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+  });
+
   it("shows a way back from an unknown address", () => {
     renderRoute("/no/such/page");
     expect(screen.getByRole("heading", { name: "No page here" })).toBeInTheDocument();

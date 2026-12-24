@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { RUN_DRY_INGEST, RUN_FAILED, RUN_LLM_OFF, RUN_RUNNING, RUN_WORKFLOW } from "@/mocks/fixtures";
@@ -17,7 +18,26 @@ function tab(name: RegExp) {
   return screen.getByRole("tab", { name });
 }
 
+/** The value under a term in the run's title block. */
+function fact(term: string) {
+  return screen.getByText(term, { selector: "dt" }).nextElementSibling;
+}
+
 describe("RunView", () => {
+  it("says it is loading before the run arrives, with no facts made up", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    // Answers nothing itself, so the mock server's own handler replies once it is let go.
+    server.use(http.get(`*/runs/${RUN_WORKFLOW}`, async () => void (await held)));
+    renderRoute(`/runs/${RUN_WORKFLOW}`);
+    expect(await screen.findByText("Loading the run.")).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByText("State", { selector: "dt" })).toBeNull();
+    release();
+    expect(await screen.findByRole("tablist", { name: "Run results" })).toBeInTheDocument();
+    expect(screen.queryByText("Loading the run.")).toBeNull();
+  });
+
   it("shows a finished workflow: header, ledger, hypotheses and disagreements apart", async () => {
     renderRoute(`/runs/${RUN_WORKFLOW}`);
     expect(await screen.findByRole("heading", { level: 1, name: "external-attack-surface" })).toBeInTheDocument();
@@ -25,7 +45,13 @@ describe("RunView", () => {
     expect(tab(/^Hypotheses/)).toHaveTextContent("Hypotheses 2");
     expect(tab(/^Disagreements/)).toHaveTextContent("Disagreements 2");
     expect(screen.getByText("Finished")).toBeInTheDocument();
-    expect(screen.getByText("Exit code 1")).toBeInTheDocument();
+    expect(fact("State")).toHaveTextContent(/^Finished$/);
+    expect(fact("Took")).toHaveTextContent("7 min 36 s");
+    expect(fact("Exit code")).toHaveTextContent(/^1$/);
+    expect(fact("Run")).toHaveTextContent(RUN_WORKFLOW);
+    // Only a running run has a step and a count that is still going up.
+    expect(screen.queryByText("Step", { selector: "dt" })).toBeNull();
+    expect(screen.queryByText("Findings", { selector: "dt" })).toBeNull();
 
     const grid = screen.getByRole("grid", { name: "Findings" });
     expect(within(grid).getByText("OpenSSH 8.2p1 matches CVE-2023-38408 candidates")).toBeInTheDocument();
@@ -76,11 +102,15 @@ describe("RunView", () => {
     renderRoute(`/runs/${RUN_RUNNING}`);
     expect(await screen.findByRole("heading", { level: 1, name: "tls" })).toBeInTheDocument();
     expect(screen.getByText("Running")).toBeInTheDocument();
+    expect(fact("Findings")).toHaveTextContent("0 so far");
+    await waitFor(() => expect(fact("Step")).toHaveTextContent("subs"));
+    expect(screen.queryByText("Took", { selector: "dt" })).toBeNull();
     expect(screen.getByText("The run is still going. Findings appear here as the server reports them.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("cell-claude-R")).toHaveTextContent("running"));
     expect(screen.getByText("No findings yet.")).toBeInTheDocument();
     // The model's batches count up live under the matrix, with the tool's own steps logged.
     const live = screen.getByRole("region", { name: "Live progress" });
+    expect(within(live).getByRole("table", { name: "Progress by stage and provider" })).toBeInTheDocument();
     expect(within(live).getByRole("progressbar", { name: "batches" })).toHaveAttribute("aria-valuenow", "50");
     expect(within(live).getByRole("log", { name: "Activity" })).toHaveTextContent("resolving example.com");
   });
@@ -131,6 +161,17 @@ describe("RunView", () => {
     renderRoute(`/runs/${RUN_FAILED}`);
     expect(await screen.findByText("The S3 source needs an MFA code. Send mfa_token with the run.")).toBeInTheDocument();
     expect(screen.getByText("Failed")).toBeInTheDocument();
+    expect(fact("State")).toHaveTextContent(/^Failed$/);
+    // The progress summary agrees, even when the stream ended without saying so.
+    expect(within(screen.getByRole("region", { name: "Progress" })).getByText(/^Failed, /)).toBeInTheDocument();
+  });
+
+  it("warns when live updates stop, and keeps the rest of the page", async () => {
+    server.use(http.get(`*/runs/${RUN_RUNNING}/events`, () => HttpResponse.json({ code: "not_found", detail: "gone" }, { status: 404 })));
+    renderRoute(`/runs/${RUN_RUNNING}`);
+    expect(await screen.findByText("Live updates stopped.")).toBeInTheDocument();
+    expect(fact("State")).toHaveTextContent(/^Running$/);
+    expect(screen.getByRole("region", { name: "Live progress" })).toBeInTheDocument();
   });
 
   it("says when there is no such run and offers a way back", async () => {

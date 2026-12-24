@@ -40,6 +40,11 @@ superpower/
 **/superpowers/
 **/superpower/
 
+# Design and coding skills used while building (never pushed)
+skills/
+.skills/
+.agents/
+
 # GVA v2
 .gva/
 src/gva/interfaces/web/static/

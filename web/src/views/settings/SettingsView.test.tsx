@@ -114,6 +114,21 @@ describe("SettingsView", () => {
     expect(window.localStorage.getItem("gva.progress.verbose")).toBe("on");
   });
 
+  it("remembers row height, motion and the sidebar in this browser and applies them at once", async () => {
+    const { user } = renderRoute("/settings");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Row height" }), "Compact");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Motion" }), "Off");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Sidebar" }), "Icons only");
+    expect(window.localStorage.getItem("gva.density")).toBe("compact");
+    expect(window.localStorage.getItem("gva.motion")).toBe("off");
+    expect(window.localStorage.getItem("gva.sidebar")).toBe("off");
+    expect(document.documentElement).toHaveAttribute("data-motion", "off");
+    expect(screen.getByRole("button", { name: "Unfold sidebar" })).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Motion" }), "Match system");
+    expect(document.documentElement).not.toHaveAttribute("data-motion");
+  });
+
   it("has no axe violations", async () => {
     window.sessionStorage.setItem("gva.token", TOKEN);
     const { container } = renderRoute("/settings");

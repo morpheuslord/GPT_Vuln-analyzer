@@ -1,15 +1,35 @@
+import { WarningIcon, XCircleIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 
 import { ApiError } from "@/api/errors";
 import { cn } from "@/lib/cn";
 
+import { linkClass } from "./ui/link";
+
+const FRAME = "grid justify-items-start gap-1 rounded-[var(--radius-panel)] border bg-sheet px-4.5 py-4";
+
+interface NoteProps {
+  title?: ReactNode;
+  children?: ReactNode;
+  action?: ReactNode;
+  /** "warn" for something the reader should act on; it adds an icon and a coloured edge. */
+  tone?: "plain" | "warn";
+  className?: string;
+}
+
 /** A quiet block of text that explains a situation: empty lists, gaps in the API, notes. */
-export function Note({ title, children, action, className }: { title?: ReactNode; children?: ReactNode; action?: ReactNode; className?: string }) {
+export function Note({ title, children, action, tone = "plain", className }: NoteProps) {
   return (
-    <div className={cn("max-w-[64ch] border-l-2 border-rule py-1 pl-4", className)}>
-      {title ? <p className="font-medium text-ink">{title}</p> : null}
-      {children ? <div className="mt-1 text-graphite">{children}</div> : null}
-      {action ? <div className="mt-3">{action}</div> : null}
+    <div className={cn(FRAME, tone === "warn" ? "border-st-warn" : "border-rule", className)}>
+      {title ? (
+        // Not a paragraph, so a caller can pass a heading.
+        <div className="flex items-start gap-2 font-medium text-ink">
+          {tone === "warn" ? <WarningIcon size={18} weight="bold" aria-hidden="true" className="mt-0.5 shrink-0 text-st-warn" /> : null}
+          <div className="min-w-0">{title}</div>
+        </div>
+      ) : null}
+      {children ? <div className="max-w-[72ch] min-w-0 text-graphite">{children}</div> : null}
+      {action ? <div className="mt-2">{action}</div> : null}
     </div>
   );
 }
@@ -21,16 +41,17 @@ export function ErrorNote({ error, action, className }: { error: unknown; action
   const next =
     error instanceof ApiError && error.isAuth() ? (
       <>
-        This server needs an API token. Add it in <a className="text-pencil underline underline-offset-[3px]" href="#/settings">Settings</a>.
+        This server needs an API token. Add it in <a className={linkClass} href="#/settings">Settings</a>.
       </>
     ) : null;
   return (
-    <div role="alert" className={cn("max-w-[64ch] border-l-2 border-sev-critical py-1 pl-4", className)}>
-      <p className="font-medium text-ink">
-        <bdi>{detail}</bdi>
+    <div role="alert" className={cn(FRAME, "border-st-fail", className)}>
+      <p className="flex items-start gap-2 font-medium text-ink">
+        <XCircleIcon size={18} weight="bold" aria-hidden="true" className="mt-0.5 shrink-0 text-st-fail" />
+        <bdi className="min-w-0 [overflow-wrap:anywhere]">{detail}</bdi>
       </p>
-      {next ? <p className="mt-1 text-graphite">{next}</p> : null}
-      {action ? <div className="mt-3">{action}</div> : null}
+      {next ? <p className="text-graphite">{next}</p> : null}
+      {action ? <div className="mt-2">{action}</div> : null}
     </div>
   );
 }

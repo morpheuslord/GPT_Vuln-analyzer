@@ -1,7 +1,7 @@
 {
   "name": "gva-web",
   "private": true,
-  "version": "2.0.1",
+  "version": "2.1.0",
   "type": "module",
   "description": "Web UI for GVA, served by gva serve and opened by gva gui.",
   "engines": {
@@ -20,7 +20,8 @@
   },
   "dependencies": {
     "@fontsource/atkinson-hyperlegible-mono": "5.3.1",
-    "@fontsource/atkinson-hyperlegible-next": "5.3.1",
+    "@fontsource/barlow": "5.3.1",
+    "@gsap/react": "2.1.2",
     "@phosphor-icons/react": "2.1.10",
     "@tanstack/react-query": "5.108.7",
     "@tanstack/react-table": "9.3.1",
@@ -29,6 +30,7 @@
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "cmdk": "1.1.1",
+    "gsap": "3.15.1",
     "radix-ui": "1.8.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",

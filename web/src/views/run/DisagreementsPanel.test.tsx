@@ -46,6 +46,7 @@ describe("DisagreementsPanel", () => {
     expect(first).toHaveTextContent("Service version matches known CVEs");
     expect(first).toHaveTextContent("Provider A");
     expect(first).toHaveTextContent("Disputes");
+    expect(first).toHaveTextContent("Changed after seeing the measured result");
   });
 
   it("opens the whole finding and goes back", async () => {
@@ -56,6 +57,7 @@ describe("DisagreementsPanel", () => {
     expect(screen.getByRole("button", { name: /OpenSSH 8.2p1/ })).toHaveAttribute("aria-current", "true");
     await user.click(screen.getByRole("button", { name: "Back to the list" }));
     expect(screen.queryByTestId("finding-detail")).toBeNull();
+    expect(screen.getByRole("button", { name: /OpenSSH 8.2p1/ })).toHaveFocus();
   });
 
   it("says so when there is nothing to review", () => {

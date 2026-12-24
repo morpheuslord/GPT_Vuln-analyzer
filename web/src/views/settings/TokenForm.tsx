@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
+import { SettingsSection } from "./SettingsSection";
+
 export const TOKEN_INPUT_ID = "settings-token";
 
 /**
@@ -49,32 +51,36 @@ export function TokenForm() {
   };
 
   return (
-    <form onSubmit={submit} className="grid max-w-xl gap-3" aria-labelledby="token-heading">
-      <h2 id="token-heading" className="text-lg font-semibold">
-        API token
-      </h2>
-      <p className="text-graphite">
-        {hasToken ? "A token is set for this tab." : "No token is set."} It is kept until you close this tab and is
-        never shown again.
-      </p>
-      <Field id={TOKEN_INPUT_ID} label={hasToken ? "Replace token" : "Token"} error={error} hint="The value of GVA_API_TOKEN on the server.">
-        {(control) => (
-          <Input
-            {...control}
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-          />
-        )}
-      </Field>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="primary" disabled={!value.trim()}>
-          Save token
-        </Button>
-        {hasToken ? <Button onClick={forget}>Forget token</Button> : null}
-      </div>
-    </form>
+    <SettingsSection
+      id="token-heading"
+      title="API token"
+      note={
+        <>
+          {hasToken ? "A token is set for this tab." : "No token is set."} It is kept until you close this tab and is never
+          shown again.
+        </>
+      }
+    >
+      <form onSubmit={submit} className="grid gap-4" aria-labelledby="token-heading">
+        <Field id={TOKEN_INPUT_ID} label={hasToken ? "Replace token" : "Token"} error={error} hint="The value of GVA_API_TOKEN on the server.">
+          {(control) => (
+            <Input
+              {...control}
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+            />
+          )}
+        </Field>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" variant="primary" disabled={!value.trim()}>
+            Save token
+          </Button>
+          {hasToken ? <Button onClick={forget}>Forget token</Button> : null}
+        </div>
+      </form>
+    </SettingsSection>
   );
 }

@@ -32,13 +32,22 @@ function contrast(a: string, b: string): number {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
-const TEXT = ["ink", "graphite", "pencil", "sev-info", "sev-low", "sev-medium", "sev-high", "sev-critical"];
+const NEUTRAL = ["paper", "sheet", "wash", "ink", "graphite", "rule", "edge", "primary", "primary-ink", "iso-top", "iso-front", "iso-side"];
+const LEVELS = ["info", "low", "medium", "high", "critical"];
+const COLOURED = [...LEVELS.map((level) => `sev-${level}`), "st-running", "st-ok", "st-warn", "st-fail"];
+const TEXT = ["ink", "graphite", ...COLOURED];
+const FILLS = LEVELS.map((level) => `fill-${level}`);
 const THEMES = { light: themeTokens(":root"), dark: themeTokens('html[data-theme="dark"]') };
 
 describe.each(Object.entries(THEMES))("%s theme", (_name, t) => {
   it("defines every token the UI uses", () => {
-    for (const key of [...TEXT, "paper", "sheet", "rule", "edge", "pencil-ink", "pencil-wash"]) {
-      expect(t[key], key).toMatch(/^#[0-9a-f]{6}$/);
+    for (const key of [...NEUTRAL, ...COLOURED, ...FILLS]) expect(t[key], key).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it("is black and white: every surface, line and button is a pure grey", () => {
+    for (const key of NEUTRAL) {
+      const hex = t[key]!;
+      expect([hex.slice(3, 5), hex.slice(5, 7)], key).toEqual([hex.slice(1, 3), hex.slice(1, 3)]);
     }
   });
 
@@ -47,18 +56,16 @@ describe.each(Object.entries(THEMES))("%s theme", (_name, t) => {
     expect(contrast(t[key]!, t.sheet!)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("keeps text readable on the selected-row wash", () => {
-    expect(contrast(t.ink!, t["pencil-wash"]!)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(t.pencil!, t["pencil-wash"]!)).toBeGreaterThanOrEqual(4.5);
+  it.each(TEXT)("%s text stays readable on the selected-row wash", (key) => {
+    expect(contrast(t[key]!, t.wash!)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("keeps button text readable on the pencil fill", () => {
-    expect(contrast(t["pencil-ink"]!, t.pencil!)).toBeGreaterThanOrEqual(4.5);
+  it("keeps button text readable on the primary fill", () => {
+    expect(contrast(t["primary-ink"]!, t.primary!)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("gives controls and the focus ring 3:1 against the page (WCAG 1.4.11)", () => {
-    expect(contrast(t.edge!, t.paper!)).toBeGreaterThanOrEqual(3);
-    expect(contrast(t.edge!, t.sheet!)).toBeGreaterThanOrEqual(3);
-    expect(contrast(t.pencil!, t.sheet!)).toBeGreaterThanOrEqual(3);
+  it.each(["edge", "ink", ...FILLS])("%s stands 3:1 against the page (WCAG 1.4.11)", (key) => {
+    expect(contrast(t[key]!, t.paper!)).toBeGreaterThanOrEqual(3);
+    expect(contrast(t[key]!, t.sheet!)).toBeGreaterThanOrEqual(3);
   });
 });

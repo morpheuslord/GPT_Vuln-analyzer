@@ -43,6 +43,15 @@ describe("ProgressMatrix", () => {
     expect(screen.queryByRole("button", { name: "Show progress" })).toBeNull();
   });
 
+  it("tells the pipeline's stages from the models' by shape, and leaves stages that do not apply empty", () => {
+    show(MIDWAY);
+    const mark = (row: string, stage: string) => screen.getByTestId(`cell-${row}-${stage}`).querySelector("svg");
+    expect(mark("pipeline", "D")).toHaveAttribute("data-shape", "square");
+    expect(mark("claude", "R")).toHaveAttribute("data-shape", "round");
+    expect(mark("claude", "R")).toHaveAttribute("data-state", "running");
+    expect(mark("claude", "D")).toBeNull();
+  });
+
   it("folds a finished run into one line that can open again", async () => {
     const user = userEvent.setup();
     show(FINAL);

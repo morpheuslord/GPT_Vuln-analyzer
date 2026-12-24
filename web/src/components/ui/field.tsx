@@ -38,7 +38,7 @@ export function Field({ label, hint, error, aside, className, id: fixedId, child
       </label>
       {children({ id, "aria-describedby": describedBy, "aria-invalid": error ? true : undefined })}
       {error ? (
-        <p id={errorId} className="text-sm text-sev-critical">
+        <p id={errorId} className="text-sm text-st-fail">
           <span className="font-semibold">Fix this: </span>
           {error}
         </p>

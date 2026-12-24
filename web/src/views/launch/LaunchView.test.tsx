@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
@@ -7,7 +7,7 @@ import { mockServer } from "@/mocks/node";
 import { expectNoAxeViolations } from "@/test/axe";
 import { renderRoute } from "@/test/render";
 
-import { LAST_LAUNCH_KEY } from "./LaunchView";
+import { LAST_LAUNCH_KEY } from "./lastLaunch";
 
 const { api, server } = mockServer();
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
@@ -152,8 +152,73 @@ describe("LaunchView", () => {
     expect(api.received[0]).not.toHaveProperty("providers");
   });
 
+  it("says in the slip what will be sent, as it changes", async () => {
+    const { user } = await ready();
+    const slip = screen.getByRole("region", { name: "This run" });
+    expect(slip).toHaveTextContent("None chosen");
+    expect(slip).toHaveTextContent("Blind, then reveal, with Claude and Ollama (local)");
+    expect(within(slip).getByRole("button", { name: "Start run" })).toHaveAttribute("type", "submit");
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Tool" }), "nmap");
+    await user.type(screen.getByRole("textbox", { name: "Target" }), "192.0.2.10");
+    expect(slip).toHaveTextContent("Safe active");
+    expect(slip).toHaveTextContent("192.0.2.10");
+    expect(slip).toHaveTextContent("Tool defaults");
+    await user.click(screen.getByRole("checkbox", { name: "Service detection" }));
+    expect(slip).toHaveTextContent("Service detection off");
+    await user.click(screen.getByRole("checkbox", { name: "Claude" }));
+    expect(slip).toHaveTextContent("Blind, then reveal, with Ollama (local)");
+
+    await user.type(screen.getByRole("textbox", { name: /MFA code/ }), "123456");
+    expect(slip).toHaveTextContent("Entered, not shown");
+    expect(slip).not.toHaveTextContent("123456");
+  });
+
+  it("splits the form into named parts and names its groups of choices", async () => {
+    const { user } = await ready();
+    for (const name of ["What to run", "Scope", "Model analysis"]) {
+      expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();
+      expect(screen.getByRole("group", { name })).toBeInTheDocument();
+    }
+    await user.click(screen.getByRole("radio", { name: "A workflow" }));
+    expect(screen.queryByRole("region", { name: "Scope" })).toBeNull();
+    expect(screen.getByRole("group", { name: "Workflow source" })).toBeInTheDocument();
+  });
+
+  it("numbers the lines of pasted YAML and marks it as wrong when it is missing", async () => {
+    const { user } = await ready();
+    await user.click(screen.getByRole("radio", { name: "A workflow" }));
+    await user.click(screen.getByRole("button", { name: "Start run" }));
+    const yaml = screen.getByRole("textbox", { name: "Workflow YAML" });
+    await waitFor(() => expect(yaml).toHaveFocus());
+    expect(yaml).toBeInvalid();
+    expect(yaml).toHaveAccessibleDescription(/Paste the workflow YAML\./);
+    await user.type(yaml, "name: eas{Enter}steps:");
+    expect(yaml.previousElementSibling?.children).toHaveLength(2);
+    expect(screen.getByRole("region", { name: "This run" })).toHaveTextContent("Pasted YAML, 2 lines");
+  });
+
+  it("moves focus to the providers when none is chosen, and says why", async () => {
+    const { user } = await ready();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Tool" }), "nmap");
+    await user.type(screen.getByRole("textbox", { name: "Target" }), "192.0.2.10");
+    await user.click(screen.getByRole("checkbox", { name: "Claude" }));
+    await user.click(screen.getByRole("checkbox", { name: "Ollama (local)" }));
+    await user.click(screen.getByRole("button", { name: "Start run" }));
+    const group = screen.getByRole("group", { name: "Providers" });
+    await waitFor(() => expect(group).toHaveFocus());
+    expect(group).toHaveAccessibleDescription(/Choose at least one provider/);
+    expect(api.received).toHaveLength(0);
+  });
+
   it("has no axe violations", async () => {
-    const { container } = await ready();
+    const { container, user } = await ready();
+    await expectNoAxeViolations(container);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Tool" }), "api");
+    await user.click(screen.getByRole("button", { name: "Start run" }));
+    await expectNoAxeViolations(container);
+    await user.click(screen.getByRole("radio", { name: "A workflow" }));
+    await user.click(screen.getByRole("button", { name: "Add an input" }));
     await expectNoAxeViolations(container);
   });
 });

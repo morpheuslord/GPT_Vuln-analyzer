@@ -5,8 +5,6 @@ export type ScopeChoice = "none" | "draft";
 export type WorkflowSource = "text" | "path";
 export type FieldKind = "string" | "integer" | "number" | "boolean" | "enum" | "list" | "json";
 
-export { KNOWN_PROVIDERS } from "@/domain/providers";
-
 /** One input of a tool, read from its JSON Schema. */
 export interface InputField {
   name: string;
@@ -18,6 +16,8 @@ export interface InputField {
   minimum?: number;
   maximum?: number;
   defaultValue?: unknown;
+  /** Holds a password, token or code, so it is never repeated outside its own field. */
+  secret?: boolean;
 }
 
 export interface FieldError {
@@ -51,6 +51,9 @@ export interface LaunchValues {
 }
 
 type Json = Record<string, unknown>;
+
+/** Names that say the text is a credential itself, not a file or a variable that holds one. */
+const SECRET_NAME = /(^|_)(password|passwd|passphrase|secret|token|credentials?|(api|access|private|secret)_?key|(mfa|otp|pass)_?code)$/i;
 
 /**
  * Reads the input fields of a tool from the JSON Schema its Pydantic input model exports.
@@ -93,6 +96,9 @@ export class ToolSchema {
       minimum: number(resolved.minimum) ?? ToolSchema.above(number(resolved.exclusiveMinimum), kind),
       maximum: number(resolved.maximum) ?? ToolSchema.below(number(resolved.exclusiveMaximum), kind),
       defaultValue: raw.default ?? resolved.default,
+      // Pydantic marks a SecretStr as a write-only password.
+      secret:
+        resolved.format === "password" || resolved.writeOnly === true || (kind === "string" && SECRET_NAME.test(name)) || undefined,
     };
   }
 
@@ -223,6 +229,15 @@ export class LaunchForm {
     return new ToolSchema(this.tool?.input_schema).primary();
   }
 
+  /** The inputs whose value differs from what the tool starts with. An emptied one is left to the server. */
+  changedInputs(): InputField[] {
+    return this.inputFields().filter((field) => {
+      const value = this.values.inputs[field.name];
+      if (field.kind === "boolean") return (value === true) !== (LaunchForm.initial(field) === true);
+      return typeof value === "string" && value.trim() !== "" && value !== LaunchForm.initial(field);
+    });
+  }
+
   requiresIntrusiveConsent(): boolean {
     return this.values.mode === "tool" && this.tool?.tier === "intrusive";
   }
@@ -243,11 +258,11 @@ export class LaunchForm {
           const message = LaunchForm.check(field, v.inputs[field.name]);
           if (message) errors.push({ field: `input.${field.name}`, message });
         }
-        if (v.scopeChoice === "draft" && scope && !scope.ok) {
-          errors.push({ field: "scope", message: "Your scope draft has errors. Fix them on the Scope page." });
-        }
         if (tool.consumes_findings && !v.findingsRunId) {
           errors.push({ field: "findings", message: "Choose the run whose findings this tool reads." });
+        }
+        if (v.scopeChoice === "draft" && scope && !scope.ok) {
+          errors.push({ field: "scope", message: "Your scope draft has errors. Fix them on the Scope page." });
         }
         if (this.requiresIntrusiveConsent() && !v.allowIntrusive) {
           errors.push({ field: "intrusive", message: "Confirm that intrusive probes are allowed for this target." });
@@ -308,7 +323,7 @@ export class LaunchForm {
     return kept;
   }
 
-  private chosenProviders(): string[] {
+  chosenProviders(): string[] {
     return this.values.providers.filter((name) => this.usableProviders.includes(name));
   }
 

@@ -19,7 +19,9 @@ export function HypothesesPanel({ hypotheses, selected, onSelect }: HypothesesPa
       selected={selected}
       onSelect={onSelect}
       label="Hypotheses"
+      noun={["hypothesis", "hypotheses"]}
       idPrefix="hypotheses"
+      explainSeals={false}
       intro={<p className="max-w-[72ch] text-graphite">{HYPOTHESES_NOTE}</p>}
       empty={<Note title="No hypotheses.">{HYPOTHESES_NOTE}</Note>}
     />

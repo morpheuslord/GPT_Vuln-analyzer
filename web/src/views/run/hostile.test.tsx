@@ -57,6 +57,20 @@ describe("hostile finding text", () => {
     expect(screen.getAllByRole("button", { name: "f-\u202eevil" }).length).toBeGreaterThan(0);
   });
 
+  it("stays plain text in the title block and on the rulers", () => {
+    const finding = {
+      ...HOSTILE[1]!,
+      cwe: "<img src=x>",
+      cves: ["javascript:alert(4)"],
+      confidence: { ...HOSTILE[1]!.confidence, provider_agreement: "<script>alert(5)</script>" },
+    };
+    const { container } = render(<FindingDetail finding={finding} />);
+    expectInert(container);
+    for (const text of ["<img src=x>", "javascript:alert(4)", "<script>alert(5)</script>"]) {
+      expect(screen.getByText(text).tagName).toBe("BDI");
+    }
+  });
+
   it("stays plain text in the disagreement view", () => {
     const disputed = HOSTILE.map((finding) => ({ ...finding, state: "CONFLICT" as const }));
     const { container } = render(<DisagreementsPanel findings={disputed} selected={null} onSelect={() => undefined} />);

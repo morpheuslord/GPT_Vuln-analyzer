@@ -41,10 +41,18 @@ describe("ScopeView", () => {
     expect(editor()).toHaveAttribute("aria-invalid", "true");
     expect(editor()).toHaveAccessibleDescription(/Unknown key "cidr"/);
 
+    const numbers = [...editor().previousElementSibling!.children];
+    expect(numbers.filter((line) => line.classList.contains("text-st-fail")).map((line) => line.textContent)).toEqual(["3"]);
+
     await user.click(screen.getByRole("button", { name: "Line 3" }));
     expect(editor()).toHaveFocus();
     const area = editor() as HTMLTextAreaElement;
     expect(area.selectionStart).toBe("allow:\n  domains: [example.com]\n".length);
+  });
+
+  it("says where the draft is kept", () => {
+    renderRoute("/scope");
+    expect(editor()).toHaveAccessibleDescription(/Your scope draft is kept in this browser/);
   });
 
   it("saves the draft to this browser and keeps it across visits", async () => {

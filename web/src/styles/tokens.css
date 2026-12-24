@@ -1,44 +1,79 @@
 /*
- * GVA colour tokens. Deterministic results are "ink"; model output is the editor's
- * "pencil". Severity colours are always paired with the severity word.
- * tokens.test.ts checks every text pair here for WCAG AA contrast, so change a value
- * there first and let the test tell you if it still reads.
+ * GVA colour tokens. The interface is black and white in both themes. Colour is kept for things
+ * that mean something: how severe a finding is, and how a run or a check is doing. A colour is
+ * always paired with a word or a shape, never used alone. The measured result and the model are
+ * told apart by shape (left half, right half), not by colour.
+ * tokens.test.ts checks every text pair here for WCAG AA contrast and that the neutrals stay
+ * neutral, so change a value there first and let the test tell you if it still reads.
  */
 :root,
 html[data-theme="light"] {
   color-scheme: light;
-  --paper: #f4f6f3;
-  --sheet: #fbfcfa;
-  --ink: #17201d;
-  --graphite: #56625d;
-  --rule: #d5dbd6;
-  --edge: #7d8883;
-  --pencil: #2c52c4;
-  --pencil-ink: #ffffff;
-  --pencil-wash: #e6ecfa;
-  --sev-info: #5f6b66;
-  --sev-low: #386784;
-  --sev-medium: #8a5f00;
-  --sev-high: #a9440f;
-  --sev-critical: #a11a2a;
-  --shade: rgb(23 32 29 / 0.12);
+  --paper: #ffffff;
+  --sheet: #f7f7f7;
+  --wash: #ededed;
+  --ink: #000000;
+  --graphite: #595959;
+  --rule: #dedede;
+  --edge: #858585;
+  --primary: #000000;
+  --primary-ink: #ffffff;
+
+  --sev-info: #5c5c5c;
+  --sev-low: #00688b;
+  --sev-medium: #7f5d00;
+  --sev-high: #b34700;
+  --sev-critical: #c1121f;
+
+  /* The same five levels as solid fills for bars, where a brighter tone may stand on 3:1. */
+  --fill-info: #8a8a8a;
+  --fill-low: #0088b3;
+  --fill-medium: #b98400;
+  --fill-high: #e0610a;
+  --fill-critical: #d0121f;
+
+  --st-running: #0a5fb4;
+  --st-ok: #1a7038;
+  --st-warn: #7f5d00;
+  --st-fail: #c1121f;
+
+  --iso-top: #ffffff;
+  --iso-front: #efefef;
+  --iso-side: #d2d2d2;
+  --shade: rgb(0 0 0 / 0.16);
 }
 
 html[data-theme="dark"] {
   color-scheme: dark;
-  --paper: #131a17;
-  --sheet: #19211d;
-  --ink: #e3e9e5;
-  --graphite: #9ba7a1;
-  --rule: #2b3530;
-  --edge: #6b7771;
-  --pencil: #97b0ff;
-  --pencil-ink: #131a17;
-  --pencil-wash: #1e2a3d;
-  --sev-info: #a3aea8;
-  --sev-low: #8db8d6;
-  --sev-medium: #e2b55a;
-  --sev-high: #f0935f;
-  --sev-critical: #ff8a93;
-  --shade: rgb(0 0 0 / 0.45);
+  --paper: #000000;
+  --sheet: #0e0e0e;
+  --wash: #1f1f1f;
+  --ink: #f5f5f5;
+  --graphite: #a6a6a6;
+  --rule: #2b2b2b;
+  --edge: #747474;
+  --primary: #ffffff;
+  --primary-ink: #000000;
+
+  --sev-info: #b0b0b0;
+  --sev-low: #62c6ec;
+  --sev-medium: #f0c24a;
+  --sev-high: #ff9650;
+  --sev-critical: #ff6f6f;
+
+  --fill-info: #8f8f8f;
+  --fill-low: #62c6ec;
+  --fill-medium: #f0c24a;
+  --fill-high: #ff9650;
+  --fill-critical: #ff5c5c;
+
+  --st-running: #6cb8ff;
+  --st-ok: #58d184;
+  --st-warn: #f0c24a;
+  --st-fail: #ff6f6f;
+
+  --iso-top: #333333;
+  --iso-front: #202020;
+  --iso-side: #0d0d0d;
+  --shade: rgb(0 0 0 / 0.7);
 }
