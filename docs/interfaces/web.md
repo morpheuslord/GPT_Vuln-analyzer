@@ -4,6 +4,9 @@ GVA ships a small single-page web UI for launching runs and reading their result
 talks only to the REST API (`gva serve`), so everything it shows can also be fetched with
 `curl`, and it has no state of its own on the server.
 
+![A finished run: the severity bar, the ledger of findings and the drawing that explains the seal](../assets/web/run-light.png#only-light){ width="1440" }
+![A finished run: the severity bar, the ledger of findings and the drawing that explains the seal](../assets/web/run-dark.png#only-dark){ width="1440" }
+
 ## Starting it
 
 ```bash
@@ -40,6 +43,19 @@ The pages are listed in a sidebar that folds to icons; on a phone they are in a 
 
 Where the REST API does not offer something a page would want (per-source intel dates,
 provider model names, fact values), the page says so in a short note instead of guessing.
+
+### Launching a run
+
+![The Launch page, with the form on the left and the This run slip on the right](../assets/web/launch-light.png#only-light){ width="1440" }
+![The Launch page, with the form on the left and the This run slip on the right](../assets/web/launch-dark.png#only-dark){ width="1440" }
+
+Inputs that a tool marks as secret, such as the token `jwt` reads, are hidden as you type. Cloud sources that ask
+for an MFA code take it in the "MFA code" field under Model analysis. Both go out once, with that run.
+
+### Reading a finding
+
+![A finding with the measured result on the left and the models' views on the right](../assets/web/finding-light.png#only-light){ width="1440" }
+![A finding with the measured result on the left and the models' views on the right](../assets/web/finding-dark.png#only-dark){ width="1440" }
 
 ## Colour and motion
 
@@ -87,12 +103,30 @@ speech input; `Ctrl+K` and `Escape` always work. Shortcuts never fire while you 
 When the server has `GVA_API_TOKEN` set, the UI asks for it on the Settings page. The token
 is kept in this browser tab's `sessionStorage` only: it is never written to `localStorage`,
 a cookie or a URL, is sent only as `Authorization: Bearer ...`, and is forgotten when the tab
-closes. The field never shows a saved token back. MFA codes typed on the Launch page are sent
-once with that run and never stored.
+closes. The field never shows a saved token back.
 
-What the browser does keep in `localStorage`: the theme, row height, motion and sidebar choices, the shortcut preference, the two
-live progress switches (activity log, every detail) and the scope draft (a scope file is not a secret). The last launch's non-secret values are kept in
-`sessionStorage` so a repeat run needs no retyping.
+## What the browser keeps
+
+| Where | What | Until |
+| --- | --- | --- |
+| `sessionStorage` | The API token, if the server needs one | The tab closes, or you forget it in Settings |
+| `sessionStorage` | The last launch, without its secrets, so a repeat run needs no retyping | The tab closes |
+| `localStorage` | Theme, row height, motion, sidebar and shortcut choices, the two live progress switches, and the scope draft (a scope file is not a secret) | You clear the site's data |
+
+Secrets typed on the Launch page are sent with that run and never stored:
+
+- the MFA code, and every input the tool marks as secret, such as the token `jwt` reads
+- workflow inputs named like a secret (`api_key`, `password`, `session_token` and so on)
+- any target, input or pasted workflow that looks like it holds a credential: a sign-in or a signed link in an
+  address, a JWT, a bearer header, a private key or a well-known access key
+
+The last group is a safety net that goes by names and shapes, so it can miss an unusual secret. Keep secrets out of
+workflow files: name an environment variable instead, as the [api tool](../tools/api.md) does with `token_env`.
+
+!!! warning "Before 2.2.0"
+    Once a run had started, 2.0.0 and 2.0.1 kept the `jwt` token, and any secret in a workflow's inputs or pasted
+    YAML, in the tab's `sessionStorage` until the tab closed. 2.2.0 removes that copy as soon as it loads in the
+    tab. If you used a live secret there on a shared computer, revoke it or let it expire.
 
 Everything a finding contains comes from scanned targets or from models that read them, so
 the UI renders it as plain, bidi-isolated text: no HTML, no links, no Markdown.
