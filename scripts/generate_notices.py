@@ -1,9 +1,9 @@
 """Writes THIRD_PARTY_NOTICES for a release.
 
 The notices have two parts: a fixed section for the programs the container image bundles
-(nmap, testssl.sh), the optional Scapy extra and the web UI's animation library and fonts, and a table of every installed Python
-dependency with the licence its own metadata declares. The release pipeline runs this
-inside the environment it is about to publish, so the table matches what ships.
+(nmap, testssl.sh), the optional Scapy extra and the web UI's animation library and fonts, and a
+table of every installed Python dependency with the licence its own metadata declares. The release
+pipeline runs this inside the environment it is about to publish, so the table matches what ships.
 
     python scripts/generate_notices.py THIRD_PARTY_NOTICES
 """
