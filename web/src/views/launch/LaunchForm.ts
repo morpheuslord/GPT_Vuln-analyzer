@@ -190,6 +190,8 @@ export class LaunchForm {
     };
     // With no usable provider there is nothing to ask, whatever an older form remembered.
     if (!usableProviders.length) this.values.llmMode = "off";
+    // An input that was never set, or was not kept from the last launch, shows the tool's own default.
+    this.values.inputs = { ...Object.fromEntries(this.inputFields().map((field) => [field.name, LaunchForm.initial(field)])), ...this.values.inputs };
   }
 
   with(patch: Partial<LaunchValues>): LaunchForm {
@@ -201,22 +203,13 @@ export class LaunchForm {
   }
 
   /**
-   * Pick a tool and prefill its inputs from the schema defaults. A secret typed as the last tool's
-   * target goes with that tool, so it can't turn up in the next one's plain Target field.
+   * Pick a tool, with its inputs at their defaults. A secret typed as the last tool's target goes with
+   * that tool, so it can't turn up in the next one's plain Target field.
    */
   withTool(name: string): LaunchForm {
-    const tool = this.tools.find((item) => item.name === name);
-    const inputs: Record<string, string | boolean> = {};
-    if (tool) {
-      const schema = new ToolSchema(tool.input_schema);
-      const primary = schema.primary()?.name;
-      for (const field of schema.fields()) {
-        if (field.name === primary) continue;
-        inputs[field.name] = LaunchForm.initial(field);
-      }
-    }
-    const target = this.primaryField()?.secret ? "" : this.values.target;
-    return this.with({ tool: name, target, inputs, allowIntrusive: false, findingsRunId: "" });
+    const { target: typed } = this.values;
+    const target = this.primaryField()?.secret || holdsSecret(typed) ? "" : typed;
+    return this.with({ tool: name, target, inputs: {}, allowIntrusive: false, findingsRunId: "" });
   }
 
   get tool(): ToolInfo | undefined {
@@ -322,8 +315,19 @@ export class LaunchForm {
   }
 
   /**
-   * What may be kept in sessionStorage to refill the form. Never the MFA code, nor an input the
-   * tool marks as secret, nor any text that looks like it holds a credential.
+   * What the browser may store: only what was picked from the choices on the page. Nothing that was
+   * typed or pasted is in here, so a secret can't be either, whatever field it was put in.
+   */
+  choices(): Partial<LaunchValues> {
+    const { mode, tool, scopeChoice, findingsRunId, workflowSource, providers, llmMode, allowIntrusive } = this.values;
+    const picked = this.inputFields().filter((field) => !field.secret && (field.kind === "boolean" || field.kind === "enum"));
+    const inputs = Object.fromEntries(picked.map((field) => [field.name, this.values.inputs[field.name]!]));
+    return { mode, tool, scopeChoice, findingsRunId, workflowSource, providers, llmMode, allowIntrusive, inputs };
+  }
+
+  /**
+   * What the page itself may refill the form with until it is reloaded. Never the MFA code, nor an
+   * input the tool marks as secret, nor any text that looks like it holds a credential.
    */
   remembered(): Partial<LaunchValues> {
     const { mfa: _mfa, ...kept } = this.values;

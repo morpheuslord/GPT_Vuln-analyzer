@@ -85,6 +85,7 @@ export function ModelSection({ form, update, errors, noProviders }: ModelSection
             {(control) => (
               <Input
                 {...control}
+                type="password"
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 maxLength={8}

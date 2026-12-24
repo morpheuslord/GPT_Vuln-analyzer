@@ -69,8 +69,10 @@ function TypedField({ field, value, error, onChange }: TypedFieldProps) {
           <Textarea
             {...control}
             rows={field.kind === "json" ? 5 : 3}
+            autoComplete="off"
             spellCheck={false}
-            className="font-mono text-sm"
+            // A text area has no password type, so a secret one draws dots through CSS.
+            className={cn("font-mono text-sm", field.secret && "[-webkit-text-security:disc]")}
             value={text}
             onChange={(event) => onChange(event.target.value)}
           />

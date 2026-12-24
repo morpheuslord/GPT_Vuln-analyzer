@@ -2,12 +2,13 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { HEALTH } from "@/mocks/fixtures";
+import { HEALTH, TOOLS } from "@/mocks/fixtures";
 import { mockServer } from "@/mocks/node";
 import { expectNoAxeViolations } from "@/test/axe";
 import { renderRoute } from "@/test/render";
 
-import { forgetOldLaunch, LAST_LAUNCH_KEY, OLD_LAUNCH_KEY } from "./lastLaunch";
+import { LAST_LAUNCH_KEY, saveLast } from "./lastLaunch";
+import { LaunchForm } from "./LaunchForm";
 
 const { api, server } = mockServer();
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
@@ -64,9 +65,9 @@ describe("LaunchView", () => {
     const { user } = await ready();
     await user.selectOptions(screen.getByRole("combobox", { name: "Tool" }), "tls");
     await user.type(screen.getByRole("textbox", { name: "Target (host)" }), "www.example.com");
-    await user.type(screen.getByRole("textbox", { name: /MFA code/ }), "12ab");
+    await user.type(screen.getByLabelText(/MFA code/), "12ab");
     await user.click(screen.getByRole("button", { name: "Start run" }));
-    const mfa = screen.getByRole("textbox", { name: /MFA code/ });
+    const mfa = screen.getByLabelText(/MFA code/);
     await waitFor(() => expect(mfa).toHaveFocus());
     expect(mfa).toHaveAccessibleDescription(/An MFA code is 6 to 8 digits\./);
     expect(api.received).toHaveLength(0);
@@ -76,22 +77,35 @@ describe("LaunchView", () => {
     const { user, router } = await ready();
     await user.selectOptions(screen.getByRole("combobox", { name: "Tool" }), "tls");
     await user.type(screen.getByRole("textbox", { name: "Target (host)" }), "www.example.com");
-    await user.type(screen.getByRole("textbox", { name: /MFA code/ }), "123456");
+    await user.type(screen.getByLabelText(/MFA code/), "123456");
     await user.click(screen.getByRole("button", { name: "Start run" }));
 
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/runs\//));
     expect(api.received[0]).toMatchObject({ tool: "tls", target: "www.example.com", mfa_token: "123456" });
     const remembered = window.sessionStorage.getItem(LAST_LAUNCH_KEY) ?? "";
-    expect(remembered).toContain("www.example.com");
-    expect(remembered).not.toContain("123456");
+    expect(remembered).toContain('"tool":"tls"');
+    expect(remembered).not.toMatch(/www\.example\.com|123456/);
     expect(window.localStorage.getItem(LAST_LAUNCH_KEY)).toBeNull();
   });
 
-  it("refills the last launch but not its MFA code", async () => {
-    window.sessionStorage.setItem(LAST_LAUNCH_KEY, JSON.stringify({ tool: "tls", target: "www.example.com", mfa: "654321" }));
-    await ready();
+  it("refills the last launch without its secrets until the page is reloaded, then only its choices", async () => {
+    const launched = new LaunchForm(TOOLS, {}, ["claude"]).withTool("tls");
+    const { inputs } = launched.values;
+    saveLast(launched.with({ target: "www.example.com", mfa: "654321", inputs: { ...inputs, port: "8443", profile: "modern" } }));
+    const first = await ready();
     expect(screen.getByRole("textbox", { name: "Target (host)" })).toHaveValue("www.example.com");
-    expect(screen.getByRole("textbox", { name: /MFA code/ })).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: /Port/ })).toHaveValue("8443");
+    expect(screen.getByLabelText(/MFA code/)).toHaveValue("");
+    first.unmount();
+
+    // A reload keeps the stored text and nothing else; the changed spacing stands in for a new page.
+    const stored = window.sessionStorage.getItem(LAST_LAUNCH_KEY)!;
+    window.sessionStorage.setItem(LAST_LAUNCH_KEY, `${stored} `);
+    await ready();
+    expect(screen.getByRole("combobox", { name: "Tool" })).toHaveValue("tls");
+    expect(screen.getByRole("combobox", { name: /Mozilla profile/ })).toHaveValue("modern");
+    expect(screen.getByRole("textbox", { name: /Port/ })).toHaveValue("443");
+    expect(screen.getByRole("textbox", { name: "Target (host)" })).toHaveValue("");
   });
 
   it("hides a secret target as it is typed, sends it once and stores none of it", async () => {
@@ -110,10 +124,17 @@ describe("LaunchView", () => {
     expect(everything).not.toContain("header.payload");
   });
 
-  it("removes what an earlier version stored", () => {
-    window.sessionStorage.setItem(OLD_LAUNCH_KEY, JSON.stringify({ tool: "jwt", target: "header.payload.signature" }));
-    forgetOldLaunch();
-    expect(window.sessionStorage.getItem(OLD_LAUNCH_KEY)).toBeNull();
+  it("hides the MFA code, and a workflow value once its name says it is a secret", async () => {
+    const { user } = await ready();
+    expect(screen.getByLabelText(/MFA code/)).toHaveAttribute("type", "password");
+    await user.click(screen.getByRole("radio", { name: /A workflow/ }));
+    await user.click(screen.getByRole("button", { name: "Add an input" }));
+    const value = screen.getByLabelText("Value 1");
+    await user.type(screen.getByLabelText("Name 1"), "domain");
+    expect(value).toHaveAttribute("type", "text");
+    await user.clear(screen.getByLabelText("Name 1"));
+    await user.type(screen.getByLabelText("Name 1"), "db_password");
+    expect(value).toHaveAttribute("type", "password");
   });
 
   it("ignores a corrupt saved launch", async () => {
@@ -191,7 +212,7 @@ describe("LaunchView", () => {
     await user.click(screen.getByRole("checkbox", { name: "Claude" }));
     expect(slip).toHaveTextContent("Blind, then reveal, with Ollama (local)");
 
-    await user.type(screen.getByRole("textbox", { name: /MFA code/ }), "123456");
+    await user.type(screen.getByLabelText(/MFA code/), "123456");
     expect(slip).toHaveTextContent("Entered, not shown");
     expect(slip).not.toHaveTextContent("123456");
   });

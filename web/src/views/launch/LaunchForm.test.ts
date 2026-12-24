@@ -225,6 +225,51 @@ describe("LaunchForm", () => {
     expect(next.with({ mfa: "" }).toScanRequest()).not.toHaveProperty("mfa_token");
   });
 
+  it("lets the browser store what was picked and nothing that was typed", () => {
+    const picker: ToolInfo = {
+      name: "picker",
+      summary: "",
+      tier: "passive",
+      status: "ok",
+      input_schema: {
+        type: "object",
+        properties: {
+          target: { type: "string" },
+          level: { type: "string", enum: ["low", "high"], default: "low" },
+          deep: { type: "boolean", default: false },
+          count: { type: "integer", default: 5 },
+          note: { type: "string", default: "none" },
+          hosts: { type: "array", items: { type: "string" } },
+          extra: { type: "object" },
+          key_kind: { type: "string", enum: ["a", "b"], writeOnly: true },
+        },
+      },
+    };
+    const base = new LaunchForm([picker], {}, ["claude"]).withTool("picker");
+    const typed = "typed-in-by-hand";
+    const filled = base.with({
+      target: typed,
+      mfa: "123456",
+      inputs: { ...base.values.inputs, level: "high", deep: true, count: "77", note: typed, hosts: typed, extra: typed, key_kind: "b" },
+      workflowText: typed,
+      workflowPath: typed,
+      workflowInputs: [{ key: typed, value: typed }],
+    });
+    expect(filled.choices()).toEqual({
+      mode: "tool",
+      tool: "picker",
+      scopeChoice: "none",
+      findingsRunId: "",
+      workflowSource: "text",
+      providers: ["claude"],
+      llmMode: "blind-reveal",
+      allowIntrusive: false,
+      inputs: { level: "high", deep: true },
+    });
+    // What was not stored comes back as the tool's default.
+    expect(new LaunchForm([picker], filled.choices(), ["claude"]).values.inputs).toMatchObject({ level: "high", deep: true, count: "5", note: "none" });
+  });
+
   it("never remembers what a tool marks as secret, nor text that holds a credential", () => {
     const vault: ToolInfo = {
       name: "vault",
@@ -277,6 +322,7 @@ describe("LaunchForm", () => {
 
   it("drops a secret target when another tool is picked, and keeps an ordinary one", () => {
     expect(form().withTool("jwt").with({ target: "not-for-tls" }).withTool("tls").values.target).toBe("");
+    expect(form().withTool("nmap").with({ target: "https://ann:hunter2@example.com/" }).withTool("tls").values.target).toBe("");
     expect(form().withTool("nmap").with({ target: "192.0.2.10" }).withTool("tls").values.target).toBe("192.0.2.10");
   });
 

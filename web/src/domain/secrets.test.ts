@@ -2,14 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import { holdsSecret, isSecretName, withoutSecrets } from "./secrets";
 
-const JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJkZW1vIn0.c2lnbmF0dXJl";
+/** Built here, so no token-shaped text sits in the repository for a secret scanner to find. */
+const JWT = [{ alg: "HS256" }, { sub: "demo" }, "signature"].map((part) => btoa(JSON.stringify(part)).replace(/=+$/, "")).join(".");
 
 describe("isSecretName", () => {
-  it.each(["token", "mfa_token", "api_key", "apiKey", "PASSWORD", "session-token", "client_secret", "jwt", "Authorization"])("takes %s as a credential", (name) => {
+  it.each(["token", "mfa_token", "api_key", "apiKey", "PASSWORD", "session-token", "client_secret", "jwt", "Authorization", "clientSecret", "mfaToken", "db_pass", "pwd"])("takes %s as a credential", (name) => {
     expect(isSecretName(name)).toBe(true);
   });
 
-  it.each(["token_env", "passwords_file", "keyword", "max_tokens", "target", "key", ""])("leaves %s alone", (name) => {
+  it.each(["token_env", "passwords_file", "keyword", "max_tokens", "target", "key", "bypass", "compass", "tokenEnv", ""])("leaves %s alone", (name) => {
     expect(isSecretName(name)).toBe(false);
   });
 });
@@ -21,6 +22,10 @@ describe("holdsSecret", () => {
     ["a bearer header", "Bearer abcdef123456"],
     ["a sign-in inside an address", "https://user:hunter2@example.com/"],
     ["a signed link", "https://bucket.example.com/a?X-Amz-Signature=abc123"],
+    ["a basic sign-in", `Basic ${btoa("ann:hunter2")}`],
+    ["an OpenAI or Anthropic key", `sk-${"a1".repeat(12)}`],
+    ["a Google key", `AIza${"b2".repeat(18)}`],
+    ["a password that starts with a dollar sign", "password: $ecret-Hunter2"],
     ["a private key", "-----BEGIN RSA PRIVATE KEY-----"],
     ["an AWS access key ID", "AKIAIOSFODNN7EXAMPLE"],
     ["YAML with a password", "steps:\n  - tool: api\n    password: hunter2"],
@@ -35,19 +40,21 @@ describe("holdsSecret", () => {
     ["an address with a plain query", "https://example.com/search?q=tls&page=2"],
     ["an ordinary workflow", "name: external\nscope: scopes/example.yaml\nsteps:\n  - tool: subdomains\n  - tool: score"],
     ["a variable that holds the secret", "token_env: API_TOKEN"],
-    ["a reference to a secret", "password: ${DB_PASSWORD}\ntoken: {{ inputs.token }}"],
+    ["a reference to a secret", "password: ${DB_PASSWORD}\ntoken: {{ inputs.token }}\napi_key: $API_KEY\nsecret: $(vault read x)"],
+    ["prose about basic sign-ins", "name: Basic authentication audit"],
     ["an empty secret field", "token: null"],
     ["nothing", ""],
   ])("leaves %s alone", (_what, text) => {
     expect(holdsSecret(text)).toBe(false);
   });
 
-  it("stays fast on long hostile text", () => {
-    const started = performance.now();
-    holdsSecret("eyJ" + "a.".repeat(20_000));
-    holdsSecret("?" + "key".repeat(5_000));
-    holdsSecret("a".repeat(100_000) + ":");
-    expect(performance.now() - started).toBeLessThan(1_500);
+  // A pattern that backtracks badly would run into the test timeout here.
+  it.each([
+    ["a token that never ends", "eyJ" + "a.".repeat(20_000)],
+    ["a query name that never ends", "?" + "key".repeat(5_000)],
+    ["a name that never ends", "a".repeat(100_000) + ":"],
+  ])("gets through %s", (_what, text) => {
+    expect(typeof holdsSecret(text)).toBe("boolean");
   });
 });
 

@@ -16,11 +16,12 @@ still there. There is no 2.1.0: this release follows 2.0.1.
   "MFA code" field but saved the rest of the form in the browser tab's `sessionStorage`. That included the token
   given to `jwt`, and any password or key in a workflow's inputs or pasted YAML. It stayed there until the tab
   closed, where a script or an extension with access to the page could read it.
-- Before the form is saved, it now drops every input a tool marks as secret, workflow inputs with a secret's name,
-  and any address, input or pasted workflow that looks like it holds a credential. The run still gets all of them.
+- The browser now stores only what you pick on that page: the tool, its choices and switches, the scope, the models.
+  Nothing you type or paste is stored. The page itself remembers the last form until you reload it, without the MFA
+  code, any input a tool marks as secret, and any text that looks like it holds a credential.
 - Opening 2.2.0 in a tab removes what an earlier version saved there.
-- Secret inputs on the Launch page are hidden as they are typed, and a secret target is cleared when you pick
-  another tool.
+- Secret inputs, the MFA code and workflow inputs with a secret's name are hidden as they are typed, and a target
+  that is or holds a secret is cleared when you pick another tool.
 - `ingest` takes its MFA code only in the "MFA code" field. The second field among the tool's inputs is gone; the
   server always refused a run that sent a code that way.
 
@@ -30,7 +31,7 @@ still there. There is no 2.1.0: this release follows 2.0.1.
 - A drawing on the run page that explains the reconciliation seal and filters by state.
 - A strip on the Runs page that counts what is running, failed and waiting for review.
 - A bar on the Diff page for new, resolved and unchanged findings.
-- A "This run" slip on the Launch page that says in words what will be sent. It never repeats a secret.
+- A "This run" slip on the Launch page that says in words what will be sent. It hides anything that looks like a secret.
 - Settings for row height, motion and a sidebar that folds to icons. They are kept in the browser.
 
 ### Changed

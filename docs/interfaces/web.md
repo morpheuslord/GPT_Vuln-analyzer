@@ -50,7 +50,8 @@ provider model names, fact values), the page says so in a short note instead of 
 ![The Launch page, with the form on the left and the This run slip on the right](../assets/web/launch-dark.png#only-dark){ width="1440" }
 
 Inputs that a tool marks as secret, such as the token `jwt` reads, are hidden as you type. Cloud sources that ask
-for an MFA code take it in the "MFA code" field under Model analysis. Both go out once, with that run.
+for an MFA code take it in the "MFA code" field under Model analysis, which is hidden too. Both go out once, with
+that run.
 
 ### Reading a finding
 
@@ -110,17 +111,19 @@ closes. The field never shows a saved token back.
 | Where | What | Until |
 | --- | --- | --- |
 | `sessionStorage` | The API token, if the server needs one | The tab closes, or you forget it in Settings |
-| `sessionStorage` | The last launch, without its secrets, so a repeat run needs no retyping | The tab closes |
+| `sessionStorage` | What you picked for the last launch: the tool, its choices and switches, the scope, the models | The tab closes |
+| The page's memory | What you typed for the last launch, without its secrets, so a repeat run needs little retyping | You reload or close the page |
 | `localStorage` | Theme, row height, motion, sidebar and shortcut choices, the two live progress switches, and the scope draft (a scope file is not a secret) | You clear the site's data |
 
-Secrets typed on the Launch page are sent with that run and never stored:
+Nothing you type or paste on the Launch page is ever stored. It is sent with that run, and what the page remembers
+until you reload it leaves out:
 
 - the MFA code, and every input the tool marks as secret, such as the token `jwt` reads
-- workflow inputs named like a secret (`api_key`, `password`, `session_token` and so on)
+- workflow inputs named like a secret (`api_key`, `password`, `clientSecret` and so on), which are hidden as you type
 - any target, input or pasted workflow that looks like it holds a credential: a sign-in or a signed link in an
-  address, a JWT, a bearer header, a private key or a well-known access key
+  address, a JWT, a bearer or basic header, a private key or a well-known kind of API key
 
-The last group is a safety net that goes by names and shapes, so it can miss an unusual secret. Keep secrets out of
+The last two go by names and shapes, so they can miss an unusual secret; reload the page to clear it. Keep secrets out of
 workflow files: name an environment variable instead, as the [api tool](../tools/api.md) does with `token_env`.
 
 !!! warning "Before 2.2.0"
