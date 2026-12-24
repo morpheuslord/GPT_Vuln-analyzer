@@ -15,7 +15,7 @@
 # cannot change what goes into the image. uv comes from its own pinned image instead of pip.
 
 # ---- Stage 1: build the web UI (skipped when the repo has no web/ folder) ----
-FROM node:25-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS web
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS web
 WORKDIR /app
 RUN --mount=type=bind,source=.,target=/ctx \
     mkdir -p /app/src/gva/interfaces/web/static \
