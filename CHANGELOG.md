@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Releases are tagged `vX.Y.Z` and pre-releases `vX.Y.ZaN`.
 
+## [Unreleased]
+
+### Security
+
+- n8n node: its development dependencies move to `n8n-workflow` 3.7.3, which brings `axios` 1.22.0 and `zod` 4.6.7 and
+  clears their security alerts. Neither is part of the published node, which uses the `n8n-workflow` of your n8n.
+
 ## [2.2.0] - 2026-12-24
 
 A new look for the web UI, and a fix for secrets it kept in the browser. Everyone who uses the web UI should
@@ -221,6 +228,7 @@ model. 2.0.0 supersedes it. Work merged after 1.1.9 but never released as 1.x wa
 fits: several LLM providers, the nmap profiles, and the InternetData and IP2Location.io geo sources. See the
 [1.x releases](https://github.com/morpheuslord/GPT_Vuln-analyzer/releases) and the git history up to tag `1.1.9`.
 
+[Unreleased]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/v2.2.0...HEAD
 [2.2.0]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/v2.0.1...v2.2.0
 [2.0.1]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/morpheuslord/GPT_Vuln-analyzer/compare/1.1.9...v2.0.0
