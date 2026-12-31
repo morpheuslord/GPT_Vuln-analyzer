@@ -25,7 +25,7 @@ RUN --mount=type=bind,source=.,target=/ctx \
        fi
 
 # ---- Stage 2: build the wheel ----
-FROM python:3.12-slim@sha256:83a3d520b9b3bb2e3e81f8fec33f263e4f51c64f08673e16aba0830a2d4a5a4b AS build
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS build
 # There is no .git inside the build context, so the version is passed in.
 ARG GVA_VERSION=2.2.0.dev0
 ENV SETUPTOOLS_SCM_PRETEND_VERSION=${GVA_VERSION} \
@@ -42,7 +42,7 @@ RUN uv build --wheel --out-dir /dist \
         --output-file /dist/requirements.txt
 
 # ---- Stage 3: runtime ----
-FROM python:3.12-slim@sha256:83a3d520b9b3bb2e3e81f8fec33f263e4f51c64f08673e16aba0830a2d4a5a4b AS runtime
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS runtime
 # testssl.sh is pinned to a release and its tarball checksum. The build refuses to go on when the
 # checksum is empty or does not match. When you change TESTSSL_VERSION, change TESTSSL_SHA256 with it:
 #   curl -fsSL https://github.com/testssl/testssl.sh/archive/refs/tags/v<version>.tar.gz | sha256sum
